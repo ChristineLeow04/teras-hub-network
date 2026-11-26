@@ -1,0 +1,57 @@
+TERAS HUB C2 — VXLAN MTU VALIDATION
+Date: 25 November 2026
+
+OBJECTIVE:
+Verify that all three VXLAN overlays support the
+configured 1450-byte tenant MTU.
+
+CONFIGURATION:
+Tenant MTU: 1450 bytes
+Underlay MTU: 1500 bytes
+VXLAN transport: UDP port 4789
+
+=== POSITIVE TESTS ===
+
+ICMP payload: 1422 bytes
+IPv4 header: 20 bytes
+ICMP header: 8 bytes
+Total IPv4 packet size: 1450 bytes
+Do Not Fragment enabled (-M do)
+
+Startup VNI 1001:
+3 transmitted, 3 received
+Packet loss: 0%
+Average RTT: 0.146 ms
+
+Research VNI 1002:
+3 transmitted, 3 received
+Packet loss: 0%
+Average RTT: 0.165 ms
+
+Building IoT VNI 1003:
+3 transmitted, 3 received
+Packet loss: 0%
+Average RTT: 0.199 ms
+
+=== NEGATIVE TEST ===
+
+Startup ICMP payload: 1423 bytes
+Total IPv4 packet size: 1451 bytes
+
+Observed:
+ping: local error: message too long, mtu=1450
+
+Result: EXPECTED REJECTION
+
+=== CONCLUSION ===
+
+All three overlays successfully transmitted 1450-byte
+IPv4 packets during the tested normal network state.
+
+The 1451-byte test was rejected at the sender.
+
+Limitations:
+- Tests were performed on the current selected path.
+- Backup-path MTU was not independently tested.
+- This does not validate every possible encapsulation
+  or physical-network MTU configuration.

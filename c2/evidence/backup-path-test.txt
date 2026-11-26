@@ -1,0 +1,48 @@
+TERAS HUB C2 — BACKUP UNDERLAY TEST
+Date: 25 November 2026
+Test type: Controlled manual route switchover
+
+=== TEST PROCEDURE ===
+
+1. Verified the normal R1 primary routes.
+2. Removed the VTEP metric-100 routes.
+3. Confirmed the metric-200 backup routes through R2.
+4. Tested VTEP connectivity and all three VXLAN overlays.
+5. Restored the metric-100 primary routes through R1.
+
+=== VERIFIED BACKUP ROUTES ===
+
+VTEP A:
+10.62.255.2 via 10.62.0.10 dev a-r2
+
+VTEP B:
+10.62.255.1 via 10.62.0.13 dev b-r2
+
+=== RESULTS WHILE USING R2 ===
+
+VTEP A -> VTEP B:
+4 transmitted, 4 received, 0% loss
+Average RTT: 0.163 ms
+
+Startup A -> Startup B (VNI 1001):
+4 transmitted, 4 received, 0% loss
+Average RTT: 0.160 ms
+
+Research A -> Research B (VNI 1002):
+4 transmitted, 4 received, 0% loss
+Average RTT: 0.214 ms
+
+IoT A -> IoT B (VNI 1003):
+4 transmitted, 4 received, 0% loss
+Average RTT: 0.247 ms
+
+=== CONCLUSION ===
+
+All three VXLAN overlays remained reachable when the
+backup underlay path through R2 was manually selected.
+
+Primary routes through R1 were restored after testing.
+
+LIMITATION:
+This test demonstrates backup-path connectivity, not
+automatic failure detection or automatic failover.

@@ -1,0 +1,57 @@
+TERAS HUB C2 — UNDERLAY HEALTH DETECTION
+Date: 25 November 2026
+
+=== TEST OBJECTIVE ===
+
+Verify that the read-only health-check script detects
+an R1 downstream-link failure and identifies R2 availability.
+
+Script:
+c2/tests/check_underlay_health.sh
+
+=== BASELINE ===
+
+R1 primary downstream: HEALTHY
+R2 backup downstream: HEALTHY
+Health-check failures: 0
+
+=== FAILURE INJECTION ===
+
+Command:
+ip -n r1 link set r1-b down
+
+Observed:
+R1 primary downstream: UNHEALTHY
+R2 backup downstream: HEALTHY
+Health-check failures: 1
+
+=== RESTORATION ===
+
+Commands:
+ip -n r1 link set r1-b up
+ip -n r1 route replace 10.62.255.2/32 via 10.62.0.6 dev r1-b
+
+Observed:
+R1 primary downstream: HEALTHY
+R2 backup downstream: HEALTHY
+Health-check failures: 0
+
+=== POST-RECOVERY CONNECTIVITY ===
+
+VTEP A -> VTEP B:
+3 packets transmitted
+3 packets received
+0% packet loss
+Average RTT: 0.159 ms
+
+=== CONCLUSION ===
+
+The health-check script correctly detected the tested
+R1 downstream-link failure while R2 remained healthy.
+
+The detector does not modify routing configuration.
+
+LIMITATIONS:
+- Only selected downstream interfaces are monitored.
+- This does not demonstrate automatic failover.
+- Additional failure scenarios require testing.

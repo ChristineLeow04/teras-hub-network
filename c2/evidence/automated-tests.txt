@@ -1,0 +1,53 @@
+=================================
+TERAS HUB - C2 AUTOMATED TESTS
+=================================
+
+=== NAMESPACE CHECKS ===
+[PASS] Namespace vtep-a exists
+[PASS] Namespace vtep-b exists
+[PASS] Namespace r1 exists
+[PASS] Namespace r2 exists
+[PASS] Namespace startup-a exists
+[PASS] Namespace startup-b exists
+[PASS] Namespace research-a exists
+[PASS] Namespace research-b exists
+[PASS] Namespace iot-a exists
+[PASS] Namespace iot-b exists
+
+=== UNDERLAY CONNECTIVITY ===
+[PASS] VTEP A can reach VTEP B
+
+=== TENANT CONNECTIVITY ===
+[PASS] Startup A -> Startup B
+[PASS] Research A -> Research B
+[PASS] IoT A -> IoT B
+
+=== OVERLAPPING IP ADDRESSES ===
+[PASS] Startup A has 10.62.10.11/24
+[PASS] Research A has 10.62.10.11/24
+
+=== TENANT BRIDGE ISOLATION ===
+[PASS] vtep-a: va-st0 belongs to br-st
+[PASS] vtep-a: va-rs0 belongs to br-rs
+[PASS] vtep-a: va-iot0 belongs to br-iot
+[PASS] vtep-b: vb-st0 belongs to br-st
+[PASS] vtep-b: vb-rs0 belongs to br-rs
+[PASS] vtep-b: vb-iot0 belongs to br-iot
+
+=== VXLAN VNI CHECKS ===
+[PASS] vtep-a: vx-st uses VNI 1001
+[PASS] vtep-a: vx-rs uses VNI 1002
+[PASS] vtep-a: vx-iot uses VNI 1003
+[PASS] vtep-b: vx-st uses VNI 1001
+[PASS] vtep-b: vx-rs uses VNI 1002
+[PASS] vtep-b: vx-iot uses VNI 1003
+
+=== BUILDING IOT ISOLATION ===
+[PASS] Startup cannot reach IoT B
+[PASS] Research cannot reach IoT B
+
+=================================
+TEST SUMMARY
+PASS: 30
+FAIL: 0
+=================================

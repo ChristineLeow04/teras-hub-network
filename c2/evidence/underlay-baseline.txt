@@ -1,0 +1,38 @@
+TERAS HUB C2 — UNDERLAY TEST
+Date: 25 November 2026
+Group IPv4 block: 10.62.0.0/16
+
+=== NETWORK NAMESPACES ===
+r1 (id: 2)
+vtep-b (id: 3)
+vtep-a (id: 1)
+r2 (id: 4)
+
+=== VTEP A ROUTES ===
+10.62.0.0/30 dev a-r1 proto kernel scope link src 10.62.0.1 
+10.62.0.4/30 via 10.62.0.2 dev a-r1 
+10.62.0.8/30 dev a-r2 proto kernel scope link src 10.62.0.9 
+10.62.255.2 via 10.62.0.2 dev a-r1 metric 100 
+10.62.255.2 via 10.62.0.10 dev a-r2 metric 200 
+
+=== VTEP B ROUTES ===
+10.62.0.0/30 via 10.62.0.5 dev b-r1 
+10.62.0.4/30 dev b-r1 proto kernel scope link src 10.62.0.6 
+10.62.0.12/30 dev b-r2 proto kernel scope link src 10.62.0.14 
+10.62.255.1 via 10.62.0.5 dev b-r1 metric 100 
+10.62.255.1 via 10.62.0.13 dev b-r2 metric 200 
+
+=== PRIMARY PATH ===
+10.62.255.2 via 10.62.0.2 dev a-r1 src 10.62.0.1 uid 0 
+    cache 
+
+=== CONNECTIVITY TEST ===
+PING 10.62.255.2 (10.62.255.2) from 10.62.255.1 : 56(84) bytes of data.
+64 bytes from 10.62.255.2: icmp_seq=1 ttl=63 time=0.052 ms
+64 bytes from 10.62.255.2: icmp_seq=2 ttl=63 time=0.125 ms
+64 bytes from 10.62.255.2: icmp_seq=3 ttl=63 time=0.063 ms
+64 bytes from 10.62.255.2: icmp_seq=4 ttl=63 time=0.120 ms
+
+--- 10.62.255.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3025ms
+rtt min/avg/max/mdev = 0.052/0.090/0.125/0.032 ms

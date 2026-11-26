@@ -1,0 +1,50 @@
+TERAS HUB C2 — R1 LINK FAILURE TEST
+Date: 25 November 2026
+
+TEST OBJECTIVE:
+Determine whether static backup routes automatically
+handle a downstream failure on primary router R1.
+
+=== BASELINE ===
+
+VTEP A selected route:
+10.62.255.2 via 10.62.0.2 dev a-r1
+
+Ping results:
+3 transmitted, 3 received, 0% packet loss
+Average RTT: 0.059 ms
+
+=== FAILURE INJECTION ===
+
+Command:
+ip -n r1 link set r1-b down
+
+VTEP A still selected:
+10.62.255.2 via 10.62.0.2 dev a-r1
+
+Ping results:
+3 transmitted, 0 received, 100% packet loss
+
+Observed error:
+From 10.62.0.2 Destination Net Unreachable
+
+=== MANUAL RECOVERY ===
+
+Commands:
+ip -n r1 link set r1-b up
+ip -n r1 route replace 10.62.255.2/32 via 10.62.0.6 dev r1-b
+
+Ping results:
+3 transmitted, 3 received, 0% packet loss
+Average RTT: 0.081 ms
+
+=== FINDING ===
+
+The backup R2 path is available but the preferred
+static route through R1 does not automatically respond
+to this downstream link failure.
+
+Manual recovery restored primary-path connectivity.
+
+Automatic failure detection and bounded recovery
+remain to be implemented and verified.

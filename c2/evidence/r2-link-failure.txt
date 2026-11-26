@@ -1,0 +1,49 @@
+TERAS HUB C2 — R2 BACKUP LINK FAILURE TEST
+Date: 25 November 2026
+
+=== OBJECTIVE ===
+Verify detection of an R2 backup-link failure while
+the primary R1 path remains operational.
+
+=== BASELINE ===
+R1 links: HEALTHY
+R2 links: HEALTHY
+Health-check failures: 0
+
+=== FAILURE INJECTION ===
+Command:
+ip -n r2 link set r2-b down
+
+Observed results:
+R1 r1-a: HEALTHY
+R1 r1-b: HEALTHY
+R2 r2-a: HEALTHY
+R2 r2-b: UNHEALTHY
+
+Health-check failures: 1
+
+=== RESTORATION ===
+Commands:
+ip -n r2 link set r2-b up
+ip -n r2 route replace 10.62.255.2/32 via 10.62.0.14 dev r2-b
+
+Observed results:
+All four monitored links: HEALTHY
+Health-check failures: 0
+
+=== POST-RECOVERY CONNECTIVITY ===
+Startup A -> Startup B:
+3 packets transmitted
+3 packets received
+0% packet loss
+Average RTT: 0.341 ms
+
+=== CONCLUSION ===
+The health-check script detected the simulated R2
+downstream failure and correctly reported R1 as healthy.
+
+The R2 link and route were manually restored.
+
+LIMITATION:
+This verifies failure detection, not automatic failover
+or end-to-end backup-path health.

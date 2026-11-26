@@ -1,0 +1,77 @@
+TERAS HUB C2 — THREE TENANT VALIDATION
+Date: 25 November 2026
+
+=== START-UP CONNECTIVITY (VNI 1001) ===
+PING 10.62.10.12 (10.62.10.12) 56(84) bytes of data.
+64 bytes from 10.62.10.12: icmp_seq=1 ttl=64 time=0.104 ms
+64 bytes from 10.62.10.12: icmp_seq=2 ttl=64 time=0.171 ms
+64 bytes from 10.62.10.12: icmp_seq=3 ttl=64 time=0.199 ms
+
+--- 10.62.10.12 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2008ms
+rtt min/avg/max/mdev = 0.104/0.158/0.199/0.039 ms
+
+=== RESEARCH CONNECTIVITY (VNI 1002) ===
+PING 10.62.10.12 (10.62.10.12) 56(84) bytes of data.
+64 bytes from 10.62.10.12: icmp_seq=1 ttl=64 time=0.270 ms
+64 bytes from 10.62.10.12: icmp_seq=2 ttl=64 time=0.169 ms
+64 bytes from 10.62.10.12: icmp_seq=3 ttl=64 time=0.165 ms
+
+--- 10.62.10.12 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 0.165/0.201/0.270/0.048 ms
+
+=== BUILDING IOT CONNECTIVITY (VNI 1003) ===
+PING 10.62.30.12 (10.62.30.12) 56(84) bytes of data.
+64 bytes from 10.62.30.12: icmp_seq=1 ttl=64 time=0.217 ms
+64 bytes from 10.62.30.12: icmp_seq=2 ttl=64 time=0.116 ms
+64 bytes from 10.62.30.12: icmp_seq=3 ttl=64 time=0.179 ms
+
+--- 10.62.30.12 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 0.116/0.170/0.217/0.041 ms
+
+=== START-UP TO IOT (EXPECTED BLOCKED) ===
+ping: connect: Network unreachable
+
+=== RESEARCH TO IOT (EXPECTED BLOCKED) ===
+ping: connect: Network unreachable
+
+=== VTEP A BRIDGE MEMBERSHIP ===
+--- br-st ---
+3: vx-st: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue master br-st state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 7e:03:b2:b3:97:6f brd ff:ff:ff:ff:ff:ff
+11: va-st0@if12: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-st state UP mode DEFAULT group default qlen 1000
+    link/ether 66:a2:01:95:7b:5a brd ff:ff:ff:ff:ff:ff link-netns startup-a
+--- br-rs ---
+6: vx-rs: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-rs state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether e2:a5:12:c4:6e:65 brd ff:ff:ff:ff:ff:ff
+15: va-rs0@if16: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-rs state UP mode DEFAULT group default qlen 1000
+    link/ether c2:08:20:10:8c:98 brd ff:ff:ff:ff:ff:ff link-netns research-a
+--- br-iot ---
+9: vx-iot: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iot state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether be:61:1d:b6:ee:92 brd ff:ff:ff:ff:ff:ff
+19: va-iot0@if20: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iot state UP mode DEFAULT group default qlen 1000
+    link/ether 96:c0:34:af:dd:2b brd ff:ff:ff:ff:ff:ff link-netns iot-a
+
+=== VXLAN INTERFACE DETAILS ===
+3: vx-st: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue master br-st state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 7e:03:b2:b3:97:6f brd ff:ff:ff:ff:ff:ff promiscuity 1 allmulti 1 minmtu 68 maxmtu 65535 
+    vxlan id 1001 remote 10.62.255.2 local 10.62.255.1 dev a-r1 srcport 0 0 dstport 4789 ttl auto ageing 300 
+    bridge_slave state forwarding priority 32 cost 2 hairpin off guard off root_block off fastleave off learning on flood on port_id 0x8002 port_no 0x2 designated_port 32770 designated_cost 0 designated_bridge 8000.66:A2:01:95:7B:5A designated_root 8000.66:A2:01:95:7B:5A hold_timer    0.00 message_age_timer    0.00 forward_delay_timer    0.00 topology_change_ack 0 config_pending 0 proxy_arp off proxy_arp_wifi off mcast_router 1 mcast_fast_leave off mcast_flood on bcast_flood on mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off group_fwd_mask 0 group_fwd_mask_str 0x0 vlan_tunnel off isolated off locked off mab off addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+6: vx-rs: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-rs state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether e2:a5:12:c4:6e:65 brd ff:ff:ff:ff:ff:ff promiscuity 1 allmulti 1 minmtu 68 maxmtu 65535 
+    vxlan id 1002 remote 10.62.255.2 local 10.62.255.1 srcport 0 0 dstport 4789 ttl auto ageing 300 
+    bridge_slave state forwarding priority 32 cost 100 hairpin off guard off root_block off fastleave off learning on flood on port_id 0x8002 port_no 0x2 designated_port 32770 designated_cost 0 designated_bridge 8000.C2:08:20:10:8C:98 designated_root 8000.C2:08:20:10:8C:98 hold_timer    0.00 message_age_timer    0.00 forward_delay_timer    0.00 topology_change_ack 0 config_pending 0 proxy_arp off proxy_arp_wifi off mcast_router 1 mcast_fast_leave off mcast_flood on bcast_flood on mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off group_fwd_mask 0 group_fwd_mask_str 0x0 vlan_tunnel off isolated off locked off mab off addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+9: vx-iot: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master br-iot state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether be:61:1d:b6:ee:92 brd ff:ff:ff:ff:ff:ff promiscuity 1 allmulti 1 minmtu 68 maxmtu 65535 
+    vxlan id 1003 remote 10.62.255.2 local 10.62.255.1 srcport 0 0 dstport 4789 ttl auto ageing 300 
+    bridge_slave state forwarding priority 32 cost 100 hairpin off guard off root_block off fastleave off learning on flood on port_id 0x8002 port_no 0x2 designated_port 32770 designated_cost 0 designated_bridge 8000.96:C0:34:AF:DD:2B designated_root 8000.96:C0:34:AF:DD:2B hold_timer    0.00 message_age_timer    0.00 forward_delay_timer    0.00 topology_change_ack 0 config_pending 0 proxy_arp off proxy_arp_wifi off mcast_router 1 mcast_fast_leave off mcast_flood on bcast_flood on mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off group_fwd_mask 0 group_fwd_mask_str 0x0 vlan_tunnel off isolated off locked off mab off addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+
+=== TENANT ROUTING TABLES ===
+--- startup-a ---
+10.62.10.0/24 dev st-a0 proto kernel scope link src 10.62.10.11 
+--- research-a ---
+10.62.10.0/24 dev rs-a0 proto kernel scope link src 10.62.10.11 
+--- iot-a ---
+10.62.30.0/24 dev iot-a0 proto kernel scope link src 10.62.30.11 
