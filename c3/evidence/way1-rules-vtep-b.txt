@@ -2,7 +2,7 @@ table inet c3_underlay {
 	chain input {
 		type filter hook input priority filter; policy accept;
 		udp dport 4789 ip saddr != 10.62.255.1 counter packets 9 bytes 966 drop comment "c3: VXLAN from unknown VTEP"
-		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter packets 7 bytes 762 drop comment "c3: unknown VNI"
+		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter packets 8 bytes 888 drop comment "c3: unknown VNI"
 	}
 }
 table netdev c3_iot {
