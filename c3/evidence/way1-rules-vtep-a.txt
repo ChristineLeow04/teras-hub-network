@@ -1,0 +1,26 @@
+table inet c3_underlay {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		udp dport 4789 ip saddr != 10.62.255.2 counter packets 0 bytes 0 drop comment "c3: VXLAN from unknown VTEP"
+		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter packets 0 bytes 0 drop comment "c3: unknown VNI"
+	}
+}
+table netdev c3_iot {
+	chain guard {
+		ether type arp accept
+		ip protocol icmp accept
+		tcp dport 554 counter packets 5 bytes 277 accept
+		tcp sport 554 counter packets 3 bytes 164 accept
+		counter packets 2 bytes 120 drop comment "c3: IoT traffic not in policy"
+	}
+
+	chain from_port {
+		type filter hook ingress device "va-iot0" priority filter; policy accept;
+		jump guard
+	}
+
+	chain from_tunnel {
+		type filter hook ingress device "vx-iot" priority filter; policy accept;
+		jump guard
+	}
+}
