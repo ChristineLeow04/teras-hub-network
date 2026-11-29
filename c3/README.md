@@ -4,7 +4,8 @@ Owner: hm. Branch: `c3-access-control`.
 
 **The job:** enforce Teras Hub's access-control policy at the VTEPs, built twice:
 - **Way 1:** ordinary static rules: `nftables` in the `vtep-a` / `vtep-b` namespaces.
-- **Way 2:** OpenFlow: Open vSwitch rules (see `way2-openflow/NOTES.md`).
+- **Way 2:** OpenFlow: Open vSwitch bridge `ovs-iot` (fail-mode secure) with flow rules.
+  Needs `apk add openvswitch ethtool`. Run `way2-openflow/apply.sh` / `remove.sh`.
 
 Then measure both and recommend one (decision record in `docs/adr/`).
 
@@ -32,12 +33,14 @@ Expected: **before** rules, 4 PASS / 3 FAIL (telnet in IoT, rogue VTEP, unknown 
 through: that's the gap); **after** Way 1, 7 PASS / 0 FAIL, and C2's tests still 30/30.
 
 ## Status
-- [x] Policy file, policy test, Way 1 (nftables) scripts — first draft (dry-run by Claude in a Linux test box; still to be run on our own setup)
-- [ ] Baseline + Way 1 evidence
-- [ ] Way 2 (OpenFlow)
+- [x] Policy file, policy test, Way 1 (nftables) scripts
+- [x] Baseline + Way 1 evidence (before 4/3, Way 1 7/0, idempotent, rule counters)
+- [x] Way 2 (OpenFlow, OVS userspace datapath): 7/0 (`evidence/policy-way2.txt`).
+      Note: under Way 2, 2 of C2's 30 tests fail by design (IoT ports moved from br-iot to ovs-iot).
 - [ ] Measurements (latency, throughput, rule-change time, scale, failure behaviour)
 - [ ] ADRs: job choice, OpenFlow vs P4, recommendation
 
 ## AI use
 Claude (Anthropic) drafted the first versions of `policy.env`, `tests/test_policy.sh` and
-`way1-nftables/*.sh`. hm ran, checked and corrected them.
+`way1-nftables/*.sh` and `way2-openflow/*.sh`, and explained each rule. hm ran every
+test and saved all evidence on our own setup, and reviewed the scripts.
