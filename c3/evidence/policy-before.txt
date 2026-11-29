@@ -1,0 +1,14 @@
+== Allowed traffic must still work
+[PASS] startup: a -> b (ICMP)
+[PASS] research: a -> b (ICMP)
+[PASS] iot: a -> b (ICMP)
+[PASS] iot: a -> b TCP 554 allowed
+== Traffic outside the policy must be blocked
+[FAIL] iot: a -> b TCP 23 (telnet) blocked
+== VXLAN injection: a rogue VTEP on r2 tries to join the IoT network (VNI 1003)
+[FAIL] rogue VTEP cannot reach iot-b
+== Unknown VNI: a config mistake on vtep-a sends VXLAN with VNI 4242
+[FAIL] vtep-b drops VXLAN with unknown VNI 4242
+
+PASS: 4
+FAIL: 3
