@@ -18,9 +18,9 @@ expect_ping() {    # ns dest description
 
 tcp_works() {      # client_ns server_ns server_ip port -> 0 if a TCP message got through
     rm -f /tmp/c3_tcp.txt
-    ip netns exec "$2" timeout 4 nc -l -p "$4" > /tmp/c3_tcp.txt 2>/dev/null &
+    ip netns exec "$2" timeout 4 busybox nc -l -p "$4" > /tmp/c3_tcp.txt 2>/dev/null &
     sleep 1
-    echo "c3-hello" | ip netns exec "$1" timeout 3 nc -w 2 "$3" "$4" >/dev/null 2>&1
+    echo "c3-hello" | ip netns exec "$1" timeout 3 busybox nc -w 2 "$3" "$4" >/dev/null 2>&1
     sleep 1; wait 2>/dev/null
     grep -q c3-hello /tmp/c3_tcp.txt 2>/dev/null
 }

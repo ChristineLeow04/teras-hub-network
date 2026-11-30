@@ -1,0 +1,5 @@
+way,extra_rules,ping_avg_ms,throughput_mbps
+way2,0,3.013,522
+way2,10,2.338,532
+way2,100,2.147,573
+way2,1000,2.278,606

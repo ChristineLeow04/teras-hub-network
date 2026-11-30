@@ -9,7 +9,7 @@ for pair in "vtep-a $IOT_PORT_A" "vtep-b $IOT_PORT_B"; do
     for port in "$iot_port" vx-iot; do ip -n "$ns" link set "$port" master "$IOT_BRIDGE" up; done
     ovs-appctl -t ovs-vswitchd exit 2>/dev/null
     ovs-appctl -t ovsdb-server exit 2>/dev/null
-    rm -rf "/var/run/c3-ovs/$ns"
+    sleep 1; rm -rf "/var/run/c3-ovs/$ns" 2>/dev/null
     host=$( [ "$ns" = vtep-a ] && echo iot-a || echo iot-b )
     ip netns exec "$host" ethtool -K "${host}0" tx on >/dev/null 2>&1
 done
