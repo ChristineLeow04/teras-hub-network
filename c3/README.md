@@ -7,7 +7,9 @@ Owner: hm. Branch: `c3-access-control`.
 - **Way 2:** OpenFlow: Open vSwitch bridge `ovs-iot` (fail-mode secure) with flow rules.
   Needs `apk add openvswitch ethtool`. Run `way2-openflow/apply.sh` / `remove.sh`.
 
-Then measure both and recommend one (decision record in `docs/adr/`).
+Then measure both and recommend one.
+
+**Recommendation: Way 2 (OpenFlow) with connection tracking (`STATEFUL=1`) and `fail-mode secure`** — see `docs/adr/ADR-003-c3-access-control.md`.
 
 **The policy** (`policy.env`, used by both ways):
 1. A VTEP accepts VXLAN only from the other VTEP. (VXLAN has no authentication: without this,
@@ -62,9 +64,10 @@ Notes on fairness:
 - [x] Way 2 (OpenFlow, OVS userspace datapath): 7/0 (`evidence/policy-way2.txt`).
       Note: under Way 2, 2 of C2's 30 tests fail by design (IoT ports moved from br-iot to ovs-iot).
 - [x] Measurements (latency, throughput, rule-change time, scale, failure behaviour, attack)
-- [ ] ADRs: job choice, OpenFlow vs P4, recommendation
+- [x] Decision record: `docs/adr/ADR-003-c3-access-control.md`
 
 ## AI use
 Claude (Anthropic) drafted the first versions of `policy.env`, `tests/test_policy.sh` and
 `way1-nftables/*.sh` and `way2-openflow/*.sh`, and explained each rule. hm ran every
-test and saved all evidence on our own setup, and reviewed the scripts.
+test and saved all evidence on our own setup, and reviewed the scripts. Claude also helped draft
+ADR-003 from hm's results; the recommendation is hm's own decision.
