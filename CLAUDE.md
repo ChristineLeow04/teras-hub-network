@@ -129,6 +129,9 @@ the code and tell the owner.
   Read the error message, not just the exit code: a broken leafref can reject a file for the wrong reason.
   `run_tests.sh` matches our own YANG `error-message` text (or the rule name/path), never libyang's wording, so the
   tests pass on libyang 2 and 3. Evidence comes from the yanglint in the pipeline image (libyang 2.1.148).
-- Before a schema change, copy the module to `c1/yang/old/`, add a dated `revision`, and run `pyang --check-update-from`.
+- Schema changes: until the module is first pushed, fix the existing revision in place (YANG allows only one revision per
+  date) and update its description. From the first push onwards, every schema change copies the module to
+  `c1/yang/old/`, adds a new dated `revision`, and runs `pyang --check-update-from` (in the pipeline image add
+  `-P /usr/share/yang/modules/libyang` so it finds `ietf-inet-types`).
 - Ask the owner before deciding anything listed as a blocker in section 3 of the plan.
 - Quote YAML values that PyYAML could mistype (IP addresses, `NO`, `010`, `1.10`).
