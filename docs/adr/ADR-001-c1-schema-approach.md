@@ -49,8 +49,11 @@ B. **A separate runner with libyang 3 (yanglint 3.12.2), as in the course's Week
 `pyang --strict -W error` (a warning counts as a failure). `yanglint` checks the intent data against it, inside
 the pipeline image. We picked libyang 2 because it is what the pipeline actually runs, in the one image that also
 holds the network, with no Docker socket. Because libyang 2 and 3 word errors differently, the schema tests match
-**our own `error-message` text** (or the rule name/path), not libyang's wording. Reference runs on libyang 3
-show the same results.
+**our own `error-message` text** (or the rule name/path), not libyang's wording. We also run every test on
+libyang 3 as a reference. Those runs found one real difference, not only in wording: libyang 3.12.2 did not apply
+our `10.62` pattern to a type derived from `inet:ipv4-address-no-zone`, so it accepted addresses outside the group
+block, while libyang 2.1.148 rejected them. We now base `group-ipv4` on `inet:ipv4-address` with the same pattern,
+and both versions reject them.
 
 ## Evidence
 
@@ -59,14 +62,19 @@ show the same results.
 - `c1/evidence/validate-good.txt`: the intent is VALID on 2.1.148 (no network) and 3.12.2.
 - `c1/evidence/tooling.txt` and `c1/evidence/libyang-versions.txt`: exact versions, and that Alpine 3.20–3.22
   only package libyang 2.1.148 while Debian 13 has 3.12.2.
-- Rule-by-rule tests (one `bad-*.yaml` per rule, run on both libyang versions) follow in milestone M3.
+- `c1/evidence/schema-tests.txt`: one `bad-*.yaml` per rule, each rejected for its own rule, on libyang 2.1.148
+  and 3.12.2. With the original typedef, libyang 3 accepted `bad-address-outside-block.yaml` (10.63.10.11) and
+  libyang 2 rejected it. This supports option A: libyang versions can differ in what they *enforce*, so the
+  evidence must come from the version the pipeline actually runs, with libyang 3 kept as a cross-check.
 
 ## Consequences
 
 - Cost: we maintain the module and its revisions (`c1/yang/old/` + `pyang --check-update-from`). Every `must` needs
   an `error-message`, because the tests match on it. The group block (`10.62`) is hard-coded in a `pattern`.
   Rules YANG can't express (subnet arithmetic, symmetric peering) need a separate `semantic_check.py`.
-  We stay one major libyang version behind the course.
+  "R1 and R2 are separate paths" needs schema data the intent does not hold yet (links or next hops). It is recorded
+  as "needs schema data" and will be revisited in milestone M5. We stay one major libyang version behind the course.
 - We would change this decision if: the lecturer requires standard IETF/OpenConfig models; we adopt a
-  NETCONF/RESTCONF server that needs them; libyang 3 rejects an intent that libyang 2 accepts (the reference
-  runs would show it); or Alpine starts packaging libyang 3. In the last two cases we would move the image to libyang 3.
+  NETCONF/RESTCONF server that needs them; libyang 2 and 3 disagree about an intent in either direction (one accepts
+  what the other rejects; the reference runs would show it) and the module cannot be written to work the same on both;
+  or Alpine starts packaging libyang 3. In the last two cases we would move the image to libyang 3.
