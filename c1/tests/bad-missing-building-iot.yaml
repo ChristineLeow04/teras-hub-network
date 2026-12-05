@@ -1,0 +1,43 @@
+# Schema test (bad file): tenant building-iot removed; and its policy entries (1003 in allowed-vni, restricted-tenant building-iot) removed so no leafref breaks.
+# Rule that must reject it: must on tenants (error-message: The startup, research and building-iot tenants are required.).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# expect: The startup, research and building-iot tenants are required.
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24 }
+    - name: research
+      vni: 1002
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002]
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      fail-mode: secure

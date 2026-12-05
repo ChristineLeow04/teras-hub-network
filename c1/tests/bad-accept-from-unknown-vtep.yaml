@@ -1,0 +1,55 @@
+# Schema test (bad file): vtep-a accept-vxlan-from 10.62.255.2 -> 10.62.255.9 (no VTEP has this address).
+# Rule that must reject it: leafref on vtep/accept-vxlan-from (path ../../vtep/address); no error-message, so match rule word + data path.
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# expect: leafref
+# expect: /teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.9']
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.9"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24 }
+    - name: research
+      vni: 1002
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24 }
+    - name: building-iot
+      vni: 1003
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      fail-mode: secure
