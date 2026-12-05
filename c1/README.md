@@ -16,9 +16,10 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `tooling.sh` | prints tool versions | M0 done |
 | `intent/teras-hub.yaml` | the intent (single source of truth) | M2 done |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
-| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4: 2 of 5 rules (3 open) |
-| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (17), `run_tests.sh` | M3 done (1 open finding) |
-| `tests/semantic/` | one `bad-*.yaml` per semantic rule, `run_semantic_tests.sh` | M4 |
+| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done: 4 rules; 1 needs schema data (M5) |
+| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (17), `run_tests.sh` | M3 done |
+| `tests/semantic/` | `bad-*.yaml` per semantic rule case (6), `run_semantic_tests.sh` | M4 done |
+| `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
 | `evidence/` | real output only | per milestone |
 
 ## How to run
@@ -54,17 +55,37 @@ Anything other than 0 means the pipeline must not go on.
 `tests/run_tests.sh` runs `validate.py` on the intent and `good.yaml` (must exit 0) and on every `tests/bad-*.yaml`
 (must exit 1). Each bad file changes `good.yaml` in one way and lists `# expect:` lines; the test passes only if
 the output contains every one (whitespace squeezed). The expect text is our YANG `error-message` where the rule has
-one, otherwise the data path plus the rule word, which is the same in libyang 2 and 3.
+one, otherwise the data path plus the rule word, which is the same in libyang 2 and 3. Each bad file also has
+`# errors: N`: the output must contain exactly N lines starting with `libyang err` (equal on libyang 2 and 3), so a
+file that breaks a second rule fails the test. Two files expect 2 (`bad-address-outside-block`, `bad-name-too-long`):
+libyang drops the invalid value and then also reports it as missing (`Mandatory node "address"...`,
+`List instance is missing its key "name"`). That follow-on line points at the same broken value, not a second rule,
+and is accepted. `bad-duplicate-key` expects 0, because `validate.py` rejects it before yanglint runs.
 
 `semantic_check.py [INTENT]` checks rules YANG cannot easily express. It reads YAML like `validate.py` (duplicate keys
 rejected) and uses the same exit codes. C4 imports `semantic_check(data)` (a list of messages; empty = OK). Each
-message starts with a rule id, e.g. `[peering-symmetric]`. Implemented: `[peering-symmetric]`, `[tenant-vni-allowed]`.
-Open: host subnet, underlay-vs-tenant subnet, separate R1/R2 paths (questions to DaoPhang).
+message starts with a rule id. `tests/semantic/run_semantic_tests.sh` checks that each bad file is YANG-valid and is
+rejected by its own rule id only.
 
-**Known finding (open):** libyang 3.12.2 (course container) does not apply our `pattern` on `group-ipv4` (derived from
-`inet:ipv4-address-no-zone`), so it accepts addresses outside `10.62.0.0/16`. libyang 2.1.148 (pipeline image) rejects them.
+### Rules YANG cannot easily express
+
+| Rule id | Rule | Why not YANG | Status |
+|---|---|---|---|
+| `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30; /31 and /32 open) |
+| `[underlay-not-in-tenant]` | no `underlay/vtep/address` is inside any tenant host's network | prefix arithmetic | done (VTEP addresses; /30 links once the schema has them) |
+| `[peering-symmetric]` | if VTEP A accepts VXLAN from B, B accepts from A | a check across two list entries; with two VTEPs YANG already forces it, so the test adds a third VTEP | done |
+| `[tenant-vni-allowed]` | every tenant VNI is in `access-policy/allowed-vni` | the leafref only checks the other direction | done |
+| none yet | R1 and R2 are separate paths | graph check | **needs schema data**: the intent has no links or next hops yet; revisit in M5 |
+
+**Fixed finding:** libyang 3.12.2 did not apply our `pattern` to `group-ipv4` while it was derived from
+`inet:ipv4-address-no-zone`, so it accepted addresses outside `10.62.0.0/16` (libyang 2.1.148 rejected them).
+`group-ipv4` is now based on `inet:ipv4-address`; both versions reject them. See ADR-001.
 
 ## Evidence
+
+All evidence files are written by `bash c1/make_evidence.sh` (Git Bash or any bash with Docker). Every `$ ` line is the
+exact command that ran, followed by its output and exit code. Each file also records the date, commit, uncommitted
+`c1` files and the image ID.
 
 | File | Shows |
 |---|---|
@@ -72,8 +93,8 @@ Open: host subnet, underlay-vs-tenant subnet, separate R1/R2 paths (questions to
 | `evidence/pyang-strict.txt` | the module passes `pyang --strict -W error` and compiles in `yanglint` (both libyang versions) |
 | `evidence/yang-tree.txt` | `pyang -f tree` diagram for the report |
 | `evidence/validate-good.txt` | the intent is VALID with no network (libyang 2 and 3), and the JSON yanglint checks |
-| `evidence/schema-tests.txt` | schema tests: PASS 19 / FAIL 0 on libyang 2.1.148; on 3.12.2 `bad-address-outside-block.yaml` is accepted (finding above) |
-| `evidence/semantic-tests.txt` | semantic tests: PASS 3 / FAIL 0 on libyang 2 and 3; each bad file is YANG-valid and fails only its own rule |
+| `evidence/schema-tests.txt` | schema tests on libyang 2.1.148 and 3.12.2: each bad file rejected for its own rule, with the expected error count |
+| `evidence/semantic-tests.txt` | semantic tests on libyang 2 and 3: each bad file is YANG-valid and fails only its own rule |
 | `evidence/libyang-versions.txt` | Alpine 3.20–3.22 package only libyang 2.1.148; Debian 13 has 3.12.2 (for ADR-001) |
 
 ## Decisions
@@ -83,7 +104,7 @@ Open: host subnet, underlay-vs-tenant subnet, separate R1/R2 paths (questions to
 ## AI use
 
 Claude Code (Anthropic) set up this folder, under the rules in `CLAUDE.md`. It wrote `tooling.sh`,
-`lint_yang.sh` and `validate.py`, and copied the YANG module and the intent from the starters in the plan (Appendices A and B, which were also
+`lint_yang.sh`, `validate.py` and `make_evidence.sh`, and copied the YANG module and the intent from the starters in the plan (Appendices A and B, which were also
 written with AI help). It ran the checks and saved their output to `evidence/`, and it drafted ADR-001. Two Claude Code
 subagents wrote the M3 tests (`tests/good.yaml`, the 17 `tests/bad-*.yaml`, `tests/run_tests.sh`) and M4
 (`semantic_check.py`, `tests/semantic/`), ran them on libyang 2 and 3, and saved `evidence/schema-tests.txt` and
