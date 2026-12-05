@@ -1,0 +1,123 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+WIC2005 group mini-project: operate a programmable network for the client **Teras Hub**
+([brief](https://firdaussahran.github.io/wic2005/mini-project/)). The network is emulated with Linux
+network namespaces inside one privileged Docker container (`teras-c2`). Address block `10.62.0.0/16`.
+
+| Part | Brief title | Folder | Owner / status |
+|---|---|---|---|
+| C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); not started |
+| C2 | Underlay and tenants | `c2/` | teammate; built |
+| C3 | One job, two ways | `c3/` | teammate; built (access control; Way 2 chosen) |
+| C4 | A safe change pipeline | `c4/` | DaoPhang; not started |
+| C5 | Monitoring and one automatic fix | not created | not started |
+| C6 | Security | not created | not started |
+
+Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). Do not edit another
+owner's folder. ADRs live in `docs/adr/`. There is no root `README.md` yet.
+
+## Architecture (what you need several files to see)
+
+- **Topology** (`c2/setup_underlay.sh`, `c2/setup_overlays.sh`): 10 namespaces. `vtep-a` (lo `10.62.255.1/32`)
+  and `vtep-b` (lo `10.62.255.2/32`) connect through `r1` (primary, route metric 100) and `r2` (backup,
+  metric 200) over four /30 veth links (`10.62.0.0/30`, `.4/30`, `.8/30`, `.12/30`; VTEP-side ifaces
+  `a-r1 b-r1 a-r2 b-r2`, router-side `r1-a r1-b r2-a r2-b`). Both metrics are installed at once;
+  failover today is manual.
+- **Tenants**: VXLAN on UDP 4789, MTU 1450. One Linux bridge plus one VXLAN interface per tenant on each VTEP.
+  startup VNI 1001 (`br-st`, `vx-st`), research VNI 1002 (`br-rs`, `vx-rs`), building-iot VNI 1003 (`br-iot`, `vx-iot`).
+  startup and research **both** use `10.62.10.11/24` and `.12/24` on purpose. IoT uses `10.62.30.11/.12`.
+  VTEP host ports are `va-*0` and `vb-*0`; the host-side ifaces are `st-a0`, `rs-a0`, `iot-a0`, etc.
+- **Access control** (`c3/`): every C3 script sources `c3/policy.env` (resolved as `$HERE/../policy.env`).
+  The VTEP-peer and VNI rules are nftables table `inet c3_underlay` on each VTEP in **both** ways.
+  Way 2 (chosen, ADR-003) moves the IoT ports and `vx-iot` from `br-iot` into OVS bridge `ovs-iot`.
+  There is one OVS instance per VTEP: `OVS_RUNDIR=/var/run/c3-ovs/<vtep>`, userspace datapath, `-O OpenFlow13`.
+  `fail-mode` must stay `secure`: standalone with no controller ignores the flows. `STATEFUL=1` adds conntrack,
+  and only that blocks the source-port-554 attack.
+- **C2's scripts are bootstrap scripts**, not the C4 pipeline (`c2/INTEGRATION.md`). C4 is meant to become
+  the only automated writer of route changes (INTEGRATION.md §4–5).
+
+## Running things (inside `teras-c2`)
+
+Network commands run **inside the container**, never on the Windows host. From PowerShell, in the repo root:
+
+```powershell
+docker run -dit --name teras-c2 --privileged --network bridge -v "${PWD}:/workspace" -w /workspace alpine:3.20 sh
+docker exec -it teras-c2 sh          # if it already exists: docker start teras-c2 first
+```
+
+```sh
+apk add --no-cache iproute2 iputils tcpdump bash nftables openvswitch ethtool   # C2 + C3
+apk add --no-cache iperf3 coreutils netcat-openbsd    # only for c3/measure and c3/tests/attack_sport554.sh
+sh c2/setup_underlay.sh && sh c2/setup_overlays.sh    # build; expect 10 namespaces (ip netns list)
+sh c2/tests/test_topology.sh                          # expect PASS 30 (28 while Way 2 is applied)
+sh c2/tests/check_underlay_health.sh                  # read-only; 4 links HEALTHY
+STATEFUL=1 sh c3/way2-openflow/apply.sh               # apply C3 Way 2 (the chosen implementation)
+sh c3/tests/test_policy.sh                            # expect PASS 7, FAIL 0
+sh c3/way2-openflow/remove.sh                         # cleanup: remove Way 2 (also removes Way 1 tables)
+sh c2/cleanup_topology.sh                             # cleanup: delete all 10 namespaces
+```
+
+- Each test script is one suite with no per-test selector. To check one thing, run its command from the script.
+- Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`".
+- `c3/tests/test_policy.sh` is **not read-only**: it briefly creates `rogue` (in r2) and `badvni` (in vtep-a)
+  VXLAN devices, then deletes them. `apply.sh` re-runs Way 1, which flushes `c3_underlay` and resets its counters.
+- Namespace state does not survive a container restart. Do not run cleanup while someone else is using the topology.
+
+## Environment
+
+- Windows with Docker Desktop. Don't assume `make`, Python or Linux tools exist on the host. WSL (Ubuntu) may be
+  used for convenience (git, make), but **the pipeline runs only in Docker**. Never depend on WSL in scripts or the README.
+- Pipeline image (decided): `c4/runner/Dockerfile`, `FROM alpine:3.20`, with pinned versions of everything C2 and C3
+  install plus python3, py3-yaml, libyang (`yanglint`) and pyang. `teras-c2` will be created from it. No Docker socket mounting.
+- The repo path contains spaces, so always quote it (`"${PWD}"`, `"$(pwd)"`). In Git Bash, `docker -v` needs
+  `MSYS_NO_PATHCONV=1` and `$(pwd -W)`.
+- `.gitattributes` forces LF for `*.sh *.env *.py *.yang *.yaml` etc. CRLF breaks them in the container
+  (`set: illegal option -`). After pulling it into an old Windows clone, run once on a clean tree:
+  `git rm --cached -r -q . && git reset --hard`.
+
+## Group rules
+
+- **No secrets.** No passwords, tokens or keys in any file or commit. Read credentials from environment
+  variables, provide a `.env.example`, and never commit `.env`.
+- **Evidence is real.** Files in any `evidence/` folder come from real runs on our network. Never invent,
+  edit or "tidy" output.
+- **ADRs** go in `docs/adr/`, numbered by component: ADR-001 C1, 002 C2, 003 C3, 004 C4, 005 C5, 006 C6, and
+  ADR-007 onwards for extras. Each needs at least two real options, evidence, cost, and what would make us
+  change it. Write each one when the decision is made and commit it with the change.
+- Make small commits with clear messages. Merge to `main` through pull requests. Never commit `c4/build/` or `.env`.
+- Record AI-assisted work in the README "AI use" section (which tool, what it did).
+
+## C1 + C4 (owner: DaoPhang; plan: [docs/plan/C1-C4-Task-Breakdown.md](docs/plan/C1-C4-Task-Breakdown.md))
+
+Read the plan, including "Folder and working rules" in section 1. If the code and the plan disagree, trust
+the code and tell the owner.
+
+**Folder rule**
+- Create two folders, c1/ and c4/, matching the existing c2/ and c3/ layout (see section 9 of my plan).
+- All C1 work goes inside c1/: intent file, YANG module (+ old/ revisions), validate.py, semantic_check.py, schema tests, c1/README.md, c1/evidence/.
+- All C4 work goes inside c4/: pipeline stages (check, render, plan, apply, verify, drift), runner/container files, pipeline tests, c4/README.md, c4/evidence/. Generated files go in c4/build/ (gitignored).
+- C4 reads the intent and YANG from c1/; it never keeps its own copy.
+- Outside c1/ and c4/, only touch: CLAUDE.md, docs/adr/ (my ADRs), and the root README (only my sections). Anything else needs my approval first.
+
+**Subagents**
+- You may create as many subagents as you want and give each one a task from my plan. Keep C1 tasks in c1/ and C4 tasks in c4/.
+- Every subagent must report back what it did: files created or changed, commands run, results (pass/fail with the real output), and anything left unfinished. Pass every report on to me. Don't hide or merge away problems.
+- NO ASSUMPTIONS. If a subagent, or you, is unsure about anything (a value, a name, a design choice, which option to pick, whether something is in scope), it must stop that part and ask. Subagents send their questions to you, and you MUST bring them to me word for word and wait for my answer. Do not answer them yourself, do not guess, and do not pick a default to keep going.
+- Subagents follow every rule in CLAUDE.md, including: no edits to c2/ or c3/, no secrets, and evidence only from real runs.
+
+**Rules**
+- `c1/intent/teras-hub.yaml` will be the single source of truth. Never change the live network by hand.
+  Every change goes check -> render -> plan -> apply -> verify.
+- Do not edit `c2/` or `c3/` without DaoPhang's approval. Prepare any change there as a diff DaoPhang
+  can send to that folder's owner.
+- The YANG module must pass `pyang --strict`. Each `c1/tests/bad-*.yaml` must fail for the rule it targets.
+  Read the error message, not just the exit code: a broken leafref can reject a file for the wrong reason.
+  `run_tests.sh` matches our own YANG `error-message` text (or the rule name/path), never libyang's wording, so the
+  tests pass on libyang 2 and 3. Evidence comes from the yanglint in the pipeline image (libyang 2.1.148).
+- Before a schema change, copy the module to `c1/yang/old/`, add a dated `revision`, and run `pyang --check-update-from`.
+- Ask the owner before deciding anything listed as a blocker in section 3 of the plan.
+- Quote YAML values that PyYAML could mistype (IP addresses, `NO`, `010`, `1.10`).
