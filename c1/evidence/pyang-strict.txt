@@ -1,0 +1,27 @@
+# C1 M1: YANG module checks (real output of c1/lint_yang.sh; repo mounted read-only)
+
+## 1. Pipeline image teras-hub-runner:1 (the evidence that counts)
+$ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/lint_yang.sh
+== pyang 2.7.1: strict, warnings are errors
+$ pyang --strict -W error c1/yang/teras-hub-intent.yang
+exit=0
+
+== yanglint 2.1.148: compile the module
+$ yanglint c1/yang/teras-hub-intent.yang
+exit=0
+
+RESULT: PASS (0 failed checks)
+(script exit=0)
+
+## 2. Course container python:3.12 with libyang3-tools (reference only: same module on libyang 3)
+$ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace python:3.12 sh -c 'pip install -q --root-user-action=ignore pyang==2.7.1 >/dev/null 2>&1 && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libyang3-tools >/dev/null 2>&1 && sh c1/lint_yang.sh'
+== pyang 2.7.1: strict, warnings are errors
+$ pyang --strict -W error c1/yang/teras-hub-intent.yang
+exit=0
+
+== yanglint 3.12.2: compile the module
+$ yanglint c1/yang/teras-hub-intent.yang
+exit=0
+
+RESULT: PASS (0 failed checks)
+(script exit=0)

@@ -1,0 +1,35 @@
+# C1 M1: tree diagram of c1/yang/teras-hub-intent.yang (real output)
+$ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
+module: teras-hub-intent
+  +--rw underlay
+  |  +--rw vtep* [name]
+  |  |  +--rw name                 short-name
+  |  |  +--rw address              group-ipv4
+  |  |  +--rw accept-vxlan-from*   -> ../../vtep/address
+  |  +--rw path* [name]
+  |     +--rw name      short-name
+  |     +--rw role      enumeration
+  |     +--rw metric    uint32
+  +--rw tenants
+  |  +--rw tenant* [name]
+  |     +--rw name    short-name
+  |     +--rw vni     vni
+  |     +--rw host* [name]
+  |        +--rw name             short-name
+  |        +--rw address          group-ipv4
+  |        +--rw prefix-length?   uint8
+  +--rw access-policy
+  |  +--rw implementation?      enumeration
+  |  +--rw stateful?            boolean
+  |  +--rw allowed-vni*         -> /tenants/tenant/vni
+  |  +--rw restricted-tenant* [tenant]
+  |     +--rw tenant    -> /tenants/tenant/name
+  |     +--rw allow* [name]
+  |        +--rw name        short-name
+  |        +--rw protocol    enumeration
+  |        +--rw port        inet:port-number
+  +--rw ovs
+     +--rw bridge* [name]
+        +--rw name         short-name
+        +--rw fail-mode?   enumeration
+(exit=0)
