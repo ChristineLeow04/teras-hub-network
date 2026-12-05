@@ -14,8 +14,9 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `yang/old/` | previous revisions, for `pyang --check-update-from` | from the first schema change |
 | `lint_yang.sh` | checks the module: `pyang --strict -W error` + `yanglint` | M1 done |
 | `tooling.sh` | prints tool versions | M0 done |
-| `intent/teras-hub.yaml` | the intent (single source of truth) | M2 |
-| `validate.py`, `semantic_check.py` | CHECK gate | M2, M4 |
+| `intent/teras-hub.yaml` | the intent (single source of truth) | M2 done |
+| `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
+| `semantic_check.py` | rules YANG cannot express | M4 |
 | `tests/` | `good.yaml`, `bad-*.yaml`, `run_tests.sh` | M3 |
 | `evidence/` | real output only | per milestone |
 
@@ -29,9 +30,15 @@ docker build -t teras-hub-runner:1 c4/runner
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tooling.sh     # M0
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/lint_yang.sh   # M1
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
+docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 python3 c1/validate.py   # M2
 ```
 
 `lint_yang.sh` exits 0 only if both checks pass. A pyang warning counts as a failure.
+
+`validate.py [INTENT] [--emit-json PATH]` checks an intent file (default `c1/intent/teras-hub.yaml`).
+Exit codes: 0 valid, 1 invalid intent (YAML or YANG), 2 the check could not run (missing file, no yanglint).
+`--emit-json` writes the JSON given to yanglint, even when the intent is invalid. Otherwise nothing is written.
+It needs no network and no credentials. C4 imports `validate()` and calls it before touching the network.
 
 ## Evidence
 
@@ -40,6 +47,7 @@ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang
 | `evidence/tooling.txt` | tool versions: pipeline image (libyang 2.1.148) and course container (libyang 3.12.2) |
 | `evidence/pyang-strict.txt` | the module passes `pyang --strict -W error` and compiles in `yanglint` (both libyang versions) |
 | `evidence/yang-tree.txt` | `pyang -f tree` diagram for the report |
+| `evidence/validate-good.txt` | the intent is VALID with no network (libyang 2 and 3), and the JSON yanglint checks |
 
 ## Decisions
 
@@ -47,7 +55,7 @@ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang
 
 ## AI use
 
-Claude Code (Anthropic) set up this folder, under the rules in `CLAUDE.md`. It wrote `tooling.sh` and
-`lint_yang.sh`, and copied the YANG module from the starter in the plan (Appendix A, which was also written
-with AI help). It ran the checks and saved their output to `evidence/`, and it drafted ADR-001.
+Claude Code (Anthropic) set up this folder, under the rules in `CLAUDE.md`. It wrote `tooling.sh`,
+`lint_yang.sh` and `validate.py`, and copied the YANG module and the intent from the starters in the plan (Appendices A and B, which were also
+written with AI help). It ran the checks and saved their output to `evidence/`, and it drafted ADR-001.
 DaoPhang reviews every file and must be able to explain each line.

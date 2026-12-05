@@ -1,0 +1,134 @@
+# C1 M2: the intent passes the validation gate (real output; repo mounted read-only)
+
+## 1. Pipeline image teras-hub-runner:1 (sha256:952c07514907), no network (--network none), no credentials
+$ docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh -c 'python3 c1/validate.py; echo "exit=$?"; python3 c1/validate.py --emit-json /tmp/intent.json >/dev/null; echo "--- JSON given to yanglint (/tmp/intent.json, inside the container):"; cat /tmp/intent.json'
+VALID: /workspace/c1/intent/teras-hub.yaml
+exit=0
+--- JSON given to yanglint (/tmp/intent.json, inside the container):
+{
+  "teras-hub-intent:underlay": {
+    "vtep": [
+      {
+        "name": "vtep-a",
+        "address": "10.62.255.1",
+        "accept-vxlan-from": [
+          "10.62.255.2"
+        ]
+      },
+      {
+        "name": "vtep-b",
+        "address": "10.62.255.2",
+        "accept-vxlan-from": [
+          "10.62.255.1"
+        ]
+      }
+    ],
+    "path": [
+      {
+        "name": "r1",
+        "role": "primary",
+        "metric": 100
+      },
+      {
+        "name": "r2",
+        "role": "backup",
+        "metric": 200
+      }
+    ]
+  },
+  "teras-hub-intent:tenants": {
+    "tenant": [
+      {
+        "name": "startup",
+        "vni": 1001,
+        "host": [
+          {
+            "name": "startup-a",
+            "address": "10.62.10.11",
+            "prefix-length": 24
+          },
+          {
+            "name": "startup-b",
+            "address": "10.62.10.12",
+            "prefix-length": 24
+          }
+        ]
+      },
+      {
+        "name": "research",
+        "vni": 1002,
+        "host": [
+          {
+            "name": "research-a",
+            "address": "10.62.10.11",
+            "prefix-length": 24
+          },
+          {
+            "name": "research-b",
+            "address": "10.62.10.12",
+            "prefix-length": 24
+          }
+        ]
+      },
+      {
+        "name": "building-iot",
+        "vni": 1003,
+        "host": [
+          {
+            "name": "iot-a",
+            "address": "10.62.30.11",
+            "prefix-length": 24
+          },
+          {
+            "name": "iot-b",
+            "address": "10.62.30.12",
+            "prefix-length": 24
+          }
+        ]
+      }
+    ]
+  },
+  "teras-hub-intent:access-policy": {
+    "implementation": "openflow",
+    "stateful": true,
+    "allowed-vni": [
+      1001,
+      1002,
+      1003
+    ],
+    "restricted-tenant": [
+      {
+        "tenant": "building-iot",
+        "allow": [
+          {
+            "name": "arp",
+            "protocol": "arp"
+          },
+          {
+            "name": "icmp",
+            "protocol": "icmp"
+          },
+          {
+            "name": "cctv-rtsp",
+            "protocol": "tcp",
+            "port": 554
+          }
+        ]
+      }
+    ]
+  },
+  "teras-hub-intent:ovs": {
+    "bridge": [
+      {
+        "name": "ovs-iot",
+        "fail-mode": "secure"
+      }
+    ]
+  }
+}
+
+## 2. Course container python:3.12 with libyang3-tools (reference only)
+$ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace python:3.12 sh -c 'pip install -q --root-user-action=ignore pyyaml >/dev/null 2>&1 && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libyang3-tools >/dev/null 2>&1 && yanglint --version && python3 c1/validate.py; echo "exit=$?"'
+yanglint 3.12.2
+VALID: /workspace/c1/intent/teras-hub.yaml
+exit=0
