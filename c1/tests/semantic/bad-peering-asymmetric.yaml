@@ -1,8 +1,12 @@
 # Semantic test: copy of c1/intent/teras-hub.yaml with ONE change:
 #   a third VTEP, vtep-c (10.62.255.3), is added under underlay/vtep. It accepts VXLAN from
 #   vtep-a, but vtep-a does not accept VXLAN from vtep-c (one-way peering).
-# YANG accepts it (vtep-c is a real VTEP, so the leafref holds). With only two VTEPs the
-# peering cannot be one-way and still be YANG-valid, which is why a third VTEP is added.
+# YANG accepts it (vtep-c is a real VTEP, so the leafref holds).
+# Why a third VTEP is needed: with only two VTEPs, YANG already forces symmetric peering.
+# accept-vxlan-from needs at least one entry (min-elements 1), may not hold the VTEP's own
+# address (must ". != ../address") and may only hold a real VTEP address (leafref). So
+# vtep-a can only accept vtep-b and vtep-b can only accept vtep-a. One-way peering that is
+# still YANG-valid needs a third VTEP; this rule matters once the network has more than two.
 # Rule that must reject it: VTEP peering is symmetric.
 # expect: [peering-symmetric]
 

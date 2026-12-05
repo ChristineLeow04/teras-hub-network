@@ -16,10 +16,16 @@ C4 imports semantic_check(data) and calls it after validate(). Every message sta
 a rule id in square brackets, for example "[peering-symmetric]"; the tests match on it.
 
 Rules implemented (plan section 4.3, "Rules YANG cannot easily express"):
-    [peering-symmetric]   if VTEP A accepts VXLAN from VTEP B, B also accepts it from A
-    [tenant-vni-allowed]  every tenant's VNI is in access-policy/allowed-vni
+    [host-subnet]             all hosts in one tenant are in one network (address/prefix-length),
+                              and no host uses the network or broadcast address of that network
+    [underlay-not-in-tenant]  no VTEP address (underlay/vtep/address) is inside a tenant network
+    [peering-symmetric]       if VTEP A accepts VXLAN from VTEP B, B also accepts it from A
+    [tenant-vni-allowed]      every tenant's VNI is in access-policy/allowed-vni
+Not implemented: "R1 and R2 really are separate paths" needs links/next hops the intent
+does not hold yet (see c1/README.md).
 """
 import argparse
+import ipaddress
 import os
 import sys
 
@@ -42,6 +48,93 @@ def _as_list(value):
 def _as_dict(value):
     """Return value if it is a mapping, else an empty mapping (same reason as _as_list)."""
     return value if isinstance(value, dict) else {}
+
+
+DEFAULT_PREFIX_LENGTH = 24   # the YANG default of tenants/tenant/host/prefix-length
+
+
+def _tenants(data):
+    """All tenant entries (tenants/tenant), as mappings."""
+    return [_as_dict(t) for t in _as_list(_as_dict(data.get("tenants")).get("tenant"))]
+
+
+def _host_interface(host):
+    """A host's address with its prefix length, e.g. IPv4Interface('10.62.10.11/24').
+
+    Returns None if it cannot be read (cannot happen after YANG: the address is a
+    dotted IPv4 address and prefix-length is 8..32).
+    """
+    prefix_length = host.get("prefix-length", DEFAULT_PREFIX_LENGTH)
+    try:
+        return ipaddress.IPv4Interface(f"{host.get('address')}/{prefix_length}")
+    except ValueError:
+        return None
+
+
+def check_host_subnet(data):
+    """[host-subnet] All hosts in one tenant are in one network, on a usable address.
+
+    A host's network comes from address/prefix-length (10.62.10.11/24 -> 10.62.10.0/24).
+    The first host of a tenant sets the tenant's network; every other host must give the
+    same network (same network address and same prefix length).
+    A host must not use the network address (first) or broadcast address (last) of its
+    network. This part is checked only for prefix lengths up to 30: for /31 and /32 the
+    meaning is still an open question to the owner, so they are not checked yet.
+    """
+    messages = []
+    for tenant in _tenants(data):
+        first = None                                          # (host name, interface) of the first host
+        for host in [_as_dict(h) for h in _as_list(tenant.get("host"))]:
+            iface = _host_interface(host)
+            if iface is None:
+                continue
+            where = f"tenants/tenant[{tenant.get('name')}]/host[{host.get('name')}]"
+            if first is None:
+                first = (host.get("name"), iface)
+            elif iface.network != first[1].network:
+                messages.append(
+                    f"[host-subnet] {where} {iface} is in network {iface.network}, but "
+                    f"host[{first[0]}] {first[1]} is in network {first[1].network}: all hosts "
+                    f"of one tenant must be in one network")
+            net = iface.network
+            if net.prefixlen <= 30 and iface.ip == net.network_address:
+                messages.append(
+                    f"[host-subnet] {where} {iface} uses the network address of {net}")
+            if net.prefixlen <= 30 and iface.ip == net.broadcast_address:
+                messages.append(
+                    f"[host-subnet] {where} {iface} uses the broadcast address of {net}")
+    return messages
+
+
+def check_underlay_not_in_tenant(data):
+    """[underlay-not-in-tenant] No VTEP address is inside any tenant network.
+
+    "Underlay addresses" = the underlay/vtep/address values (the only underlay addresses
+    the intent holds). A tenant network = each host's address/prefix-length network,
+    for every host of every tenant. Each (VTEP, tenant, network) is reported once.
+    """
+    messages = []
+    reported = set()                                          # (vtep name, tenant name, network)
+    vteps = [_as_dict(v) for v in _as_list(_as_dict(data.get("underlay")).get("vtep"))]
+    for vtep in vteps:
+        try:
+            vtep_ip = ipaddress.IPv4Address(vtep.get("address"))
+        except ValueError:                                    # cannot happen after YANG
+            continue
+        for tenant in _tenants(data):
+            for host in [_as_dict(h) for h in _as_list(tenant.get("host"))]:
+                iface = _host_interface(host)
+                if iface is None or vtep_ip not in iface.network:
+                    continue
+                key = (vtep.get("name"), tenant.get("name"), iface.network)
+                if key in reported:
+                    continue
+                reported.add(key)
+                messages.append(
+                    f"[underlay-not-in-tenant] underlay/vtep[{vtep.get('name')}] address "
+                    f"{vtep_ip} is inside tenants/tenant[{tenant.get('name')}] network "
+                    f"{iface.network} (from host[{host.get('name')}] {iface})")
+    return messages
 
 
 def check_peering_symmetric(data):
@@ -74,8 +167,7 @@ def check_tenant_vni_allowed(data):
     """
     messages = []
     allowed = _as_list(_as_dict(data.get("access-policy")).get("allowed-vni"))
-    tenants = [_as_dict(t) for t in _as_list(_as_dict(data.get("tenants")).get("tenant"))]
-    for tenant in tenants:
+    for tenant in _tenants(data):
         if tenant.get("vni") not in allowed:
             messages.append(
                 f"[tenant-vni-allowed] tenants/tenant[{tenant.get('name')}] has vni "
@@ -85,7 +177,8 @@ def check_tenant_vni_allowed(data):
 
 
 # All rules, in the order they run. Add a new rule here and give it its own rule id.
-RULES = [check_peering_symmetric, check_tenant_vni_allowed]
+RULES = [check_host_subnet, check_underlay_not_in_tenant, check_peering_symmetric,
+         check_tenant_vni_allowed]
 
 
 def semantic_check(data):
