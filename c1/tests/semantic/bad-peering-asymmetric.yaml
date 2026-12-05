@@ -1,0 +1,60 @@
+# Semantic test: copy of c1/intent/teras-hub.yaml with ONE change:
+#   a third VTEP, vtep-c (10.62.255.3), is added under underlay/vtep. It accepts VXLAN from
+#   vtep-a, but vtep-a does not accept VXLAN from vtep-c (one-way peering).
+# YANG accepts it (vtep-c is a real VTEP, so the leafref holds). With only two VTEPs the
+# peering cannot be one-way and still be YANG-valid, which is why a third VTEP is added.
+# Rule that must reject it: VTEP peering is symmetric.
+# expect: [peering-symmetric]
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+    - name: vtep-c                          # CHANGED: added; vtep-a does not accept from it
+      address: "10.62.255.3"
+      accept-vxlan-from: ["10.62.255.1"]
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24 }
+    - name: research
+      vni: 1002
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24 }
+    - name: building-iot
+      vni: 1003
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      fail-mode: secure

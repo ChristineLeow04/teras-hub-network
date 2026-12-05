@@ -1,0 +1,33 @@
+# C1 M4: semantic check tests (real output of c1/tests/semantic/run_semantic_tests.sh; repo mounted read-only)
+
+## 1. Pipeline image teras-hub-runner:1 (sha256:952c07514907), no network (--network none) (the evidence that counts); command run in Git Bash from the repo root
+$ W="$(pwd -W)"; MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tests/semantic/run_semantic_tests.sh
+== Python 3.12.13, yanglint 2.1.148
+
+PASS c1/intent/teras-hub.yaml: semantic_check.py exit 0, no rule broken
+    | SEMANTIC OK: c1/intent/teras-hub.yaml
+PASS c1/tests/semantic/bad-peering-asymmetric.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [peering-symmetric] only
+    | [peering-symmetric] underlay/vtep[vtep-c] accepts VXLAN from 10.62.255.1 (vtep-a), but underlay/vtep[vtep-a]/accept-vxlan-from does not contain 10.62.255.3 (vtep-c)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-peering-asymmetric.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
+    | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
+    | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
+
+SUMMARY: PASS 3 / FAIL 0
+(script exit=0)
+
+## 2. Course container python:3.12 with libyang3-tools (reference only: validate.py inside the runner uses libyang 3 here); command run in Git Bash from the repo root
+$ W="$(pwd -W)"; MSYS_NO_PATHCONV=1 docker run --rm -v "$W:/workspace:ro" -w /workspace python:3.12 sh -c 'pip install -q --root-user-action=ignore pyyaml >/dev/null 2>&1 && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libyang3-tools >/dev/null 2>&1 && sh c1/tests/semantic/run_semantic_tests.sh'
+== Python 3.12.16, yanglint 3.12.2
+
+PASS c1/intent/teras-hub.yaml: semantic_check.py exit 0, no rule broken
+    | SEMANTIC OK: c1/intent/teras-hub.yaml
+PASS c1/tests/semantic/bad-peering-asymmetric.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [peering-symmetric] only
+    | [peering-symmetric] underlay/vtep[vtep-c] accepts VXLAN from 10.62.255.1 (vtep-a), but underlay/vtep[vtep-a]/accept-vxlan-from does not contain 10.62.255.3 (vtep-c)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-peering-asymmetric.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
+    | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
+    | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
+
+SUMMARY: PASS 3 / FAIL 0
+(script exit=0)
