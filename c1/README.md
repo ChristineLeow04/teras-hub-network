@@ -71,11 +71,17 @@ rejected by its own rule id only.
 
 | Rule id | Rule | Why not YANG | Status |
 |---|---|---|---|
-| `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30; /31 and /32 open) |
+| `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30, see below) |
 | `[underlay-not-in-tenant]` | no `underlay/vtep/address` is inside any tenant host's network | prefix arithmetic | done (VTEP addresses; /30 links once the schema has them) |
 | `[peering-symmetric]` | if VTEP A accepts VXLAN from B, B accepts from A | a check across two list entries; with two VTEPs YANG already forces it, so the test adds a third VTEP | done |
 | `[tenant-vni-allowed]` | every tenant VNI is in `access-policy/allowed-vni` | the leafref only checks the other direction | done |
 | none yet | R1 and R2 are separate paths | graph check | **needs schema data**: the intent has no links or next hops yet; revisit in M5 |
+
+`[host-subnet]` and prefix lengths 31 and 32 (decided by DaoPhang): there is no network/broadcast check for them.
+A /31 is a valid point-to-point network (RFC 3021): both addresses are usable hosts. A /32 needs no such check,
+because two /32 hosts in one tenant are always in two different networks, so the one-network part of the rule already
+rejects them. `bad-underlay-in-tenant.yaml` changes both startup hosts' prefix length: that is one logical change
+(the startup network), because changing only one host would also break `[host-subnet]`.
 
 **Fixed finding:** libyang 3.12.2 did not apply our `pattern` to `group-ipv4` while it was derived from
 `inet:ipv4-address-no-zone`, so it accepted addresses outside `10.62.0.0/16` (libyang 2.1.148 rejected them).
