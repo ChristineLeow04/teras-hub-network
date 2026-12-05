@@ -1,6 +1,6 @@
 # C1 M1: YANG module checks (real output of c1/lint_yang.sh; repo mounted read-only)
 
-## 1. Pipeline image teras-hub-runner:1 (the evidence that counts)
+## 1. Pipeline image teras-hub-runner:1 (sha256:952c07514907) (the evidence that counts)
 $ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/lint_yang.sh
 == pyang 2.7.1: strict, warnings are errors
 $ pyang --strict -W error c1/yang/teras-hub-intent.yang

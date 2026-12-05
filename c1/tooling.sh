@@ -10,3 +10,11 @@ echo "pyang:        $(pyang --version 2>&1)"
 echo "yanglint:     $(yanglint --version 2>&1)"
 echo "IETF modules (ietf-inet-types.yang) found at:"
 find / -name 'ietf-inet-types*.yang' -not -path '/proc/*' 2>/dev/null | sed 's/^/  /'
+# On Alpine (the pipeline image), list the exact versions of the packages c4/runner/Dockerfile pins with "~".
+if command -v apk >/dev/null 2>&1; then
+    echo "apk packages (exact versions in this image):"
+    for p in iproute2 iputils tcpdump bash nftables openvswitch ethtool iperf3 coreutils netcat-openbsd \
+             python3 py3-yaml py3-pip libyang; do
+        echo "  $(apk info -e -v "$p" 2>/dev/null || echo "$p: NOT INSTALLED")"
+    done
+fi

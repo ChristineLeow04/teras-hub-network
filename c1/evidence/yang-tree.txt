@@ -1,4 +1,4 @@
-# C1 M1: tree diagram of c1/yang/teras-hub-intent.yang (real output)
+# C1 M1: tree diagram of c1/yang/teras-hub-intent.yang (real output; image sha256:952c07514907)
 $ docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
 module: teras-hub-intent
   +--rw underlay
