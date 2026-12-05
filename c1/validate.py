@@ -12,7 +12,7 @@ Usage (from the repo root, inside the pipeline image):
     --emit-json PATH  also write the JSON given to yanglint to PATH, even when the intent
                       is invalid (for debugging). Nothing is written to the repo otherwise.
 
-Exit codes: 0 = valid, 1 = invalid intent (YAML or YANG), 2 = the check could not run
+Exit codes: 0 = valid, 1 = invalid intent (YAML, duplicate key or YANG), 2 = the check could not run
 (bad arguments, missing file, yanglint not installed). Anything but 0 means: stop.
 
 C4 imports validate() and calls it first, before touching the network.
@@ -38,11 +38,40 @@ class IntentError(Exception):
     """The intent file is not valid YAML, or has a value JSON cannot hold."""
 
 
+class UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects a key repeated in the same mapping.
+
+    Plain PyYAML silently keeps the last value, so "fail-mode: standalone" followed by
+    "fail-mode: secure" would hide a change. Here it is an error naming the key and lines.
+    """
+
+
+def _construct_unique_mapping(loader, node, deep=False):
+    first_line = {}
+    for key_node, _value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            seen = key in first_line
+        except TypeError:          # unhashable key: let PyYAML report it as usual
+            continue
+        line = key_node.start_mark.line + 1
+        if seen:
+            raise yaml.constructor.ConstructorError(
+                "while reading a mapping", node.start_mark,
+                f"found duplicate key {key!r} on line {line} (first used on line {first_line[key]})",
+                key_node.start_mark)
+        first_line[key] = line
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+
+UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
+
+
 def load_yaml(path):
-    """Read the intent file. The top level must be a mapping (underlay, tenants, ...)."""
+    """Read the intent file (duplicate keys rejected). The top level must be a mapping."""
     try:
         with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            data = yaml.load(f, Loader=UniqueKeyLoader)  # a SafeLoader subclass: no arbitrary objects
     except yaml.YAMLError as e:
         raise IntentError(f"not valid YAML: {e}") from e
     if not isinstance(data, dict):

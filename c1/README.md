@@ -36,9 +36,16 @@ docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub
 `lint_yang.sh` exits 0 only if both checks pass. A pyang warning counts as a failure.
 
 `validate.py [INTENT] [--emit-json PATH]` checks an intent file (default `c1/intent/teras-hub.yaml`).
-Exit codes: 0 valid, 1 invalid intent (YAML or YANG), 2 the check could not run (missing file, no yanglint).
-`--emit-json` writes the JSON given to yanglint, even when the intent is invalid. Otherwise nothing is written.
 It needs no network and no credentials. C4 imports `validate()` and calls it before touching the network.
+`--emit-json` writes the JSON given to yanglint, even when the YANG check fails. Otherwise nothing is written.
+
+| Exit code | Meaning | Examples |
+|---|---|---|
+| 0 | valid intent | `VALID: c1/intent/teras-hub.yaml` |
+| 1 | invalid intent: stop | broken YAML, a **duplicate key** (named with its line), a value JSON cannot hold (e.g. an unquoted date), any YANG rule failing |
+| 2 | the check could not run: stop | intent file missing, `yanglint` not installed, bad arguments |
+
+Anything other than 0 means the pipeline must not go on.
 
 ## Evidence
 
