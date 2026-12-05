@@ -1,7 +1,9 @@
 # Schema test (bad file): path r2 (backup) metric 200 -> 50, lower than r1 (primary, 100).
 # Rule that must reject it: must on underlay (error-message: Every backup path needs a higher metric ...).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Every backup path needs a higher metric than the primary path.
+# errors: 1
 
 underlay:
   vtep:

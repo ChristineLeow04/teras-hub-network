@@ -1,8 +1,11 @@
 # Schema test (bad file): host startup-a address 10.62.10.11 -> 10.63.10.11 (outside 10.62.0.0/16; startup-b still shares 10.62.10.12 with research).
 # Rule that must reject it: pattern in typedef group-ipv4; no error-message, so match rule word + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: pattern
 # expect: /teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/address
+# Why 2: libyang drops the bad address, then also reports 'Mandatory node "address" instance does not exist.' for the same host.
+# errors: 2
 
 underlay:
   vtep:

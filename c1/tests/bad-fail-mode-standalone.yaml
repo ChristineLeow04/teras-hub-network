@@ -1,7 +1,9 @@
 # Schema test (bad file): ovs-iot fail-mode secure -> standalone.
 # Rule that must reject it: must on ovs/bridge/fail-mode (error-message: fail-mode standalone ...).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: fail-mode standalone ignores the flow rules when the controller is lost, so building IoT becomes reachable.
+# errors: 1
 
 underlay:
   vtep:

@@ -1,9 +1,11 @@
 # Schema test (bad file): allow rule icmp gets port 23.
 # Rule that must reject it: when on allow/port (port only for tcp/udp); no error-message, so match rule word + our when expression + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: When
 # expect: ../protocol = 'tcp' or ../protocol = 'udp'
 # expect: /teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='icmp']/port
+# errors: 1
 
 underlay:
   vtep:

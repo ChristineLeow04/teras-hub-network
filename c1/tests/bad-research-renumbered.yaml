@@ -1,7 +1,9 @@
 # Schema test (bad file): research hosts 10.62.10.11/.12 -> 10.62.20.11/.12 (no address shared with startup any more).
 # Rule that must reject it: must on tenants (error-message: Research must keep sharing addresses with startup ...).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Research must keep sharing addresses with startup (the brief says the shared addresses must stay).
+# errors: 1
 
 underlay:
   vtep:

@@ -1,7 +1,9 @@
-# Schema test (bad file): path r2 role backup -> primary; and a new backup path r3 (metric 300) is added so the 'at least one backup' rule still holds.
+# Schema test (bad file): a new path r3 with role primary and metric 150 is added (r1 stays primary, r2 stays backup with metric 200).
 # Rule that must reject it: must on underlay (error-message: Exactly one primary path is required.).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Exactly one primary path is required.
+# errors: 1
 
 underlay:
   vtep:
@@ -16,11 +18,11 @@ underlay:
       role: primary
       metric: 100
     - name: r2
-      role: primary
+      role: backup
       metric: 200
     - name: r3
-      role: backup
-      metric: 300
+      role: primary
+      metric: 150
 
 tenants:
   tenant:

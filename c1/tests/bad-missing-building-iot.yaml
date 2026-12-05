@@ -1,7 +1,9 @@
 # Schema test (bad file): tenant building-iot removed; and its policy entries (1003 in allowed-vni, restricted-tenant building-iot) removed so no leafref breaks.
 # Rule that must reject it: must on tenants (error-message: The startup, research and building-iot tenants are required.).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: The startup, research and building-iot tenants are required.
+# errors: 1
 
 underlay:
   vtep:

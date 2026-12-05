@@ -1,8 +1,10 @@
 # Schema test (bad file): vtep-a accept-vxlan-from 10.62.255.2 -> 10.62.255.9 (no VTEP has this address).
 # Rule that must reject it: leafref on vtep/accept-vxlan-from (path ../../vtep/address); no error-message, so match rule word + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: leafref
 # expect: /teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.9']
+# errors: 1
 
 underlay:
   vtep:

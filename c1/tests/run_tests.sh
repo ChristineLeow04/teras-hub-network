@@ -1,13 +1,23 @@
 #!/bin/sh
 # C1 schema tests: good intent files must pass validate.py, every bad-*.yaml must fail
-# for the rule it targets (we read the error message, not only the exit code).
+# for the rule it targets, and only that rule (we read the errors, not only the exit code).
 #
 # Run it in the pipeline image, from the repo root (repo can be mounted read-only):
 #   docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tests/run_tests.sh
 #
-# Each bad file has one or more lines "# expect: <text>". The test passes only if validate.py
-# exits 1 AND its output contains every expect text. Before comparing, all runs of whitespace
-# (spaces, newlines) become one space, because our YANG error-messages span two lines.
+# Each bad file has:
+#   - one or more lines "# expect: <text>": validate.py's output must contain every text.
+#     Before comparing, all runs of whitespace (spaces, newlines) become one space,
+#     because our YANG error-messages span two lines.
+#   - exactly one line "# errors: N": the output must have exactly N "libyang error lines".
+#     A libyang error line is a line that STARTS with "libyang err". libyang 2 and 3 both
+#     print each error as one "libyang err : <message> (<data path>)" line; the second line
+#     of a two-line error-message and yanglint's "YANGLINT[E]: Failed to parse ..." summary
+#     do not start with it, so each error counts once. An extra number means another rule
+#     (or a follow-on error) fired too.
+#     bad-duplicate-key.yaml has "# errors: 0": validate.py rejects it while reading the YAML,
+#     before yanglint runs, so there must be no libyang line at all.
+# A bad file passes only if validate.py exits 1, every expect text is found, and the count is N.
 # This script writes no files itself; validate.py only uses a temporary file in /tmp.
 # Exit code: 0 if every test behaved as expected, 1 otherwise.
 
@@ -40,15 +50,19 @@ for f in c1/intent/teras-hub.yaml "$TESTS/good.yaml"; do
     fi
 done
 
-# 2. Files that must be INVALID for one named rule (exit code 1 and every expect text).
+# 2. Files that must be INVALID for one named rule (exit 1, every expect text, N error lines).
 for f in "$TESTS"/bad-*.yaml; do
     out=$(python3 c1/validate.py "$f" 2>&1); rc=$?
     flat=$(norm "$out")                                  # output on one line, single spaces
     pats=$(sed -n 's/^# expect: //p' "$f")               # the file's expect texts, one per line
+    want=$(sed -n 's/^# errors: //p' "$f")               # the file's expected error count
     if [ -z "$pats" ]; then                              # a bad file without expect lines is a broken test
         bad "$f: no '# expect:' line in the file"
         continue
     fi
+    case "$want" in                                      # must be one line with digits only
+        ''|*[!0-9]*) bad "$f: needs exactly one '# errors: N' line (N = a number)"; continue ;;
+    esac
     if [ "$rc" -ne 1 ]; then                             # 0 = accepted, 2 = gate could not run
         bad "$f: must be rejected with exit 1, but exit $rc"
         show "$out"
@@ -61,13 +75,20 @@ for f in "$TESTS"/bad-*.yaml; do
             *"$p"*) ;;                                   # found (quoted: plain text, not a pattern)
             *) missing="$missing [$p]" ;;
         esac
-    done <<EOF
+    done <<END
 $pats
-EOF
-    if [ -z "$missing" ]; then
-        ok "$f: rejected (exit 1) for the expected rule"
+END
+    got=$(printf '%s\n' "$out" | grep -c '^libyang err') # number of libyang error lines
+    why=""
+    [ -z "$missing" ] || why="rejected for the wrong reason; missing:$missing"
+    if [ "$got" -ne "$want" ]; then
+        [ -z "$why" ] || why="$why; "
+        why="${why}expected $want libyang error line(s), got $got (another rule fired, or one is missing)"
+    fi
+    if [ -z "$why" ]; then
+        ok "$f: rejected (exit 1) for the expected rule, $got libyang error line(s) as expected"
     else
-        bad "$f: rejected for the wrong reason; missing:$missing"
+        bad "$f: $why"
     fi
     show "$out"                                          # always show why it was rejected
 done

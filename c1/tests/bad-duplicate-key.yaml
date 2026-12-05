@@ -1,7 +1,10 @@
 # Schema test (bad file): ovs-iot gets a second fail-mode key: 'fail-mode: standalone' then 'fail-mode: secure'. Plain PyYAML would silently keep the last one (secure) and hide the standalone line.
 # Rule that must reject it: validate.py duplicate-key check (UniqueKeyLoader), before yanglint runs; message from validate.py, not libyang.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: found duplicate key 'fail-mode'
+# Why 0: validate.py rejects the file while reading the YAML, before yanglint runs.
+# errors: 0
 
 underlay:
   vtep:

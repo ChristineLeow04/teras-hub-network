@@ -1,7 +1,9 @@
 # Schema test (bad file): vtep-a accept-vxlan-from 10.62.255.2 -> 10.62.255.1 (its own address; still a real VTEP, so the leafref holds).
 # Rule that must reject it: must on vtep/accept-vxlan-from (error-message: A VTEP must not accept VXLAN from itself.).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: A VTEP must not accept VXLAN from itself.
+# errors: 1
 
 underlay:
   vtep:

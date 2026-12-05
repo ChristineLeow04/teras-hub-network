@@ -1,8 +1,10 @@
 # Schema test (bad file): allowed-vni gets 2000 added (no tenant has VNI 2000).
 # Rule that must reject it: leafref on access-policy/allowed-vni (path /th:tenants/th:tenant/th:vni); no error-message, so match rule word + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: leafref
 # expect: /teras-hub-intent:access-policy/allowed-vni[.='2000']
+# errors: 1
 
 underlay:
   vtep:

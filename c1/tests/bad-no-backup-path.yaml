@@ -1,7 +1,9 @@
 # Schema test (bad file): path r2 (the only backup) removed.
 # Rule that must reject it: must on underlay (error-message: At least one backup path is required.).
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: At least one backup path is required.
+# errors: 1
 
 underlay:
   vtep:

@@ -1,9 +1,11 @@
 # Schema test (bad file): research vni 1002 -> 1001 (same as startup); and 1002 removed from allowed-vni so the allowed-vni leafref still holds.
 # Rule that must reject it: unique "vni" on tenants/tenant; no error-message, so match rule word + leaf + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Unique
 # expect: "vni"
 # expect: /teras-hub-intent:tenants/tenant[name='research']
+# errors: 1
 
 underlay:
   vtep:

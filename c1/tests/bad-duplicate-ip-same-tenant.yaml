@@ -1,9 +1,11 @@
 # Schema test (bad file): host startup-b address 10.62.10.12 -> 10.62.10.11 (same as startup-a, in the same tenant).
 # Rule that must reject it: unique "address" on tenant/host; no error-message, so match rule word + leaf + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Unique
 # expect: "address"
 # expect: /teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']
+# errors: 1
 
 underlay:
   vtep:

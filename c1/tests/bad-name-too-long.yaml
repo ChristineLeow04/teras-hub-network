@@ -1,9 +1,12 @@
 # Schema test (bad file): a new tenant named this-tenant-name-is-33-characters (33 characters, VNI 1004) is added. A new tenant is used because renaming startup would also break the required-tenants must, the shared-address must and the allowed-vni leafref.
 # Rule that must reject it: length "1..32" in typedef short-name; no error-message, so match rule word + the value + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: length
 # expect: "this-tenant-name-is-33-characters"
 # expect: /teras-hub-intent:tenants/tenant/name
+# Why 2: libyang drops the bad name, then also reports 'List instance is missing its key "name".' for the same tenant.
+# errors: 2
 
 underlay:
   vtep:

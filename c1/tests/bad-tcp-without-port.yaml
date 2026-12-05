@@ -1,9 +1,11 @@
 # Schema test (bad file): allow rule cctv-rtsp (tcp) loses its port 554.
 # Rule that must reject it: mandatory true on allow/port (active because protocol is tcp); no error-message, so match rule word + leaf + data path.
-# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: Mandatory
 # expect: "port"
 # expect: /teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']
+# errors: 1
 
 underlay:
   vtep:
