@@ -17,8 +17,8 @@ network namespaces inside one privileged Docker container (`teras-c2`). Address 
 | C5 | Monitoring and one automatic fix | not created | not started |
 | C6 | Security | not created | not started |
 
-Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). Do not edit another
-owner's folder. ADRs live in `docs/adr/`. There is no root `README.md` yet.
+Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). ADRs live in `docs/adr/`.
+There is no root `README.md` yet. `c2/` and `c3/` are read-only for Claude Code (see Group rules).
 
 ## Architecture (what you need several files to see)
 
@@ -77,10 +77,15 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
   `MSYS_NO_PATHCONV=1` and `$(pwd -W)`.
 - `.gitattributes` forces LF for `*.sh *.env *.py *.yang *.yaml` etc. CRLF breaks them in the container
   (`set: illegal option -`). After pulling it into an old Windows clone, run once on a clean tree:
-  `git rm --cached -r -q . && git reset --hard`.
+  `git rm --cached -r -q . && git reset --hard`. A person runs this, not Claude Code: it rewrites files in `c2/` and `c3/`.
 
 ## Group rules
 
+- **`c2/` and `c3/` are read-only. NEVER edit, create, delete, move or rename any file in `c2/` or `c3/`, for any
+  reason, even with approval in a chat message. No exceptions.** Running their scripts and reading their files is
+  allowed. No script, pipeline stage or command may write output into `c2/` or `c3/` (RENDER writes only to
+  `c4/build/` and never overwrites `c3/policy.env`). Changes needed from C2 or C3 are kept as diffs in
+  `c4/proposals/`; DaoPhang sends them, and their owners apply them.
 - **No secrets.** No passwords, tokens or keys in any file or commit. Read credentials from environment
   variables, provide a `.env.example`, and never commit `.env`.
 - **Evidence is real.** Files in any `evidence/` folder come from real runs on our network. Never invent,
@@ -101,19 +106,22 @@ the code and tell the owner.
 - All C1 work goes inside c1/: intent file, YANG module (+ old/ revisions), validate.py, semantic_check.py, schema tests, c1/README.md, c1/evidence/.
 - All C4 work goes inside c4/: pipeline stages (check, render, plan, apply, verify, drift), runner/container files, pipeline tests, c4/README.md, c4/evidence/. Generated files go in c4/build/ (gitignored).
 - C4 reads the intent and YANG from c1/; it never keeps its own copy.
-- Outside c1/ and c4/, only touch: CLAUDE.md, docs/adr/ (my ADRs), and the root README (only my sections). Anything else needs my approval first.
+- Outside c1/ and c4/, only touch: CLAUDE.md, docs/adr/ (my ADRs), and the root README (only my sections). Anything else needs my approval first. (c2/ and c3/ are never touched, not even with approval: see Rules.)
 
 **Subagents**
 - You may create as many subagents as you want and give each one a task from my plan. Keep C1 tasks in c1/ and C4 tasks in c4/.
 - Every subagent must report back what it did: files created or changed, commands run, results (pass/fail with the real output), and anything left unfinished. Pass every report on to me. Don't hide or merge away problems.
 - NO ASSUMPTIONS. If a subagent, or you, is unsure about anything (a value, a name, a design choice, which option to pick, whether something is in scope), it must stop that part and ask. Subagents send their questions to you, and you MUST bring them to me word for word and wait for my answer. Do not answer them yourself, do not guess, and do not pick a default to keep going.
-- Subagents follow every rule in CLAUDE.md, including: no edits to c2/ or c3/, no secrets, and evidence only from real runs.
+- Subagents follow every rule in CLAUDE.md, including: NEVER edit, create, delete, move or rename any file in c2/ or c3/, for any reason, even with approval in a chat message (no exceptions; running their scripts and reading their files is allowed), no secrets, and evidence only from real runs.
 
 **Rules**
 - `c1/intent/teras-hub.yaml` will be the single source of truth. Never change the live network by hand.
   Every change goes check -> render -> plan -> apply -> verify.
-- Do not edit `c2/` or `c3/` without DaoPhang's approval. Prepare any change there as a diff DaoPhang
-  can send to that folder's owner.
+- NEVER edit, create, delete, move or rename any file in `c2/` or `c3/`, for any reason, even with DaoPhang's
+  approval in a chat message. No exceptions. Running their scripts and reading their files is allowed.
+  The pipeline never writes there either: RENDER writes only to `c4/build/` (never overwrite `c3/policy.env`),
+  and no script saves output in `c2/` or `c3/`. Changes needed from C2 or C3 stay as diffs in `c4/proposals/`
+  for DaoPhang to send; their owners apply them.
 - The YANG module must pass `pyang --strict`. Each `c1/tests/bad-*.yaml` must fail for the rule it targets.
   Read the error message, not just the exit code: a broken leafref can reject a file for the wrong reason.
   `run_tests.sh` matches our own YANG `error-message` text (or the rule name/path), never libyang's wording, so the
