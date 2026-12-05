@@ -86,6 +86,9 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
   allowed. No script, pipeline stage or command may write output into `c2/` or `c3/` (RENDER writes only to
   `c4/build/` and never overwrites `c3/policy.env`). Changes needed from C2 or C3 are kept as diffs in
   `c4/proposals/`; DaoPhang sends them, and their owners apply them.
+- **Git and `c2/`/`c3/`:** Claude Code may run `git pull` and `git merge main`, which bring in the owners' own changes
+  to `c2/` and `c3/`. If a pull or merge gives a conflict in `c2/` or `c3/`, stop and ask DaoPhang; never resolve it.
+  Never commit any change to `c2/` or `c3/` other than what comes from `main`.
 - **No secrets.** No passwords, tokens or keys in any file or commit. Read credentials from environment
   variables, provide a `.env.example`, and never commit `.env`.
 - **Evidence is real.** Files in any `evidence/` folder come from real runs on our network. Never invent,
