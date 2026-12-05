@@ -1,0 +1,52 @@
+diff --git a/c3/tests/test_policy.sh b/c3/tests/test_policy.sh
+index 9725bf2..5de2baa 100644
+--- a/c3/tests/test_policy.sh
++++ b/c3/tests/test_policy.sh
+@@ -4,7 +4,7 @@
+ # Run inside the teras-c2 container, after c2/setup_underlay.sh and c2/setup_overlays.sh.
+ 
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-. "$HERE/../policy.env"
++. "${POLICY_ENV:-$HERE/../policy.env}"
+ PASS=0; FAIL=0
+ 
+ result() {  # result "description" <0 if behaved as policy wants>
+diff --git a/c3/way1-nftables/apply.sh b/c3/way1-nftables/apply.sh
+index 1f16c9c..e676a7e 100644
+--- a/c3/way1-nftables/apply.sh
++++ b/c3/way1-nftables/apply.sh
+@@ -4,7 +4,7 @@
+ # so running it twice leaves exactly the same rules (no duplicates).
+ set -eu
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-. "$HERE/../policy.env"
++. "${POLICY_ENV:-$HERE/../policy.env}"
+ 
+ # "1001 1002 1003" -> "1001, 1002, 1003" for an nft set
+ vni_set=$(echo "$ALLOWED_VNIS" | sed 's/ /, /g')
+diff --git a/c3/way2-openflow/apply.sh b/c3/way2-openflow/apply.sh
+index c6005a1..42f664b 100644
+--- a/c3/way2-openflow/apply.sh
++++ b/c3/way2-openflow/apply.sh
+@@ -7,7 +7,7 @@
+ # Safe to re-run: --may-exist, and "ovs-ofctl replace-flows" only changes flows that differ.
+ set -eu
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-. "$HERE/../policy.env"
++. "${POLICY_ENV:-$HERE/../policy.env}"
+ SCHEMA=/usr/share/openvswitch/vswitch.ovsschema
+ 
+ # 1. Underlay rules from Way 1, then remove Way 1's IoT guard (Way 2 replaces it).
+diff --git a/c3/way2-openflow/remove.sh b/c3/way2-openflow/remove.sh
+index f3cf264..104c5b7 100644
+--- a/c3/way2-openflow/remove.sh
++++ b/c3/way2-openflow/remove.sh
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ # Remove Way 2: put br-iot's ports back on the Linux bridge and stop the OVS instances.
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-. "$HERE/../policy.env"
++. "${POLICY_ENV:-$HERE/../policy.env}"
+ for pair in "vtep-a $IOT_PORT_A" "vtep-b $IOT_PORT_B"; do
+     set -- $pair; ns="$1"; iot_port="$2"
+     export OVS_RUNDIR=/var/run/c3-ovs/$ns OVS_DBDIR=/var/run/c3-ovs/$ns OVS_LOGDIR=/var/run/c3-ovs/$ns

@@ -1,0 +1,3 @@
+# Patch files must keep LF so "git apply" works on the LF scripts they change.
+*.diff  text eol=lf
+*.patch text eol=lf
