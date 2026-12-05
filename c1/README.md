@@ -55,6 +55,7 @@ Anything other than 0 means the pipeline must not go on.
 | `evidence/pyang-strict.txt` | the module passes `pyang --strict -W error` and compiles in `yanglint` (both libyang versions) |
 | `evidence/yang-tree.txt` | `pyang -f tree` diagram for the report |
 | `evidence/validate-good.txt` | the intent is VALID with no network (libyang 2 and 3), and the JSON yanglint checks |
+| `evidence/libyang-versions.txt` | Alpine 3.20–3.22 package only libyang 2.1.148; Debian 13 has 3.12.2 (for ADR-001) |
 
 ## Decisions
 

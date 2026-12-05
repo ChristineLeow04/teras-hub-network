@@ -1,0 +1,19 @@
+# Which libyang version Alpine packages (real output, for ADR-001)
+
+$ docker run --rm alpine:3.20 sh -c 'apk update -q >/dev/null 2>&1; echo "alpine $(cat /etc/alpine-release):"; apk search -v libyang | grep -E "^libyang-[0-9]"'
+alpine 3.20.10:
+libyang-2.1.148-r1 - YANG data modelling language parser and toolkit
+
+$ docker run --rm alpine:3.21 sh -c 'apk update -q >/dev/null 2>&1; echo "alpine $(cat /etc/alpine-release):"; apk search -v libyang | grep -E "^libyang-[0-9]"'
+alpine 3.21.10:
+libyang-2.1.148-r1 - YANG data modelling language parser and toolkit
+
+$ docker run --rm alpine:3.22 sh -c 'apk update -q >/dev/null 2>&1; echo "alpine $(cat /etc/alpine-release):"; apk search -v libyang | grep -E "^libyang-[0-9]"'
+alpine 3.22.8:
+libyang-2.1.148-r1 - YANG data modelling language parser and toolkit
+
+$ docker run --rm python:3.12 sh -c 'apt-get update -qq >/dev/null 2>&1; . /etc/os-release; echo "$PRETTY_NAME:"; apt-cache policy libyang3-tools | sed -n "1,3p"'
+Debian GNU/Linux 13 (trixie):
+libyang3-tools:
+  Installed: (none)
+  Candidate: 3.12.2-1
