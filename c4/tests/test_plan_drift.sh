@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # C4 M3/M4/M6 test: "bash c4/pipeline.sh drift" detects each hand change (plan section 5.8, c4/DESIGN.md section 8,
-# and five more that exercise the C2-area write commands), and ONE "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4
-# answer 6); then PLAN must be empty and VERIFY must pass (plan 5.8: hand change, drift, apply, verify). Host side (Git Bash, or any bash with Docker), with the network container running
-# (c4/bootstrap.sh) and c1/intent + c1/yang committed (APPLY's guard):
+# and nine more that exercise the C2-area write commands), and ONE "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4
+# answer 6); then PLAN must be empty and VERIFY must pass (plan 5.8: hand change, drift, apply, verify).
+# Host side (Git Bash, or any bash with Docker), with the network container running (c4/bootstrap.sh) and c1/intent +
+# c1/yang committed (APPLY's and DRIFT's guard):
 #   bash c4/tests/test_plan_drift.sh            (CONTAINER=<name> for another container)
 #
 # THIS IS THE ONLY SCRIPT ALLOWED TO CHANGE teras-c4 BY HAND (CLAUDE.md), and it undoes every change:
@@ -31,6 +32,12 @@
 #   8. a host address removed  -> 1 C2-area command (ip addr replace, step 5)
 #   9. a host MTU changed      -> 1 C2-area command (ip link set mtu, step 4)
 #  10. ip_forward=0 on r1      -> 1 C2-area command (sysctl, step 1)
+#  11. extra address on st-a0  -> 1 C2-area command (ip addr del, step 6)
+#  12. vx-st set down          -> 1 C2-area command (ip link set up, step 4)
+#  13. va-st0 set nomaster     -> 1 C2-area command (ip link set master br-st, step 4)
+#  14. vx-st re-created with VNI 1099 by hand -> C2-area commands: link del, then the vxlan create with VNI 1001
+#                                 (step 3). (DaoPhang asked for VNI 1002; the kernel refuses a second VXLAN with
+#                                 vx-rs's VNI 1002 on the same local address and port, so DaoPhang chose 1099.)
 #   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
 # Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
@@ -228,6 +235,29 @@ hand_change "2. a telnet flow added on vtep-a" \
     'ip netns exec r1 sysctl -qw net.ipv4.ip_forward=0' \
     'ip netns exec r1 sysctl -qw net.ipv4.ip_forward=1' \
     '  ~ update      sysctl r1 net.ipv4.ip_forward  0 -> 1' \
+    C2
+
+# Cases 11-14 (DaoPhang, after M6): the C2-area write commands still not run live after cases 6-10: address delete,
+# link up, master after "nomaster", and the VXLAN delete + re-create.
+[ "$FALLBACK" = no ] && hand_change "11. extra address 10.62.10.99/24 on st-a0" \
+    'ip -n startup-a addr add 10.62.10.99/24 dev st-a0' \
+    'ip -n startup-a addr del 10.62.10.99/24 dev st-a0' \
+    '  - delete      address startup-a/st-a0  10.62.10.99/24' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "12. VXLAN vx-st set down on vtep-a" \
+    'ip -n vtep-a link set vx-st down' \
+    'ip -n vtep-a link set vx-st up' \
+    '  ~ update      link vtep-a/vx-st  down -> up' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "13. port va-st0 set nomaster on vtep-a" \
+    'ip -n vtep-a link set va-st0 nomaster' \
+    'ip -n vtep-a link set va-st0 master br-st' \
+    '  ~ update      link vtep-a/va-st0  master none -> br-st' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "14. VXLAN vx-st re-created with VNI 1099 on vtep-a" \
+    'ip -n vtep-a link del vx-st && ip -n vtep-a link add vx-st type vxlan id 1099 local 10.62.255.1 remote 10.62.255.2 dstport 4789 && ip -n vtep-a link set vx-st mtu 1450 master br-st && ip -n vtep-a link set vx-st up' \
+    'ip -n vtep-a link del vx-st && ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 && ip -n vtep-a link set vx-st mtu 1450 master br-st && ip -n vtep-a link set vx-st up' \
+    '  ~ update      vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)' \
     C2
 
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
