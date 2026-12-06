@@ -20,7 +20,8 @@ was run for the draft. Copied from `../c4-design-draft/render-mapping.md` (verba
   show`, `ip -n <ns> -j route show`, `nft -j -s list table inet c3_underlay`; [../DESIGN.md](../DESIGN.md) §5.2). The
   "Live object PLAN reads" column below still names the object (`... route show 10.62.255.1/32` = that route in the
   full table).
-- **Deleted when extra** (N5): only objects owned by name: VTEP /32 routes, and the VXLAN interfaces and bridges named
+- **Deleted when extra** (N5): only objects owned by name: VTEP /32 routes, addresses on the interfaces the intent names
+  (M3 answer 2; not `lo`), and the VXLAN interfaces and bridges named
   in the intent. Extra flows and extra rules in `c3_underlay`'s `input` chain are removed by C3's script (N4). Extra
   `ovs-iot` ports and every other device are `unexpected`, never deleted.
 - Qn / Nn / Pn = decided questions (see [../DESIGN.md](../DESIGN.md)). "T1" = the C4 code built so far (M0-M3).

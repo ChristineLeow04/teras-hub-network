@@ -147,9 +147,11 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
 - Output, one line per difference: `+ create`, `~ update`, `- delete`, `! unexpected`, then `= N resources unchanged`
   and `Plan: N to create, N to update, N to delete, N unexpected.` C3-area lines end in `[C3 area]` (APPLY will call
   C3's `apply.sh` once for those). On the network bootstrap built: 120 resources unchanged, 0 of everything, exit 0.
-- Deleted only if owned by name: routes to a VTEP /32 in the VTEPs and routers, and in the C3 area the extra flows,
+- Deleted only if owned by name: routes to a VTEP /32 in the VTEPs and routers, addresses on the interfaces the intent
+  names (not `lo`), and in the C3 area the extra flows,
   extra rules in chain `input` and the Way 1 `netdev c3_iot` table (C3's script removes those). Everything else that
-  is not in the intent (extra devices, addresses, chains, OVS ports, tables, namespaces) is `! unexpected`: reported,
+  is not in the intent (extra devices, addresses on other interfaces, chains, OVS ports, tables, namespaces) is
+  `! unexpected`: reported,
   never deleted.
 - Refusals (exit 1): `needs rebuild` (a namespace, veth or host interface is missing or of another kind); `not
   supported by C3's apply.sh; needs a C3 change` (vxlan-dstport, OVS bridge name, IoT VXLAN interface or host names);

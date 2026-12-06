@@ -261,10 +261,19 @@ expect("TX checksum on", run(tx_on), ["~ update tx-checksum iot-b/iot-b0  on -> 
 
 def addrs(live):
     live["addresses"]["research-a"] = [(d, a) for d, a in live["addresses"]["research-a"] if d != "rs-a0"]
-    live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))
-expect("address missing, address extra", run(addrs),
+    live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))         # on an interface the intent names: owned
+    live["addresses"]["vtep-b"].append(("br-st", "192.0.2.1/24"))     # a bridge the intent names: owned
+    live["addresses"]["vtep-a"].append(("lo", "10.62.255.99/32"))     # lo is not named by the intent
+    live["links"]["r2"]["dummy0"] = {"kind": "dummy", "mtu": 1500, "master": None, "up": True, "vxlan": None}
+    live["addresses"]["r2"].append(("dummy0", "198.51.100.1/24"))     # an interface not in the intent
+expect("addresses: missing = create; extra on a named interface = delete; on lo or another interface = unexpected",
+       run(addrs),
        ["+ create address research-a/rs-a0  10.62.10.11/24",
-        "! unexpected address r1/r1-a  10.62.0.99/30 (not managed; not deleted)"])
+        "- delete address r1/r1-a  10.62.0.99/30",
+        "- delete address vtep-b/br-st  192.0.2.1/24",
+        "! unexpected dummy r2/dummy0  (not managed; not deleted)",
+        "! unexpected address r2/dummy0  198.51.100.1/24 (not managed; not deleted)",
+        "! unexpected address vtep-a/lo  10.62.255.99/32 (not managed; not deleted)"])
 
 def ipfwd(live): live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
 expect("ip_forward 0 on r2", run(ipfwd), ["~ update sysctl r2 net.ipv4.ip_forward  0 -> 1"])

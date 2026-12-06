@@ -178,7 +178,10 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
    - missing -> `+ create`; different -> `~ update` (a route metric change on the same gateway is one `~ update`
      [decided Q6]; a VXLAN `id`/`local`/`remote`/`port` change is one `~ update ... (delete and re-create)`).
    - **Deleted only if owned by name** [decided N5]: routes to a VTEP /32 in the VTEP and router namespaces
-     -> `- delete`. (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
+     -> `- delete`; and (M3, decided M3 answer 2) **addresses on the interfaces the intent names** (veths, bridges,
+     VXLAN interfaces, VTEP ports, host interfaces): an extra address there -> `- delete address`. `lo` is not named by
+     the intent (RENDER adds it), so an extra address on `lo`, or on an interface not in the intent, stays
+     `! unexpected`. (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
    - **C3 area, removed by C3's script** [decided N4]: extra flows -> `- delete flow ... [C3 area]` (`replace-flows`,
      `c3/way2-openflow/apply.sh:77`); extra rules in chain `input` -> `- delete nft-rule ... [C3 area]` (`flush
      table`, `c3/way1-nftables/apply.sh:18`); the Way 1 leftover `netdev c3_iot` -> `- delete nft-table ... [C3 area]`
@@ -192,8 +195,7 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
    - **Any other device or object** not in the intent (`badvni`, `rogue`, unknown nft tables, other OVS bridges, other
      namespaces, non-kernel routes in the other namespaces) -> `! unexpected`, report only [decided N5]. The userspace
      datapath's tun devices `ovs-netdev` and `ovs-iot` in each VTEP are expected (`constants.py:39`).
-   - M3, decided in the code (reported to DaoPhang, not in the v4 text):
-     - **an extra address** -> `! unexpected`, never deleted (N5 does not list addresses as owned);
+   - M3, decided in the code (reported to DaoPhang, not in the v4 text; extra addresses: now owned, above):
      - **a renamed bridge or VXLAN interface** shows as `+ create` for the new name and `! unexpected` for the old one:
        PLAN cannot tell a rename from a new device, so the "needs rebuild" refusal for interface names (step 5) is
        applied only to veths and missing namespaces.

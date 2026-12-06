@@ -10,8 +10,9 @@ What it does (c4/DESIGN.md section 5):
     1. Takes the pipeline lock (fcntl.flock on /run/c4-pipeline.lock), waiting up to 10 s, else exit 2.
     2. Reads the live state with c4/live.py (read-only commands only).
     3. Compares (compare() below, no network access): "+ create", "~ update", "- delete" (only objects owned
-       by name: VTEP /32 routes; C3-area extra flows, extra nft rules in chain input and the leftover
-       netdev c3_iot table, which C3's apply.sh removes), and "! unexpected" (reported, never deleted).
+       by name: VTEP /32 routes, addresses on the interfaces the intent names; C3-area extra flows, extra nft rules
+       in chain input and the leftover netdev c3_iot table, which C3's apply.sh removes), and "! unexpected"
+       (reported, never deleted).
     4. Prints the plan, then every refusal reason. Writes BUILD_DIR/plan.json only when nothing is refused
        (a refused plan removes an old plan.json, so it can never be applied).
 
@@ -152,7 +153,11 @@ def compare_links(plan, desired, live):
 
 
 def compare_addresses(plan, desired, live):
+    """C4 owns the addresses on the interfaces the intent names (DaoPhang's M3 answer 2, design N5): an extra
+    address there is "- delete". "lo" is not named by the intent (RENDER adds it for 127.0.0.1/8 and the VTEP /32),
+    so an extra address on lo, or on any interface not in the intent, stays "! unexpected"."""
     want = {(a["ns"], a["dev"], a["address"]) for a in desired["addresses"]}
+    owned = {(x["ns"], x["name"]) for x in desired["links"] if x["kind"] != "loopback"}
     for ns, dev, addr in sorted(want):
         if ns not in live["namespaces"]:
             continue
@@ -162,7 +167,11 @@ def compare_addresses(plan, desired, live):
             plan.add("create", "address", f"{ns}/{dev}", addr)
     for ns in desired["namespaces"]:
         for dev, addr in sorted(live["addresses"].get(ns, [])):
-            if (ns, dev, addr) not in want:
+            if (ns, dev, addr) in want:
+                continue
+            if (ns, dev) in owned:
+                plan.add("delete", "address", f"{ns}/{dev}", addr)
+            else:
                 plan.add("unexpected", "address", f"{ns}/{dev}", f"{addr} (not managed; not deleted)")
 
 
