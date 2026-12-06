@@ -89,3 +89,23 @@ BUILD_DIR = "c4/build"                  # RENDER writes only here (gitignored)
 LOCK_PATH = "c4/build/.pipeline.lock"   # fcntl.flock, relative to the repo root (design Q27; moved from /run by
                                         # DaoPhang 2026-12-06 so the throwaway RENDER container sees it too)
 LOCK_WAIT_SECONDS = 10                  # a writing stage waits this long for the lock, then exits 2 (could not run)
+DEFAULT_INTENT = "c1/intent/teras-hub.yaml"   # APPLY runs only from this intent (committed-intent guard, design §2)
+
+# C3's script, the one call APPLY makes for every C3-area change (design §6.3). It is run from the repo root, with
+# STATEFUL from c4/build/apply.env (as c4/bootstrap.sh and C3's README run it: STATEFUL=1 sh c3/way2-openflow/apply.sh).
+C3_APPLY_SCRIPT = "c3/way2-openflow/apply.sh"
+
+# APPLY's write order for the C2 area (DaoPhang's M4 approval, design §6.1): PLAN gives each C2 action one of these
+# steps, and plan.json lists the commands sorted by step (stable: the printed order within a step). C3's script runs
+# once after every C2 command.
+APPLY_STEPS = {
+    "sysctl": 1,             # forwarding on the routers
+    "bridge": 2,             # bridges before the VXLANs and ports that join them
+    "vxlan": 3,              # VXLAN creates and re-creates ("link del" then the create commands, in one action)
+    "link": 4,               # MTU, master, up
+    "address-create": 5,     # new addresses before the routes that use them
+    "address-delete": 6,     # old addresses only after the new ones are in place
+    "route-create": 7,
+    "route-update": 8,       # metric change: add the new route first, then delete the old one (design Q6)
+    "route-delete": 9,
+}

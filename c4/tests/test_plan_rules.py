@@ -328,6 +328,94 @@ expect("VXLAN missing and an unexpected VXLAN with another VNI: no rename, not r
        ["+ create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450",
         "! unexpected vxlan vtep-a/vx-new  (not managed; not deleted)"])
 
+# M4 (DaoPhang's M4 answer 1): PLAN gives each C2-area change its exact write commands, in write order
+# (constants.APPLY_STEPS), and the one call of C3's script; APPLY runs exactly these (plan.json "writes", "c3_call").
+def writes_text(plan):
+    return [P.command_text(w["argv"]) for w in P.writes(plan)]
+
+def call_text(plan):
+    return None if plan.c3_call is None else P.command_text(plan.c3_call["argv"], plan.c3_call["env"])
+
+def expect_writes(name, plan, want_writes, want_call=None):
+    got = writes_text(plan)
+    ok = got == list(want_writes) and call_text(plan) == want_call and not plan.refusals
+    report(ok, name, " | ".join(got) + f" || C3 call: {call_text(plan)}"
+           + (" || refused: " + " || ".join(plan.refusals) if plan.refusals else ""))
+
+C3_CALL = "STATEFUL=1 sh c3/way2-openflow/apply.sh"
+expect_writes("commands: live equals intent = no command, no C3 call", run(), [])
+
+d = copy.deepcopy(INTENT)
+d["underlay"]["path"][1]["metric"] = 250                          # the R2 demo: intent r2 200 -> 250
+p = run(data=d)
+expect("commands: intent r2 metric 250 = two updates (one per VTEP)", p,
+       ["~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 250",
+        "~ update route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 250"])
+expect_writes("commands: metric update = replace with the new metric, then delete the old route (Q6)", p,
+              ["ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 250",
+               "ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 200",
+               "ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 250",
+               "ip -n vtep-b route del 10.62.255.1/32 via 10.62.0.13 metric 200"])
+
+def no_st(live):                                                   # tenant startup gone from vtep-a
+    del live["links"]["vtep-a"]["br-st"]
+    del live["links"]["vtep-a"]["vx-st"]
+    live["links"]["vtep-a"]["va-st0"]["master"] = None
+expect_writes("commands: bridge before the VXLAN and port that join it (steps 2, 3, 4)", run(no_st),
+              ["ip -n vtep-a link add br-st type bridge", "ip -n vtep-a link set br-st up",
+               "ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789",
+               "ip -n vtep-a link set vx-st mtu 1450 master br-st", "ip -n vtep-a link set vx-st up",
+               "ip -n vtep-a link set va-st0 master br-st"])
+
+expect_writes("commands: vx-iot re-created = del, add, mtu WITHOUT master (C3 adds it to ovs-iot, N12), up; "
+              "then C3's script", run(vxiot_remote),
+              ["ip -n vtep-a link del vx-iot",
+               "ip -n vtep-a link add vx-iot type vxlan id 1003 local 10.62.255.1 remote 10.62.255.2 dstport 4789",
+               "ip -n vtep-a link set vx-iot mtu 1450", "ip -n vtep-a link set vx-iot up"], C3_CALL)
+
+expect_writes("commands: link mtu, master, up (C2 area); the IoT port's master is C3's (no command)",
+              run(link_attrs),
+              ["ip -n startup-a link set st-a0 mtu 1450", "ip -n vtep-a link set va-st0 master br-st",
+               "ip -n vtep-b link set vx-rs up"], C3_CALL)
+
+def mixed(live):                                                   # one of each step, in a scrambled order
+    live["routes"]["r1"] = [r for r in live["routes"]["r1"] if r["dst"] != "10.62.255.1/32"]
+    live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))
+    live["addresses"]["research-a"] = [(x, a) for x, a in live["addresses"]["research-a"] if x != "rs-a0"]
+    live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
+    del live["links"]["vtep-b"]["br-rs"]
+    live["links"]["vtep-b"]["vb-rs0"]["master"] = None
+    live["links"]["vtep-b"]["vx-rs"]["master"] = None
+expect_writes("commands: write order sysctl, bridge, link, address create, address delete, route create", run(mixed),
+              ["ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1",
+               "ip -n vtep-b link add br-rs type bridge", "ip -n vtep-b link set br-rs up",
+               "ip -n vtep-b link set vb-rs0 master br-rs", "ip -n vtep-b link set vx-rs master br-rs",
+               "ip -n research-a addr replace 10.62.10.11/24 dev rs-a0",
+               "ip -n r1 addr del 10.62.0.99/30 dev r1-a",
+               "ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1"])
+
+def wrong_gw(live):                                                # r1's route to vtep-a via a wrong gateway
+    for r in live["routes"]["r1"]:
+        if r["dst"] == "10.62.255.1/32":
+            r["gateway"] = "10.62.0.99"
+p = run(wrong_gw)
+expect("route via a wrong gateway, same metric: create, and the delete has no command", p,
+       ["+ create route r1 10.62.255.1/32 via 10.62.0.1",
+        "- delete route r1 10.62.255.1/32 via 10.62.0.99  (replaced by the route replace above: same destination and metric)"])
+expect_writes("commands: that route replace replaces the old route (destination + metric), so no route del", p,
+              ["ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1"])
+expect_writes("commands: extra route metric 50 = route del", run(metric50),
+              ["ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50"])
+
+expect_writes("commands: C3-area change only = no C2 command, one call of C3's script with STATEFUL from apply.env",
+              run(telnet), [], C3_CALL)
+expect_writes("commands: STATEFUL=0 in apply.env is passed as it is", run(telnet, apply_env={"IMPLEMENTATION": "openflow",
+              "STATEFUL": "0"}), [], "STATEFUL=0 sh c3/way2-openflow/apply.sh")
+p = run(telnet, apply_env={"IMPLEMENTATION": "openflow"})
+report(any("apply.env has no STATEFUL" in r for r in p.refusals), "commands: no STATEFUL in apply.env: refused",
+       " || ".join(p.refusals) or "not refused")
+expect_writes("commands: unexpected objects only = no command, no C3 call", run(extra_chain), [])
+
 # 9. live.py: nft JSON is compared without metainfo and handles.
 raw = [{"metainfo": {"version": "1.0.9"}}] + [
     {k: dict(body, handle=i + 1)} for i, o in enumerate(BASE[2]["vtep-a"]) for k, body in o.items()]

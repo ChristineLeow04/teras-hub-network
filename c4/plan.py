@@ -14,8 +14,12 @@ What it does (c4/DESIGN.md section 5):
        by name: VTEP /32 routes, addresses on the interfaces the intent names; C3-area extra flows, extra nft rules
        in chain input and the leftover netdev c3_iot table, which C3's apply.sh removes), and "! unexpected"
        (reported, never deleted).
-    4. Prints the plan, then every refusal reason. Writes BUILD_DIR/plan.json only when nothing is refused
-       (a refused plan removes an old plan.json, so it can never be applied).
+    4. Gives every C2-area change its exact write commands (argv lists, DaoPhang's M4 answer 1) and a step of the
+       write order (constants.APPLY_STEPS); C3-area changes have no command of their own: they are covered by ONE
+       call of C3's script after the C2 commands (design 6.3). APPLY runs exactly these commands and derives nothing.
+    5. Prints the plan (each action with its commands under it, "$ ..."), then every refusal reason. Writes
+       BUILD_DIR/plan.json only when nothing is refused (a refused plan removes an old plan.json, so it can never be
+       applied). plan.json "writes" = the commands in write order; "c3_call" = C3's script, or null.
 
 Exit codes (c4/run.sh): 0 = no changes and nothing unexpected; 3 = changes pending or unexpected objects;
 1 = refused (every reason printed); 2 = could not run (missing build file, lock busy, a read failed, a crash).
@@ -23,6 +27,7 @@ Exit codes (c4/run.sh): 0 = no changes and nothing unexpected; 3 = changes pendi
 import hashlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 
@@ -41,12 +46,16 @@ OPS = {"create": ("+", "create"), "update": ("~", "update"), "delete": ("-", "de
 
 class Plan:
     def __init__(self):
-        self.actions = []        # dicts: op, kind, key, detail, area ("C2" or "C3")
+        self.actions = []        # dicts: op, kind, key, detail, area ("C2" or "C3"), commands, step
         self.refusals = []       # strings, every reason (design N11)
         self.unchanged = 0
+        self.c3_call = None      # {"env": {...}, "argv": [...]}: the one call of C3's script, or None
 
-    def add(self, op, kind, key, detail="", area="C2"):
-        self.actions.append({"op": op, "kind": kind, "key": key, "detail": detail, "area": area})
+    def add(self, op, kind, key, detail="", area="C2", commands=None, step=None):
+        """commands: the exact write commands (argv lists) for a C2-area change, run in step order by APPLY.
+        C3-area changes and unexpected objects have none (C3's script covers the first; the second is never touched)."""
+        self.actions.append({"op": op, "kind": kind, "key": key, "detail": detail, "area": area,
+                             "commands": commands or [], "step": step})
 
     def ok(self, n=1):
         self.unchanged += n
@@ -68,6 +77,28 @@ class Plan:
 
 def _route_text(r):
     return f"{r['dst']} via {r['gateway']}" + ("" if r["metric"] is None else f" metric {r['metric']}")
+
+
+# The write commands (design 6.2: the same commands as C2's scripts, c2/setup_underlay.sh, c2/setup_overlays.sh).
+def _ip(ns, *args):
+    return ["ip", "-n", ns] + [str(a) for a in args]
+
+
+def _route_args(r):
+    return [r["dst"], "via", r["gateway"]] + ([] if r["metric"] is None else ["metric", str(r["metric"])])
+
+
+def _vxlan_create(x):
+    """ip link add ... type vxlan, then MTU and master (a Linux bridge only: an OVS port such as vx-iot has no master
+    in desired-state.json, C3's script adds it to ovs-iot, N12), then up (c2/setup_overlays.sh:63-79)."""
+    ns, name, vx = x["ns"], x["name"], x["vxlan"]
+    cmds = [_ip(ns, "link", "add", name, "type", "vxlan", "id", vx["id"], "local", vx["local"],
+                "remote", vx["remote"], "dstport", vx["port"])]
+    attrs = (["mtu", str(x["mtu"])] if x["mtu"] is not None else []) + (["master", x["master"]] if x["master"] else [])
+    if attrs:
+        cmds.append(_ip(ns, "link", "set", name, *attrs))
+    cmds.append(_ip(ns, "link", "set", name, "up"))
+    return cmds
 
 
 def compare_refusals(plan, desired, apply_env, live):
@@ -113,11 +144,16 @@ def compare_links(plan, desired, live):
         where = f"{ns}/{name}"
         if have is None:
             if x["kind"] == "bridge":
-                plan.add("create", "bridge", where)
+                cmds = [_ip(ns, "link", "add", name, "type", "bridge")]
+                if x["mtu"] is not None:
+                    cmds.append(_ip(ns, "link", "set", name, "mtu", x["mtu"]))
+                cmds.append(_ip(ns, "link", "set", name, "up"))           # c2/setup_overlays.sh:47-52
+                plan.add("create", "bridge", where, commands=cmds, step=K.APPLY_STEPS["bridge"])
             elif x["kind"] == "vxlan":
                 vx = x["vxlan"]
                 plan.add("create", "vxlan", where, f"id {vx['id']} local {vx['local']} remote {vx['remote']} "
-                                                   f"dstport {vx['port']} mtu {x['mtu']}")
+                                                   f"dstport {vx['port']} mtu {x['mtu']}",
+                         commands=_vxlan_create(x), step=K.APPLY_STEPS["vxlan"])
             else:
                 plan.refuse(f"needs rebuild: {x['kind']} interface {name} in namespace {ns} is in the intent "
                             f"but not in the network (design Q3)")
@@ -129,17 +165,25 @@ def compare_links(plan, desired, live):
         if x["vxlan"] is not None and have["vxlan"] != x["vxlan"]:
             diffs = [f"{k} {have['vxlan'].get(k)} -> {x['vxlan'][k]}" for k in ("id", "local", "remote", "port")
                      if have["vxlan"].get(k) != x["vxlan"][k]]
-            plan.add("update", "vxlan", where, ", ".join(diffs) + " (delete and re-create)")
+            plan.add("update", "vxlan", where, ", ".join(diffs) + " (delete and re-create)",
+                     commands=[_ip(ns, "link", "del", name)] + _vxlan_create(x), step=K.APPLY_STEPS["vxlan"])
             same = False
         if x["mtu"] is not None and have["mtu"] != x["mtu"]:
-            plan.add("update", "link", where, f"mtu {have['mtu']} -> {x['mtu']}")
+            plan.add("update", "link", where, f"mtu {have['mtu']} -> {x['mtu']}",
+                     commands=[_ip(ns, "link", "set", name, "mtu", x["mtu"])], step=K.APPLY_STEPS["link"])
             same = False
         if have["master"] != x["master"]:
-            area = "C3" if (ns, name) in ovs_ports else "C2"     # C3's apply.sh does "nomaster" for its ports
-            plan.add("update", "link", where, f"master {have['master'] or 'none'} -> {x['master'] or 'none'}", area)
+            detail = f"master {have['master'] or 'none'} -> {x['master'] or 'none'}"
+            if (ns, name) in ovs_ports:                           # C3's apply.sh does "nomaster" for its ports
+                plan.add("update", "link", where, detail, "C3")
+            else:
+                cmd = ["master", x["master"]] if x["master"] else ["nomaster"]
+                plan.add("update", "link", where, detail, commands=[_ip(ns, "link", "set", name, *cmd)],
+                         step=K.APPLY_STEPS["link"])
             same = False
         if not have["up"]:
-            plan.add("update", "link", where, "down -> up")
+            plan.add("update", "link", where, "down -> up", commands=[_ip(ns, "link", "set", name, "up")],
+                     step=K.APPLY_STEPS["link"])
             same = False
         if same:
             plan.ok()
@@ -189,13 +233,15 @@ def compare_addresses(plan, desired, live):
         if (dev, addr) in live["addresses"][ns]:
             plan.ok()
         else:
-            plan.add("create", "address", f"{ns}/{dev}", addr)
+            plan.add("create", "address", f"{ns}/{dev}", addr, commands=[_ip(ns, "addr", "replace", addr, "dev", dev)],
+                     step=K.APPLY_STEPS["address-create"])
     for ns in desired["namespaces"]:
         for dev, addr in sorted(live["addresses"].get(ns, [])):
             if (ns, dev, addr) in want:
                 continue
             if (ns, dev) in owned:
-                plan.add("delete", "address", f"{ns}/{dev}", addr)
+                plan.add("delete", "address", f"{ns}/{dev}", addr, commands=[_ip(ns, "addr", "del", addr, "dev", dev)],
+                         step=K.APPLY_STEPS["address-delete"])
             else:
                 plan.add("unexpected", "address", f"{ns}/{dev}", f"{addr} (not managed; not deleted)")
 
@@ -219,18 +265,33 @@ def compare_routes(plan, desired, routes, live):
                     w.remove(r)
                     h.remove(r)
                     plan.ok()
+            put = set()                                  # metrics a "route replace" below writes for this dst
             for r in list(w):                            # same gateway, other metric: one update
                 same_gw = [x for x in h if x["gateway"] == r["gateway"]]
                 if same_gw:
                     old = same_gw[0]
                     h.remove(old)
                     w.remove(r)
+                    put.add(r["metric"])
                     plan.add("update", "route", f"{ns} {dst} via {r['gateway']}",
-                             f"metric {old['metric']} -> {r['metric']}")
+                             f"metric {old['metric']} -> {r['metric']}",
+                             commands=[_ip(ns, "route", "replace", *_route_args(r)),     # new first (design Q6)
+                                       _ip(ns, "route", "del", *_route_args(old))],
+                             step=K.APPLY_STEPS["route-update"])
             for r in w:
-                plan.add("create", "route", f"{ns} {_route_text(r)}")
+                put.add(r["metric"])
+                plan.add("create", "route", f"{ns} {_route_text(r)}",
+                         commands=[_ip(ns, "route", "replace", *_route_args(r))], step=K.APPLY_STEPS["route-create"])
             for r in h:
-                plan.add("delete", "route", f"{ns} {_route_text(r)}")
+                if r["metric"] in put:
+                    # "route replace" keys on destination and metric, not on the gateway: the create or update
+                    # above already replaces this route, so a "route del" would fail (no such route).
+                    plan.add("delete", "route", f"{ns} {_route_text(r)}",
+                             "(replaced by the route replace above: same destination and metric)",
+                             step=K.APPLY_STEPS["route-delete"])
+                else:
+                    plan.add("delete", "route", f"{ns} {_route_text(r)}",
+                             commands=[_ip(ns, "route", "del", *_route_args(r))], step=K.APPLY_STEPS["route-delete"])
         for r in others:
             plan.add("unexpected", "route", f"{ns} {_route_text(r)}", "(not managed; not deleted)")
     for ns in desired["namespaces"]:
@@ -249,7 +310,9 @@ def compare_sysctls(plan, desired, live):
         if have == s["value"]:
             plan.ok()
         else:
-            plan.add("update", "sysctl", f"{s['ns']} {s['key']}", f"{have} -> {s['value']}")
+            plan.add("update", "sysctl", f"{s['ns']} {s['key']}", f"{have} -> {s['value']}",
+                     commands=[["ip", "netns", "exec", s["ns"], "sysctl", "-qw", f"{s['key']}={s['value']}"]],
+                     step=K.APPLY_STEPS["sysctl"])                 # c2/setup_underlay.sh:50-51
 
 
 def _nft_rule_label(rule):
@@ -402,8 +465,43 @@ def compare(desired, routes, nft_want, flow_count, apply_env, rendered_policy, c
         plan.refuse("policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's "
                     "apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in "
                     + "; ".join(diffs) + " (design N3)")
+    if calls_c3(plan, desired):
+        plan.c3_call = c3_call(plan, apply_env)
     plan.actions.sort(key=lambda a: (a["area"] != "C2", a["op"] == "unexpected"))   # C2 first; stable
     return plan
+
+
+def c3_call(plan, apply_env):
+    """The one call of C3's script (design 6.3), with STATEFUL from apply.env. With C3_POLICY_ENV_SUPPORTED it also
+    passes the rendered policy.env; without it, C3's script reads c3/policy.env, which compare() has checked equals
+    the rendered values (else refused, N3; APPLY checks it again just before the call)."""
+    if "STATEFUL" not in apply_env:
+        plan.refuse("c4/build/apply.env has no STATEFUL value: C3's script needs it (design 6.3)")
+        return None
+    env = {"STATEFUL": apply_env["STATEFUL"]}
+    if K.C3_POLICY_ENV_SUPPORTED:
+        env["POLICY_ENV"] = os.path.join(REPO, K.BUILD_DIR, "policy.env")
+    return {"env": env, "argv": ["sh", K.C3_APPLY_SCRIPT]}
+
+
+def writes(plan):
+    """The C2-area commands in write order (constants.APPLY_STEPS; stable within a step), as plan.json lists them."""
+    c2 = [a for a in plan.changes() if a["commands"]]
+    out = []
+    for a in sorted(c2, key=lambda a: a["step"]):
+        for argv in a["commands"]:
+            out.append({"action": action_line(a), "argv": argv})
+    return out
+
+
+def command_text(argv, env=None):
+    return " ".join([f"{k}={shlex.quote(v)}" for k, v in (env or {}).items()] + [shlex.quote(x) for x in argv])
+
+
+def action_line(a):
+    sym, word = OPS[a["op"]]
+    return (f"{sym} {word} {a['kind']} {a['key']}" + (f"  {a['detail']}" if a["detail"] else "")
+            + ("   [C3 area]" if a["area"] == "C3" else ""))
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -455,6 +553,11 @@ def print_plan(plan, intent, commit, build):
         sym, word = OPS[a["op"]]
         tail = "   [C3 area]" if a["area"] == "C3" else ""
         print(f"  {sym} {word:<11} {a['kind']} {a['key']}" + (f"  {a['detail']}" if a["detail"] else "") + tail)
+        for argv in a["commands"]:                       # the exact commands APPLY will run (M4 answer 1)
+            print(f"      $ {command_text(argv)}")
+    if plan.c3_call is not None:
+        print("  C3 area: one call of C3's script, after every C2 command (design 6.3):")
+        print(f"      $ {command_text(plan.c3_call['argv'], plan.c3_call['env'])}")
     print(f"  = {plan.unchanged} resources unchanged")
     counts = {op: sum(1 for a in plan.actions if a["op"] == op) for op in OPS}
     print(f"Plan: {counts['create']} to create, {counts['update']} to update, {counts['delete']} to delete, "
@@ -476,6 +579,42 @@ def main(argv):
             lock.close()
 
 
+def make_plan(build, show=False):
+    """Load BUILD_DIR, read the live network (read-only), compare, print the plan and any refusals.
+    Returns (rc, plan, record): rc is None when the plan can be applied (record = what plan.json holds), 1 when it is
+    refused, 2 when it could not run. Used by PLAN, APPLY (c4/apply.py) and VERIFY (c4/verify.py); writes nothing."""
+    commit = os.environ.get("COMMIT") or "MISSING"
+    intent = "(test build)" if commit == "MISSING" else os.environ.get("INTENT", K.DEFAULT_INTENT)
+    print(f"-- PLAN: {build}/ against the live network (read-only)")
+    try:
+        desired, routes, nft_want, flow_count, apply_env, rendered, digests = load_build(build)
+        c3_policy = {k: v for k, v in read_env_values(C3_POLICY_ENV).items() if k in K.POLICY_ENV_KEYS}
+    except (OSError, ValueError, KeyError, L.LiveError) as e:
+        print(f"PLAN ERROR: {e} (exit 2, could not run)")
+        return 2, None, None
+    try:
+        live = L.read_live(desired, build)
+    except L.LiveError as e:
+        print(f"PLAN ERROR: {e} (exit 2, could not run)")
+        return 2, None, None
+    plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
+    print_plan(plan, intent, commit, build)
+    if show:
+        print("Read-only commands run:")
+        for c in L.COMMANDS_RUN:
+            print(f"  $ {c}")
+    if plan.refusals:
+        print(f"PLAN REFUSED (exit 1): {len(plan.refusals)} reason(s). Nothing will be applied; no plan.json.")
+        for r in plan.refusals:
+            print(f"  - {r}")
+        return 1, plan, None
+    record = {"intent": intent, "commit": commit, "intent_clean": os.environ.get("INTENT_CLEAN") or "MISSING",
+              "build_sha256": digests, "actions": plan.changes(), "unexpected": plan.unexpected(),
+              "unchanged": plan.unchanged, "calls_c3_apply": plan.c3_call is not None,
+              "writes": writes(plan), "c3_call": plan.c3_call}
+    return None, plan, record
+
+
 def plan_main(argv):
     show = "--show-commands" in argv
     args = [a for a in argv if a != "--show-commands"]
@@ -483,37 +622,12 @@ def plan_main(argv):
         print("usage: python3 c4/plan.py [BUILD_DIR] [--show-commands]", file=sys.stderr)
         return 2
     build = args[0] if args else K.BUILD_DIR
-    commit = os.environ.get("COMMIT") or "MISSING"
-    intent = "(test build)" if commit == "MISSING" else os.environ.get("INTENT", "c1/intent/teras-hub.yaml")
-    print(f"-- PLAN: {build}/ against the live network (read-only)")
-    try:
-        desired, routes, nft_want, flow_count, apply_env, rendered, digests = load_build(build)
-        c3_policy = {k: v for k, v in read_env_values(C3_POLICY_ENV).items() if k in K.POLICY_ENV_KEYS}
-    except (OSError, ValueError, KeyError, L.LiveError) as e:
-        print(f"PLAN ERROR: {e} (exit 2, could not run)")
-        return 2
-    try:
-        live = L.read_live(desired, build)
-    except L.LiveError as e:
-        print(f"PLAN ERROR: {e} (exit 2, could not run)")
-        return 2
-    plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
-    print_plan(plan, intent, commit, build)
-    if show:
-        print("Read-only commands run:")
-        for c in L.COMMANDS_RUN:
-            print(f"  $ {c}")
+    rc, plan, record = make_plan(build, show)
     plan_json = os.path.join(build, "plan.json")
-    if plan.refusals:
-        if os.path.exists(plan_json):
+    if rc is not None:
+        if rc == 1 and os.path.exists(plan_json):       # a refused plan can never be applied
             os.remove(plan_json)
-        print(f"PLAN REFUSED (exit 1): {len(plan.refusals)} reason(s). Nothing will be applied; no plan.json.")
-        for r in plan.refusals:
-            print(f"  - {r}")
-        return 1
-    record = {"intent": intent, "commit": commit, "intent_clean": os.environ.get("INTENT_CLEAN") or "MISSING",
-              "build_sha256": digests, "actions": plan.changes(), "unexpected": plan.unexpected(),
-              "unchanged": plan.unchanged, "calls_c3_apply": calls_c3(plan, desired)}
+        return rc
     with open(plan_json, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
     print(f"wrote {plan_json}")
