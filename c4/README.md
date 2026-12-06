@@ -35,6 +35,29 @@ VERIFY), **M6** (DRIFT, report only). Not built yet: the `test` stage and the re
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
 | `evidence/` | real output only | per milestone |
 
+## Rebuild from a fresh clone (M7)
+
+You need **Docker** (Docker Desktop on Windows, running) and **Git Bash** (from Git for Windows), or any bash with Docker
+and Git. Nothing else is needed on the host: every tool the pipeline uses is in the pipeline image. The first
+`bootstrap.sh` builds that image, which downloads Alpine packages (internet needed once). After that, nothing is downloaded.
+
+```sh
+git clone --branch c1-c4 https://github.com/ChristineLeow04/teras-hub-network.git
+cd teras-hub-network
+bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
+bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY: nothing to apply", exit 0
+bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL)"
+bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
+bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
+```
+
+- `--branch c1-c4`: C1 and C4 are on that branch until it is merged to `main`; after the merge, leave it out.
+- If you already have a `teras-c4` from another clone, `bootstrap.sh` **replaces** it (it removes any container that
+  carries its label). To keep it, give the new one another name: put `export CONTAINER=<name>` before the commands
+  above (every script reads `CONTAINER`). A container without the label, such as a teammate's `teras-c2`, is never touched.
+- Recorded run: `evidence/pipeline-rebuild.txt` (made by `bash c4/rebuild_from_clone.sh`, which follows exactly these
+  steps in a new clone from GitHub, with `CONTAINER=teras-c4-rebuild`, then removes that container and the clone).
+
 ## How to run
 
 From the repo root, in **Git Bash** (or any bash with Docker). The repo path contains spaces; the scripts quote it.
