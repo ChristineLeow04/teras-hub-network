@@ -11,11 +11,12 @@
 #         "policy change needs c3-policy-env-override.diff (C3)" (C3_POLICY_ENV_SUPPORTED is False), exit 1,
 #         and no plan.json in that folder.
 #      c. implementation nftables (RENDER passes it, PLAN refuses it), exit 1.
-#   3. Lock: while another process holds /run/c4-pipeline.lock, PLAN waits 10 s and exits 2.
+#   3. Lock: while another process in the container holds c4/build/.pipeline.lock, PLAN (in the container) and
+#      pipeline.sh render (throwaway container) each wait 10 s and exit 2.
 #   4. No network container: pipeline.sh plan exits 2.
 #   5. The live state is identical before and after all of the above (OVS fail mode, flows, nft, links,
 #      addresses, routes in every namespace).
-# Writes only in c4/build/ (and the lock file in the container's /run). Exit code: 0 if all passed, 1 otherwise.
+# Writes only in c4/build/ (including the lock file c4/build/.pipeline.lock). Exit code: 0 if all passed, 1 otherwise.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 export MSYS_NO_PATHCONV=1
@@ -112,19 +113,29 @@ else
 fi
 show "$out"
 
-# 3. Lock held by another process: PLAN waits 10 s, then exit 2.
-docker exec -d "$C" python3 -c "import fcntl,time; f=open('/run/c4-pipeline.lock','a'); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(20)"
+# 3. Lock held by another process in teras-c4 (c4/lock.py: flock on c4/build/.pipeline.lock): PLAN in teras-c4 and
+#    RENDER in a throwaway container (pipeline.sh render) each wait 10 s, then exit 2: the lock is seen across containers.
+docker exec -d -w /workspace "$C" python3 -c "import fcntl,time; f=open('c4/build/.pipeline.lock','a'); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(40)"
 sleep 2
 start=$(date +%s)
 out=$(inside "python3 c4/plan.py c4/build" 2>&1); rc=$?
 took=$(( $(date +%s) - start ))
-if [ "$rc" -eq 2 ] && [ "$took" -ge 10 ] && printf '%s\n' "$out" | grep -q 'another pipeline run holds /run/c4-pipeline.lock'; then
-    ok "lock held elsewhere: exit 2 after ${took} s"
+if [ "$rc" -eq 2 ] && [ "$took" -ge 10 ] && printf '%s\n' "$out" | grep -q 'another pipeline run holds c4/build/.pipeline.lock'; then
+    ok "lock held elsewhere: PLAN in $C exits 2 after ${took} s"
 else
-    bad "lock held elsewhere: exit $rc after ${took} s"
+    bad "lock held elsewhere: PLAN in $C exit $rc after ${took} s"
 fi
 show "$out"
-sleep 9                                       # let the holder (20 s) finish
+start=$(date +%s)
+out=$(bash c4/pipeline.sh render 2>&1); rc=$?
+took=$(( $(date +%s) - start ))
+if [ "$rc" -eq 2 ] && [ "$took" -ge 10 ] && printf '%s\n' "$out" | grep -q 'another pipeline run holds c4/build/.pipeline.lock'; then
+    ok "lock held in $C: pipeline.sh render (throwaway container) exits 2 after ${took} s"
+else
+    bad "lock held in $C: pipeline.sh render exit $rc after ${took} s"
+fi
+show "$out"
+while docker exec "$C" sh -c "ps | grep -v grep | grep -q 'time.sleep(40)'"; do sleep 1; done   # holder finished
 
 # 4. No network container.
 out=$(CONTAINER=c4-no-such-container bash c4/pipeline.sh plan 2>&1); rc=$?

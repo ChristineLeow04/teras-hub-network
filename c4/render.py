@@ -28,7 +28,8 @@ Rules (design review 2026-12-06):
       Router routes: on each path router, to each VTEP's address /32, via that VTEP's address on their link
       (no metric). Routers that are not on a path get no routes.
     - Exactly one OVS bridge, and it must carry the restricted tenant (C3's apply.sh builds one, ovs-iot) (M3).
-Output is sorted and has no timestamps, so the same intent always gives the same bytes.
+Output is sorted and has no timestamps, so the same intent always gives the same bytes. RENDER holds the pipeline
+lock (c4/lock.py: flock on c4/build/.pipeline.lock, 10 s, else exit 2) while it runs, unless c4/run.sh holds it.
 
 Exit codes (pipeline scheme, see c4/run.sh): 0 = rendered, 1 = intent rejected by CHECK or refused by
 RENDER (nothing written), 2 = could not run (bad arguments, missing file, OUTDIR outside c4/build, or an
@@ -47,6 +48,7 @@ sys.path.insert(0, os.path.join(REPO, "c1"))
 sys.path.insert(0, HERE)
 
 import constants as K                                   # noqa: E402  (c4/constants.py)
+import lock as LK                                       # noqa: E402  (c4/lock.py)
 from semantic_check import semantic_check               # noqa: E402  (c1/semantic_check.py)
 from validate import IntentError, load_yaml, validate   # noqa: E402  (c1/validate.py)
 
@@ -356,6 +358,21 @@ def _write(outdir, files):
 
 
 def main(argv):
+    """Take the pipeline lock (unless c4/run.sh already holds it for the whole stage), then render under it."""
+    lock = None
+    if not LK.held():
+        lock = LK.take()
+        if lock is None:
+            print(f"RENDER ERROR: {LK.BUSY}")
+            return 2
+    try:
+        return render_main(argv)
+    finally:
+        if lock is not None:
+            lock.close()
+
+
+def render_main(argv):
     if len(argv) > 2:
         print("usage: python3 c4/render.py [INTENT] [OUTDIR]", file=sys.stderr)
         return 2

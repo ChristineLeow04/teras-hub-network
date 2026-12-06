@@ -86,5 +86,6 @@ ROUTER_SYSCTL = "net.ipv4.ip_forward"    # with ROUTER_IP_FORWARD above
 
 # --- C4 itself ------------------------------------------------------------------------------
 BUILD_DIR = "c4/build"                  # RENDER writes only here (gitignored)
-LOCK_PATH = "/run/c4-pipeline.lock"     # fcntl.flock inside the network container (design Q27)
-LOCK_WAIT_SECONDS = 10                  # PLAN waits this long for the lock, then exits 2 (could not run)
+LOCK_PATH = "c4/build/.pipeline.lock"   # fcntl.flock, relative to the repo root (design Q27; moved from /run by
+                                        # DaoPhang 2026-12-06 so the throwaway RENDER container sees it too)
+LOCK_WAIT_SECONDS = 10                  # a writing stage waits this long for the lock, then exits 2 (could not run)

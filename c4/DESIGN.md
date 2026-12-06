@@ -38,7 +38,7 @@ Option C is recorded in [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.
 | Container settings | `--privileged --network none`, repo read-only at `/workspace`, only `c4/build/` writable, so no stage can write to `c2/` or `c3/` | [T1] `bootstrap.sh:57-58` |
 | Which network | the 10 namespaces inside `teras-c4`; a teammate's `teras-c2` is never touched | [T1] |
 | Stages of `run.sh` | `check`, `render`, `plan` (built); `apply`, `apply --reviewed`, `verify`, `drift`, `test` (not built yet) | [T1] `run.sh:9-10,30,58-61` |
-| Language, lock | Python; `fcntl.flock` on `/run/c4-pipeline.lock` inside `teras-c4`. M3: PLAN takes it (waits up to 10 s, then exit 2, decided M3 answer 3); RENDER does not take it yet (it writes only `c4/build/`) | [decided Q30, Q27], [T1] `plan.py:396-408`, `constants.py:89-90` |
+| Language, lock | Python; `fcntl.flock` on **`c4/build/.pipeline.lock`** (`c4/lock.py`). M3 (answer 5 and DaoPhang's lock choice, 2026-12-06): every stage that writes `c4/build/` holds it (RENDER, PLAN; APPLY at M4): `run.sh render|plan` runs the whole stage (CHECK + RENDER + PLAN) under it, so nothing changes `c4/build/` between RENDER and PLAN; `render.py`/`plan.py` started on their own take it themselves. Busy: wait up to 10 s, then exit 2 (M3 answer 3). Moved from `/run/c4-pipeline.lock` (Q27), which the throwaway RENDER container cannot see; a flock on the `c4/build/` bind mount is seen across containers (tested: `test_plan_live.sh` case 3) | [decided Q30, Q27], [T1] `lock.py`, `run.sh:43-52`, `constants.py:89-91` |
 | Constants | `c4/constants.py`: VTEP prefix, `ip_forward`, `policy.env` keys and limits, nft/OVS names, TX checksum; M3: C3's flow tables (`C3_FLOWS_STATEFUL`/`C3_FLOWS_STATELESS`), the nft chain, comments and VNI payload, C3's hard-coded values, `C3_POLICY_ENV_SUPPORTED = False`, the lock | [decided Q10, N14, P3], [T1] `constants.py:11-90` |
 | Writes | all network writes in one Python module (a REST layer could go in front later; C5 entry point at M8) | [decided Q29] |
 | Out of scope now | IPv6 (README says so until the lecturer answers), C5/C6 intent fields, scheduled drift (C5 can call `drift` at M8) | [decided Q31, Q32, Q23] |
@@ -158,8 +158,9 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
 
 ### 5.1 How it compares
 
-1. Take the lock: `fcntl.flock` on `/run/c4-pipeline.lock`, waiting up to 10 s, else `PLAN ERROR: another pipeline run
-   holds /run/c4-pipeline.lock; waited 10 s (exit 2, could not run)` [decided Q27, M3 answer 3] [T1] `plan.py:396-408,439-443`.
+1. Take the lock (`c4/lock.py`, flock on `c4/build/.pipeline.lock`; held for the whole `run.sh plan` stage, or taken by
+   `plan.py` itself), waiting up to 10 s, else `another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2,
+   could not run)` [decided Q27, M3 answers 3 and 5].
 2. Read live state (§5.2, read-only) [T1] `live.py:178-202`.
 3. Normalise: drop counters, stats, flow `duration`/`idle_age`, ifindexes, MACs.
    - nft: **JSON** (M3, decided M3 answer 2): `nft -j -s list table inet c3_underlay`, without the `metainfo` object and
@@ -508,7 +509,7 @@ No open questions remain. Each item is either **built** (file:line) or **not bui
 | `nftables` refused in CHECK (and PLAN) | `c4/check_support.py`, `c4/check.sh:35`; `plan.py:74-77` | not built yet | **built**: CHECK step 3/3 and PLAN (§3, §5.1) |
 | stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:58-61`, `c4/pipeline.sh:31-34` | not built yet | `plan` **built**; the others not built yet (M4 onwards) |
 | `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:52-60` | not built yet | **built** for `plan`; check/render keep the throwaway `docker run --rm --network none` container |
-| PLAN lock | `c4/plan.py:396-408`, `constants.py:89-90` | (not listed) | **built**: flock, 10 s, then exit 2 (M3 answer 3); RENDER does not take it |
+| pipeline lock | `c4/lock.py`, `run.sh:43-52`, `constants.py:89-91` | (not listed) | **built**: flock on `c4/build/.pipeline.lock`, 10 s, then exit 2 (M3 answers 3, 5); RENDER and PLAN hold it |
 | APPLY refuses without `COMMIT`/`INTENT_CLEAN=yes` | `c4/run.sh:16-17`; `pipeline.sh:39-45` passes them | not built yet | not built yet (M4); PLAN records them in `plan.json` |
 | Line numbers cited from the C4 code | whole document | re-checked at 2115c48 | re-checked at 84fd72e for every line changed at M3 |
 | §11 note on `CLAUDE.md` | `CLAUDE.md` "Running things" | **resolved**: C4 line added in commit 7d1eb3f | M3 also added the line that only `c4/tests/test_plan_drift.sh` may change `teras-c4` by hand (commit 84fd72e) |

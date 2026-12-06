@@ -40,6 +40,17 @@ if [ ! -f c4/run.sh ] || [ ! -f c1/validate.py ]; then
     exit 2
 fi
 
+# Stages that write c4/build/ run as one locked unit (c4/lock.py, DaoPhang's M3 answer 5): run.sh starts itself
+# again under the lock, so nothing can change c4/build/ between RENDER and PLAN. Busy for 10 s: exit 2.
+case "$1" in
+    render|plan)
+        if [ "${C4_LOCK_HELD:-}" != 1 ]; then
+            python3 c4/lock.py sh c4/run.sh "$1"
+            finish $?
+        fi
+        ;;
+esac
+
 echo "== C4 pipeline: stage $1"
 echo "   commit:       ${COMMIT:-MISSING (not started through c4/pipeline.sh)}"
 echo "   intent clean: ${INTENT_CLEAN:-MISSING (not started through c4/pipeline.sh)}"

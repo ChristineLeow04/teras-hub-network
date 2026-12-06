@@ -7,7 +7,8 @@ Usage (inside the network container teras-c4, from the repo root; c4/run.sh plan
         --show-commands  also print every read-only command that ran
 
 What it does (c4/DESIGN.md section 5):
-    1. Takes the pipeline lock (fcntl.flock on /run/c4-pipeline.lock), waiting up to 10 s, else exit 2.
+    1. Takes the pipeline lock (c4/lock.py: flock on c4/build/.pipeline.lock), waiting up to 10 s, else exit 2;
+       when started by c4/run.sh (C4_LOCK_HELD=1) the lock is already held for the whole stage.
     2. Reads the live state with c4/live.py (read-only commands only).
     3. Compares (compare() below, no network access): "+ create", "~ update", "- delete" (only objects owned
        by name: VTEP /32 routes, addresses on the interfaces the intent names; C3-area extra flows, extra nft rules
@@ -19,13 +20,11 @@ What it does (c4/DESIGN.md section 5):
 Exit codes (c4/run.sh): 0 = no changes and nothing unexpected; 3 = changes pending or unexpected objects;
 1 = refused (every reason printed); 2 = could not run (missing build file, lock busy, a read failed, a crash).
 """
-import fcntl
 import hashlib
 import json
 import os
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -33,6 +32,7 @@ sys.path.insert(0, HERE)
 
 import constants as K                  # noqa: E402
 import live as L                       # noqa: E402
+import lock as LK                      # noqa: E402
 
 C3_POLICY_ENV = os.path.join("c3", "policy.env")
 OPS = {"create": ("+", "create"), "update": ("~", "update"), "delete": ("-", "delete"),
@@ -406,7 +406,7 @@ def compare(desired, routes, nft_want, flow_count, apply_env, rendered_policy, c
 
 
 # ---------------------------------------------------------------------------------------------------
-# Loading c4/build/, printing, plan.json, lock
+# Loading c4/build/, printing, plan.json
 # ---------------------------------------------------------------------------------------------------
 
 def read_env_values(path):
@@ -445,21 +445,6 @@ def load_build(build):
     return desired, routes, nft_want, len(flows), apply_env, rendered, digests
 
 
-def take_lock():
-    """fcntl.flock on K.LOCK_PATH, waiting up to K.LOCK_WAIT_SECONDS. Returns the open file or None."""
-    f = open(K.LOCK_PATH, "a")
-    deadline = time.monotonic() + K.LOCK_WAIT_SECONDS
-    while True:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return f
-        except BlockingIOError:
-            if time.monotonic() >= deadline:
-                f.close()
-                return None
-            time.sleep(0.2)
-
-
 def print_plan(plan, intent, commit, build):
     if commit == "MISSING":              # not started through c4/pipeline.sh (DaoPhang's M3 answer 7)
         print(f"PLAN  test build {build}/ (no COMMIT/INTENT from c4/pipeline.sh)")
@@ -476,6 +461,21 @@ def print_plan(plan, intent, commit, build):
 
 
 def main(argv):
+    """Take the pipeline lock (unless c4/run.sh already holds it for the whole stage), then plan under it."""
+    lock = None
+    if not LK.held():
+        lock = LK.take()
+        if lock is None:
+            print(f"PLAN ERROR: {LK.BUSY}")
+            return 2
+    try:
+        return plan_main(argv)
+    finally:
+        if lock is not None:
+            lock.close()
+
+
+def plan_main(argv):
     show = "--show-commands" in argv
     args = [a for a in argv if a != "--show-commands"]
     if len(args) > 1:
@@ -491,18 +491,11 @@ def main(argv):
     except (OSError, ValueError, KeyError, L.LiveError) as e:
         print(f"PLAN ERROR: {e} (exit 2, could not run)")
         return 2
-    lock = take_lock()
-    if lock is None:
-        print(f"PLAN ERROR: another pipeline run holds {K.LOCK_PATH}; waited {K.LOCK_WAIT_SECONDS} s "
-              f"(exit 2, could not run)")
-        return 2
     try:
         live = L.read_live(desired, build)
     except L.LiveError as e:
         print(f"PLAN ERROR: {e} (exit 2, could not run)")
         return 2
-    finally:
-        lock.close()
     plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
     print_plan(plan, intent, commit, build)
     if show:
