@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:00:54 UTC
+2026-12-06 15:44:03 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 25db0be C4 docs for M6: DESIGN (DRIFT built, drift cases 6-10 and case 5's designed result, line refs re-checked), README DRIFT section, ADR-004 guard note, CLAUDE.md status
+commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -18,13 +18,13 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 $ bash c4/bootstrap.sh
 == 1. Build the pipeline image
 + docker build -q --provenance=false -t teras-hub-runner:1 c4/runner
-sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 == 2. Container teras-c4
 teras-c4 exists and carries teras-hub.managed-by=c4-bootstrap: removing it to rebuild from the repo.
 + docker rm -f teras-c4
 teras-c4
 + docker run -dit --pull never --name teras-c4 --label teras-hub.managed-by=c4-bootstrap --privileged --network none -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network:/workspace:ro -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network/c4/build:/workspace/c4/build -w /workspace teras-hub-runner:1 sh
-9fcf357f0b75c9d2abc690cb2b8e355372e2e9f28209483ae8ad2ddfc4d0be71
+f67758e4cb91df59809792f7fe1c5c152e520d0496f4aad96875d51af9c52cb7
 == 3. Build the network (C2), then the access policy (C3 Way 2)
 + docker exec teras-c4 sh -c sh c2/setup_underlay.sh && sh c2/setup_overlays.sh
 =================================
@@ -49,11 +49,11 @@ All three overlays configured.
 =================================
 + docker exec teras-c4 sh -c STATEFUL=1 sh c3/way2-openflow/apply.sh
 Starting ovsdb-server in vtep-a...
-2026-12-06T15:00:59Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+2026-12-06T15:44:11Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
 Starting ovs-vswitchd in vtep-a...
 Applying OpenFlow policy on vtep-a...
 Starting ovsdb-server in vtep-b...
-2026-12-06T15:00:59Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+2026-12-06T15:44:11Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
 Starting ovs-vswitchd in vtep-b...
 Applying OpenFlow policy on vtep-b...
 Way 2 applied. Show flows with:
