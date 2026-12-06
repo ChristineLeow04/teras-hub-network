@@ -44,18 +44,18 @@ NO_ROLLBACK = ("No rollback (design Q21). Fix the cause and run apply again: it 
                "so it carries on from here.")
 
 
-def guard(env):
-    """The committed-intent guard: every reason APPLY must refuse (empty list = may apply)."""
+def guard(env, stage="APPLY"):
+    """The committed-intent guard: every reason STAGE (APPLY, or DRIFT) must refuse (empty list = may run)."""
     reasons = []
     commit = env.get("COMMIT", "")
     if commit in ("", "MISSING"):
-        reasons.append("COMMIT is missing: start APPLY with bash c4/pipeline.sh apply")
+        reasons.append(f"COMMIT is missing: start {stage} with bash c4/pipeline.sh {stage.lower()}")
     if env.get("INTENT_CLEAN") != "yes":
         reasons.append(f"INTENT_CLEAN is {env.get('INTENT_CLEAN') or 'missing'}, not yes: commit c1/intent and "
-                       f"c1/yang first (APPLY runs only from the committed intent)")
+                       f"c1/yang first ({stage} runs only from the committed intent)")
     intent = env.get("INTENT", K.DEFAULT_INTENT)
     if intent != K.DEFAULT_INTENT:
-        reasons.append(f"INTENT is {intent}: APPLY runs only from {K.DEFAULT_INTENT}")
+        reasons.append(f"INTENT is {intent}: {stage} runs only from {K.DEFAULT_INTENT}")
     return reasons
 
 

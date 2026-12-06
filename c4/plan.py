@@ -553,11 +553,11 @@ def load_build(build):
     return desired, routes, nft_want, len(flows), apply_env, rendered, digests
 
 
-def print_plan(plan, intent, commit, build):
+def print_plan(plan, intent, commit, build, label="PLAN"):
     if commit == "MISSING":              # not started through c4/pipeline.sh (DaoPhang's M3 answer 7)
-        print(f"PLAN  test build {build}/ (no COMMIT/INTENT from c4/pipeline.sh)")
+        print(f"{label}  test build {build}/ (no COMMIT/INTENT from c4/pipeline.sh)")
     else:
-        print(f"PLAN  intent {intent} @ {commit}")
+        print(f"{label}  intent {intent} @ {commit}")
     for a in plan.actions:
         sym, word = OPS[a["op"]]
         tail = "   [C3 area]" if a["area"] == "C3" else ""
@@ -588,13 +588,14 @@ def main(argv):
             lock.close()
 
 
-def make_plan(build, show=False):
+def make_plan(build, show=False, label="PLAN"):
     """Load BUILD_DIR, read the live network (read-only), compare, print the plan and any refusals.
     Returns (rc, plan, record): rc is None when the plan can be applied (record = what plan.json holds), 1 when it is
-    refused, 2 when it could not run. Used by PLAN, APPLY (c4/apply.py) and VERIFY (c4/verify.py); writes nothing."""
+    refused, 2 when it could not run. Used by PLAN, APPLY (c4/apply.py), VERIFY (c4/verify.py) and DRIFT (c4/drift.py,
+    label="DRIFT": its two header lines say DRIFT instead of PLAN); writes nothing."""
     commit = os.environ.get("COMMIT") or "MISSING"
     intent = "(test build)" if commit == "MISSING" else os.environ.get("INTENT", K.DEFAULT_INTENT)
-    print(f"-- PLAN: {build}/ against the live network (read-only)")
+    print(f"-- {label}: {build}/ against the live network (read-only)")
     try:
         desired, routes, nft_want, flow_count, apply_env, rendered, digests = load_build(build)
         c3_policy = {k: v for k, v in read_env_values(C3_POLICY_ENV).items() if k in K.POLICY_ENV_KEYS}
@@ -607,7 +608,7 @@ def make_plan(build, show=False):
         print(f"PLAN ERROR: {e} (exit 2, could not run)")
         return 2, None, None
     plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
-    print_plan(plan, intent, commit, build)
+    print_plan(plan, intent, commit, build, label)
     if show:
         print("Read-only commands run:")
         for c in L.COMMANDS_RUN:
