@@ -104,9 +104,12 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 
 ## Schema revisions
 
-Every schema change from M5 onwards is a new dated `revision`. The previous module is copied to `yang/old/` first,
-and `bash c1/make_evidence.sh schema-update` saves the output of `pyang --check-update-from` to
-`evidence/schema-update.txt`.
+"Released" means merged to `main` (see below). **Until the merge**, a schema change edits the current unreleased
+revision in place and updates its description (YANG allows only one revision per date). A new revision is optional,
+for when we want `schema-update` evidence: then the previous module is copied to `yang/old/` first, and
+`bash c1/make_evidence.sh schema-update` saves the output of `pyang --check-update-from` to
+`evidence/schema-update.txt`. M5 did this: revision 2026-12-06, with the previous module in
+`yang/old/teras-hub-intent@2026-12-05.yang`.
 
 `--check-update-from` reports every change that is not backward compatible (RFC 7950 section 11) as an error: a new
 `must`, a new mandatory leaf, a new `unique`, a changed base type. Revision 2026-12-06 (M5) makes such changes on
@@ -116,9 +119,10 @@ module has not been released yet. "Released" means merged to `main`: teammates w
 natural value, a new leaf has a default instead of `mandatory` (`mtu` 1450, `vxlan-dstport` 4789), so older intent
 files are not broken by it.
 
-**After the merge to `main`**, teammates' intent files and C4's pipeline depend on the module. A change that tightens a
-rule can then reject an intent that was valid yesterday, so it needs a new revision, the `--check-update-from` evidence,
-and a heads-up to the group (who is affected and what to change) before it is merged.
+**After the merge to `main`**, teammates' intent files and C4's pipeline depend on the module, so every schema change
+gets a new dated revision (old module in `yang/old/`), the `--check-update-from` evidence, and a heads-up to the group
+(who is affected and what to change) before it is merged. This matters most for a change that tightens a rule: it
+can reject an intent that was valid yesterday.
 
 `--check-update-from` does not catch everything: it did not report that the OVS bridge `name` went from `short-name`
 (1 to 32 characters) to `if-name` (1 to 15), because both are strings. Review the diff of each revision by hand too.
