@@ -3,20 +3,20 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:02:43 UTC
+2026-12-06 09:38:23 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 8644287 C1 M5 semantic rules: paths-separate, link-same-subnet, interface-unique, link ends in underlay-not-in-tenant; C5/C6 field proposal
+commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:952c07514907f50db01bf9af4c4bb782fed1d0f943c2d189fd954672c4b35140
+teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
 (exit=0)
 
 ## 1. Pipeline image (used for all C1 evidence)
 $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tooling.sh
-date (UTC):   2026-12-06 09:02:44
+date (UTC):   2026-12-06 09:38:23
 os:           Alpine Linux v3.20
 python3:      Python 3.12.13
 pyyaml:       6.0.1
@@ -44,7 +44,7 @@ apk packages (exact versions in this image):
 
 ## 2. Course container (Week 8 lab: python:3.12 + pyang/pyyaml from pip + libyang3-tools), reference only
 $ docker run --rm -v "$W:/workspace:ro" -w /workspace python:3.12 sh -c 'pip install -q --root-user-action=ignore pyang==2.7.1 pyyaml >/dev/null 2>&1 && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libyang3-tools >/dev/null 2>&1 && sh c1/tooling.sh'
-date (UTC):   2026-12-06 09:02:57
+date (UTC):   2026-12-06 09:38:41
 os:           Debian GNU/Linux 13 (trixie)
 python3:      Python 3.12.16
 pyyaml:       6.0.4
