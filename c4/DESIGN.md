@@ -186,7 +186,8 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
      `c3/way2-openflow/apply.sh:77`); extra rules in chain `input` -> `- delete nft-rule ... [C3 area]` (`flush
      table`, `c3/way1-nftables/apply.sh:18`); the Way 1 leftover `netdev c3_iot` -> `- delete nft-table ... [C3 area]`
      (`c3/way2-openflow/apply.sh:15`). A missing rule is `+ create nft-rule`, a changed rule is one `+ create` and
-     one `- delete` (M3: rules have no key but their content), and the same rules in another order is
+     one `- delete`, printed next to each other (M3: rules have no key but their content; accepted, M3 answer 4: paired
+     by comment, then in order), and the same rules in another order is
      `~ update nft-chain ... rule order differs`. Rules are labelled by their comment.
    - **Extra chain in `c3_underlay`** -> `! unexpected nft-chain`, never deleted; VERIFY fails until it is removed by hand
      [decided P1]. M3 step 0 verified that `flush table` keeps such a chain (it empties it), so C3's script would not

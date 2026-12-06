@@ -141,6 +141,20 @@ def extra_chain(live):
 expect("extra chain in c3_underlay", run(extra_chain),
        ["! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)"])
 
+def changed_rules(live):                      # both C3 rules changed by hand on vtep-a (peer address, VNI set)
+    for o in live["nft"]["vtep-a"][1]:
+        r = o.get("rule")
+        if r and r["comment"] == K.NFT_PEER_COMMENT:
+            r["expr"][1]["match"]["right"] = "10.62.255.9"
+        elif r and r["comment"] == K.NFT_VNI_COMMENT:
+            r["expr"][1]["match"]["right"] = {"set": [1001, 1002]}
+expect("two changed nft rules: each one's create and delete printed next to each other (M3 answer 4)",
+       run(changed_rules),
+       ['+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]',
+        '- delete nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]',
+        '+ create nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]',
+        '- delete nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]'])
+
 # 3. Routes: a metric change on the same gateway is one update (Q6); a missing route is created.
 def metric250(live):
     for r in live["routes"]["vtep-a"]:

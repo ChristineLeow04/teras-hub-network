@@ -255,6 +255,24 @@ def _nft_rule_label(rule):
     return f"\"{rule['comment']}\"" if rule.get("comment") else json.dumps(rule.get("expr"), sort_keys=True)
 
 
+def _pair_rules(missing, extra):
+    """[(missing rule or None, extra rule or None)]: a changed rule shows as one create and one delete, printed next
+    to each other (DaoPhang's M3 answer 4). Rules with the same comment are paired first, then the rest in order."""
+    extra_left = list(extra)
+    pairs, unpaired = [], []
+    for r in missing:
+        e = next((x for x in extra_left if r.get("comment") and x.get("comment") == r.get("comment")), None)
+        if e is None:
+            unpaired.append(r)
+        else:
+            extra_left.remove(e)
+            pairs.append((r, e))
+    n = max(len(unpaired), len(extra_left))
+    pairs += [(unpaired[i] if i < len(unpaired) else None, extra_left[i] if i < len(extra_left) else None)
+              for i in range(n)]
+    return pairs
+
+
 def compare_nft(plan, vtep, want_objects, tables, live_objects):
     """The C3 area's nft state in one VTEP, against the comparison-only file (JSON, no handles)."""
     table_name = f"{K.NFT_UNDERLAY_FAMILY} {K.NFT_UNDERLAY_TABLE}"
@@ -285,10 +303,11 @@ def compare_nft(plan, vtep, want_objects, tables, live_objects):
         have_rules = [o["rule"] for o in live_objects if "rule" in o and o["rule"]["chain"] == name]
         missing = [r for r in want_rules if r not in have_rules]
         extra = [r for r in have_rules if r not in want_rules]
-        for r in missing:
-            plan.add("create", "nft-rule", where, _nft_rule_label(r), "C3")
-        for r in extra:
-            plan.add("delete", "nft-rule", where, _nft_rule_label(r), "C3")
+        for r, e in _pair_rules(missing, extra):       # a changed rule: its create and delete side by side
+            if r is not None:
+                plan.add("create", "nft-rule", where, _nft_rule_label(r), "C3")
+            if e is not None:
+                plan.add("delete", "nft-rule", where, _nft_rule_label(e), "C3")
         if not missing and not extra:
             if have_rules == want_rules:
                 plan.ok(len(want_rules))
