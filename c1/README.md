@@ -10,14 +10,14 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 
 | Path | What | Status |
 |---|---|---|
-| `yang/teras-hub-intent.yang` | YANG module | M1 done |
-| `yang/old/` | previous revisions, for `pyang --check-update-from` | from the first schema change |
+| `yang/teras-hub-intent.yang` | YANG module | M1 done; M5: revision 2026-12-06 |
+| `yang/old/` | previous revisions (`<module>@<date>.yang`), for `pyang --check-update-from` | `teras-hub-intent@2026-12-05.yang` |
 | `lint_yang.sh` | checks the module: `pyang --strict -W error` + `yanglint` | M1 done |
 | `tooling.sh` | prints tool versions | M0 done |
-| `intent/teras-hub.yaml` | the intent (single source of truth) | M2 done |
+| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
 | `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done: 4 rules; 1 needs schema data (M5) |
-| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (17), `run_tests.sh` | M3 done |
+| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (20), `run_tests.sh` | M3 done; M5 |
 | `tests/semantic/` | `bad-*.yaml` per semantic rule case (6), `run_semantic_tests.sh` | M4 done |
 | `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
 | `evidence/` | real output only | per milestone |
@@ -87,6 +87,17 @@ rejects them. `bad-underlay-in-tenant.yaml` changes both startup hosts' prefix l
 `inet:ipv4-address-no-zone`, so it accepted addresses outside `10.62.0.0/16` (libyang 2.1.148 rejected them).
 `group-ipv4` is now based on `inet:ipv4-address`; both versions reject them. See ADR-001.
 
+## Where the values come from
+
+Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`, `c2/setup_overlays.sh`,
+`c3/policy.env`, `c3/way2-openflow/apply.sh`), except these, which are **chosen by C1, not from C2/C3**:
+
+| Value | Where | Why |
+|---|---|---|
+| link names `vtep-a-r1`, `vtep-b-r1`, `vtep-a-r2`, `vtep-b-r2` | `intent/teras-hub.yaml` | C2 does not name its links; each name is the VTEP plus the router |
+| link `prefix-length` range 8..31 | YANG, link `end` | /31 is a valid point-to-point network (RFC 3021), as decided for hosts |
+| `vxlan-dstport` range 1..65535 | YANG, underlay | the same range as the existing `port` leaf |
+
 ## Evidence
 
 All evidence files are written by `bash c1/make_evidence.sh` (Git Bash or any bash with Docker). Every `$ ` line is the
@@ -101,11 +112,13 @@ exact command that ran, followed by its output and exit code. Each file also rec
 | `evidence/validate-good.txt` | the intent is VALID with no network (libyang 2 and 3), and the JSON yanglint checks |
 | `evidence/schema-tests.txt` | schema tests on libyang 2.1.148 and 3.12.2: each bad file rejected for its own rule, with the expected error count |
 | `evidence/semantic-tests.txt` | semantic tests on libyang 2 and 3: each bad file is YANG-valid and fails only its own rule |
+| `evidence/schema-update.txt` | `pyang --check-update-from` against the previous revision in `yang/old/` |
 | `evidence/libyang-versions.txt` | Alpine 3.20–3.22 package only libyang 2.1.148; Debian 13 has 3.12.2 (for ADR-001) |
 
 ## Decisions
 
 - [ADR-001: C1 schema approach](../docs/adr/ADR-001-c1-schema-approach.md)
+- [ADR-007: C1 underlay links model](../docs/adr/ADR-007-c1-underlay-links-model.md)
 
 ## AI use
 

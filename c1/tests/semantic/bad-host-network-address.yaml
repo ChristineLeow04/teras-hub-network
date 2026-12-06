@@ -13,6 +13,26 @@ underlay:
     - name: vtep-b
       address: "10.62.255.2"
       accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
   path:
     - name: r1
       role: primary
@@ -37,7 +57,7 @@ tenants:
       vni: 1003
       host:
         - { name: iot-a, address: "10.62.30.11", prefix-length: 24 }
-        - { name: iot-b, address: "10.62.30.0", prefix-length: 24 }    # CHANGED: was 10.62.30.12
+        - { name: iot-b, address: "10.62.30.0", prefix-length: 24 }  # CHANGED: was 10.62.30.12
 
 access-policy:
   implementation: openflow

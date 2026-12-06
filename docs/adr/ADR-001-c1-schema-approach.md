@@ -1,6 +1,6 @@
 # ADR-001: C1 Schema Approach — Our Own YANG Module, Checked with libyang 2 in the Pipeline Image
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Component: C1 — Intent with a schema
 - Author: DaoPhang
@@ -62,6 +62,7 @@ and both versions reject them.
 - `c1/evidence/validate-good.txt`: the intent is VALID on 2.1.148 (no network) and 3.12.2.
 - `c1/evidence/tooling.txt` and `c1/evidence/libyang-versions.txt`: exact versions, and that Alpine 3.20–3.22
   only package libyang 2.1.148 while Debian 13 has 3.12.2.
+- `c1/evidence/schema-update.txt`: `pyang --check-update-from` from revision 2026-12-05 to 2026-12-06 (M5).
 - `c1/evidence/schema-tests.txt`: one `bad-*.yaml` per rule, each rejected for its own rule, on libyang 2.1.148
   and 3.12.2. With the original typedef, libyang 3 accepted `bad-address-outside-block.yaml` (10.63.10.11) and
   libyang 2 rejected it. This supports option A: libyang versions can differ in what they *enforce*, so the

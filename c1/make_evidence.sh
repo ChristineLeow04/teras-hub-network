@@ -8,7 +8,7 @@
 # Run from Git Bash (or any bash with Docker), from anywhere in the repo:
 #   bash c1/make_evidence.sh            # all evidence files
 #   bash c1/make_evidence.sh tooling    # only some: tooling pyang-strict yang-tree validate-good
-#                                       #   libyang-versions schema-tests semantic-tests
+#                                       #   libyang-versions schema-tests semantic-tests schema-update
 # Needs the pipeline image (docker build -t teras-hub-runner:1 c4/runner) and, for the libyang 3
 # reference runs, internet access (pip and apt inside the python:3.12 container).
 set -u
@@ -101,10 +101,21 @@ ev_semantic_tests() {
     run "$COURSE '$COURSE_SETUP && sh c1/tests/semantic/run_semantic_tests.sh'"
 }
 
-ALL="tooling pyang-strict yang-tree validate-good libyang-versions schema-tests semantic-tests"
+ev_schema_update() {
+    # The previous revision is the newest file in c1/yang/old/ (named <module>@<revision date>.yang).
+    local old
+    old=$(ls c1/yang/old/teras-hub-intent@*.yang | sort | tail -n 1)
+    header "C1: schema update check against the previous revision (pyang --check-update-from)"
+    echo "# pyang reports every change that is not backward compatible (RFC 7950 section 11) as an error."
+    echo "# A non-zero exit here is expected when a revision tightens the rules on purpose; see c1/README.md."
+    run "grep -n '^  revision' $old c1/yang/teras-hub-intent.yang"
+    run "$IMG pyang --strict -P /usr/share/yang/modules/libyang --check-update-from $old c1/yang/teras-hub-intent.yang"
+}
+
+ALL="tooling pyang-strict yang-tree validate-good libyang-versions schema-tests semantic-tests schema-update"
 for name in ${@:-$ALL}; do
     case "$name" in
-        tooling|pyang-strict|yang-tree|validate-good|libyang-versions|schema-tests|semantic-tests) ;;
+        tooling|pyang-strict|yang-tree|validate-good|libyang-versions|schema-tests|semantic-tests|schema-update) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"
