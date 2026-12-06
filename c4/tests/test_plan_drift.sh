@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# C4 M3/M4 test: PLAN detects each hand change (plan section 5.8, c4/DESIGN.md section 8, and five more that exercise
-# the C2-area write commands), and ONE "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be
-# empty and VERIFY must pass. Host side (Git Bash, or any bash with Docker), with the network container running
+# C4 M3/M4/M6 test: "bash c4/pipeline.sh drift" detects each hand change (plan section 5.8, c4/DESIGN.md section 8,
+# and five more that exercise the C2-area write commands), and ONE "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4
+# answer 6); then PLAN must be empty and VERIFY must pass (plan 5.8: hand change, drift, apply, verify). Host side (Git Bash, or any bash with Docker), with the network container running
 # (c4/bootstrap.sh) and c1/intent + c1/yang committed (APPLY's guard):
 #   bash c4/tests/test_plan_drift.sh            (CONTAINER=<name> for another container)
 #
 # THIS IS THE ONLY SCRIPT ALLOWED TO CHANGE teras-c4 BY HAND (CLAUDE.md), and it undoes every change:
-#   - each change is undone by one "bash c4/pipeline.sh apply" right after PLAN has looked at it;
+#   - each change is undone by one "bash c4/pipeline.sh apply" right after DRIFT has reported it;
 #   - case 5 is the exception, by design: APPLY never deletes an unexpected object (design P1), so after its apply
 #     the test checks that the chain is still there, then removes it with its own cleanup command (not a fallback);
 #   - FALLBACKS, used only if PLAN is not empty after that apply (or after case 5's cleanup): first the change's reverse
@@ -15,8 +15,10 @@
 #   - a trap runs every reverse command still pending if the script stops early (failure, Ctrl-C, kill).
 #
 # Before the first change, "bash c4/pipeline.sh plan" must give 0 changes (exit 0), else nothing is changed (exit 2).
-# For each case: the hand change; PLAN (python3 c4/plan.py c4/build, read-only) must exit 3 with exactly the expected
-# plan lines; "bash c4/pipeline.sh apply"; PLAN must be empty (exit 0); "bash c4/pipeline.sh verify" must pass.
+# For each case: the hand change; "bash c4/pipeline.sh drift" (M6: the guard, CHECK, RENDER, then PLAN's comparison
+# under the header DRIFT; report only) must exit 3 with exactly the expected lines and "DRIFT FOUND (exit 3)";
+# "bash c4/pipeline.sh apply"; PLAN (python3 c4/plan.py c4/build, read-only) must be empty (exit 0);
+# "bash c4/pipeline.sh verify" must pass. (M3-M4 ran PLAN directly at this step; the lines are the same.)
 # The script records, per case, every write command the apply ran (C2-area commands and/or C3's script).
 # Expected (design 5.1, 6.1, 6.2):
 #   2. telnet flow added       -> C3's script (replace-flows removes the extra flow)
@@ -100,14 +102,15 @@ hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <
         return
     fi
     PENDING+=("$reverse")
-    echo "  PLAN (read-only):"
-    out=$(plan_now); rc=$?
-    show "$out"
+    echo "  detect: DRIFT (report only)"
+    echo "    \$ bash c4/pipeline.sh drift"
+    out=$(bash c4/pipeline.sh drift 2>&1); rc=$?
+    show "$(printf '%s\n' "$out" | sed -n '/^-- DRIFT:/,$p')"
     got=$(printf '%s\n' "$out" | grep '^  [-+~!] ')
-    if [ "$rc" -eq 3 ] && [ "$got" = "$want" ]; then
-        ok "$name: PLAN shows exactly the expected line(s), exit 3"
+    if [ "$rc" -eq 3 ] && [ "$got" = "$want" ] && has "$out" "DRIFT FOUND (exit 3)"; then
+        ok "$name: DRIFT shows exactly the expected line(s), exit 3"
     else
-        bad "$name: PLAN exit $rc; expected exit 3 and exactly:"; show "$want"
+        bad "$name: DRIFT exit $rc; expected exit 3 and exactly:"; show "$want"
     fi
 
     echo "  undo: one apply"
