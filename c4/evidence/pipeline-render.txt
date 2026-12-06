@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 12:27:06 UTC
+2026-12-06 13:06:23 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
+commit 1d18f30 demo: revert r2 metric 250 (git revert 345dae6)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,7 +17,7 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 ## 1. CHECK + RENDER through the host wrapper, and the files it wrote
 $ bash c4/pipeline.sh render
 == C4 pipeline: stage render
-   commit:       05042f7
+   commit:       1d18f30
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)

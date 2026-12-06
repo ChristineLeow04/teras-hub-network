@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 12:25:53 UTC
+2026-12-06 13:05:16 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
+commit 1d18f30 demo: revert r2 metric 250 (git revert 345dae6)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -24,7 +24,7 @@ teras-c4 exists and carries teras-hub.managed-by=c4-bootstrap: removing it to re
 + docker rm -f teras-c4
 teras-c4
 + docker run -dit --pull never --name teras-c4 --label teras-hub.managed-by=c4-bootstrap --privileged --network none -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network:/workspace:ro -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network/c4/build:/workspace/c4/build -w /workspace teras-hub-runner:1 sh
-c906502e1cac60c241c28c479bbcf7501cfd0762b45f7072201930d51813f30a
+d99a49bd6d7c8c1298c4ef571d2ffc36595dbf94c4382253ab81d78ba2b18e2f
 == 3. Build the network (C2), then the access policy (C3 Way 2)
 + docker exec teras-c4 sh -c sh c2/setup_underlay.sh && sh c2/setup_overlays.sh
 =================================
@@ -49,11 +49,11 @@ All three overlays configured.
 =================================
 + docker exec teras-c4 sh -c STATEFUL=1 sh c3/way2-openflow/apply.sh
 Starting ovsdb-server in vtep-a...
-2026-12-06T12:25:59Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+2026-12-06T13:05:21Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
 Starting ovs-vswitchd in vtep-a...
 Applying OpenFlow policy on vtep-a...
 Starting ovsdb-server in vtep-b...
-2026-12-06T12:26:00Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+2026-12-06T13:05:21Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
 Starting ovs-vswitchd in vtep-b...
 Applying OpenFlow policy on vtep-b...
 Way 2 applied. Show flows with:
