@@ -4,7 +4,10 @@
 # checks that the intent is committed and passes the result in.
 #
 #   sh c4/run.sh check     CHECK only: c1/validate.py (YANG) then c1/semantic_check.py; touches nothing
-#   sh c4/run.sh render    CHECK, then RENDER into c4/build/ (policy.env, apply.env, routes)
+#   sh c4/run.sh render    CHECK, then RENDER into c4/build/ (policy.env, apply.env, routes, desired-state.json,
+#                          and the comparison-only ovs-iot.flows and nft/<vtep>.c3_underlay.json)
+#   sh c4/run.sh plan      CHECK, RENDER, then PLAN (c4/plan.py): compare c4/build/ with the live network,
+#                          read-only; writes c4/build/plan.json unless refused. Needs the network container.
 #
 # Environment (set by c4/pipeline.sh):
 #   INTENT        intent file, relative to the repo root (default c1/intent/teras-hub.yaml)
@@ -15,15 +18,16 @@
 #
 # Exit codes (the same for every stage and for c4/pipeline.sh):
 #   0 = success / no changes      1 = rejected, refused or failed      2 = could not run
-#   3 = changes pending or drift (reserved for PLAN and DRIFT; CHECK and RENDER never return it)
+#   3 = changes pending or drift (PLAN, and DRIFT later; CHECK and RENDER never return it)
 # Any other code from a stage is reported as 2.
 set -u
 export PYTHONDONTWRITEBYTECODE=1          # Python must not write __pycache__ into the repo
 
 INTENT=${INTENT:-c1/intent/teras-hub.yaml}
+export INTENT                             # plan.py records it in plan.json
 BUILD=c4/build
 
-usage() { echo "usage: sh c4/run.sh check|render" >&2; exit 2; }
+usage() { echo "usage: sh c4/run.sh check|render|plan" >&2; exit 2; }
 finish() {  # finish <exit code>: keep 0-3, report anything else as 2 (could not run)
     case "$1" in
         0|1|2|3) exit "$1" ;;
@@ -49,6 +53,12 @@ case "$1" in
     render)
         sh c4/check.sh "$INTENT" || finish $?
         python3 c4/render.py "$INTENT" "$BUILD"
+        finish $?
+        ;;
+    plan)
+        sh c4/check.sh "$INTENT" || finish $?
+        python3 c4/render.py "$INTENT" "$BUILD" || finish $?
+        python3 c4/plan.py "$BUILD"
         finish $?
         ;;
     *)
