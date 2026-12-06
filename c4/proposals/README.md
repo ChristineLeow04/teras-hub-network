@@ -8,7 +8,7 @@ and notes. DaoPhang sends them, and the folder's owner decides and applies them.
 | `c3-policy-env-override.diff` | C3 | 4 scripts read `${POLICY_ENV:-$HERE/../policy.env}`, so the pipeline can pass `c4/build/policy.env` (blocker 1). Default behaviour is unchanged. | not yet sent |
 | `c2-iot-bridge-parameter.diff` | C2 | `test_topology.sh` reads the IoT bridge from `IOT_BRIDGE_EXPECTED` (default `br-iot`), and `check_bridge` also accepts OVS ports. With `ovs-iot`, Way 2 gives 30/30 instead of 28/30 (blocker 2). | not yet sent |
 | `note-c2-c3-line-endings.md` | C2 and C3 | the one-time refresh step after `.gitattributes` reaches main | not yet sent |
-| `note-c2-pipeline-image.md` | C2 | asks C2 to create `teras-c2` from the `c4/runner` image (blocker 6) | not yet sent |
+| `note-c2-pipeline-image.md` | C2 | asks C2 to create `teras-c2` from the `c4/runner` image (blocker 6) | superseded, not to be sent (the pipeline uses `teras-c4`) |
 
 ## How the diffs were tested (scratch copy, 2026-12-05; not evidence)
 
