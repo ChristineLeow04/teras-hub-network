@@ -124,6 +124,7 @@ the code and tell the owner.
 **Rules**
 - `c1/intent/teras-hub.yaml` will be the single source of truth. Never change the live network by hand.
   Every change goes check -> render -> plan -> apply -> verify.
+- `c4/tests/test_plan_drift.sh` is the only thing allowed to change `teras-c4` by hand, and it undoes every change.
 - NEVER edit, create, delete, move or rename any file in `c2/` or `c3/`, for any reason, even with DaoPhang's
   approval in a chat message. No exceptions. Running their scripts and reading their files is allowed.
   The pipeline never writes there either: RENDER writes only to `c4/build/` (never overwrite `c3/policy.env`),
