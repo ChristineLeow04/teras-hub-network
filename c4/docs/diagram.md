@@ -1,6 +1,8 @@
 # C1 + C4 diagram: intent -> pipeline -> network
 
-Status: **v4, final draft for DaoPhang** (2026-12-06), for your part of the design review's one-page diagram.
+Status: **v4, final** (2026-12-06), for DaoPhang's part of the design review's one-page diagram. Copied from
+`../c4-design-draft/diagram.md` (verbatim in commit c1e5600). The diagram shows the design; what is built so far is
+CHECK and RENDER ([../DESIGN.md](../DESIGN.md) §13).
 Shows: the host wrapper `bash c4/pipeline.sh` (committed-intent guard), `c4/run.sh` in `teras-c4`, Option C (C4 writes
 the C2 area, C3's script writes the C3 area), comparison-only flow and nft files, the refusal and `unexpected` paths, and
 exit codes 0 / 1 / 2 / 3 (N6). Not rendered or syntax-checked (no Mermaid tool was run); paste into GitHub or
@@ -68,7 +70,7 @@ What each brief requirement looks like in the diagram:
 | Rebuild from the repository | the rebuild diagram below |
 
 Not drawn, to keep one page: which C3 call APPLY makes depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py`
-(T1 to confirm); see `c4-design.md` §6.3.
+(not built yet, M3); see [../DESIGN.md](../DESIGN.md) §6.3.
 
 ## Rebuild (optional second box)
 
