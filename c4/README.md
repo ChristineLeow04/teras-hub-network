@@ -4,12 +4,13 @@ Owner: DaoPhang. Plan: [docs/plan/C1-C4-Task-Breakdown.md](../docs/plan/C1-C4-Ta
 Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3, M4 and M6; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
 diagram in [docs/diagram.md](docs/diagram.md)).
 Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started),
-[ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area).
+[ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area),
+[ADR-009](../docs/adr/ADR-009-c4-drift-is-report-only.md) (DRIFT reports; a person runs `apply` to correct).
 
 Every change to the network goes CHECK -> RENDER -> PLAN -> APPLY -> VERIFY, starting from the intent in
 `c1/intent/teras-hub.yaml`. C4 reads the intent and the YANG module from `c1/`; it never keeps its own copy.
 Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER), **M3** (PLAN, read-only), **M4** (APPLY,
-VERIFY), **M6** (DRIFT, report only). Not built yet: the `test` stage and the rebuild-from-a-fresh-clone evidence.
+VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below). Not built yet: the `test` stage.
 
 ## Layout
 
@@ -27,10 +28,11 @@ VERIFY), **M6** (DRIFT, report only). Not built yet: the `test` stage and the re
 | `verify.py` | VERIFY: C3's policy test, C2's topology and underlay tests, OVS fail mode / controller / vswitchd, then PLAN last | M4 |
 | `drift.py` | DRIFT: the committed-intent guard, then PLAN's comparison under the header `DRIFT`; report only (no network write, no `plan.json`) | M6 |
 | `demo_metric_change.sh` | the M4 demo: two real commits (r2 metric 200 -> 250, then its `git revert`), each through plan, apply, verify | M4 |
+| `rebuild_from_clone.sh` | the M7 run: a fresh clone from GitHub, the README's rebuild steps with `CONTAINER=teras-c4-rebuild`, a no-cache image build as a probe; then removes that container and the clone | M7 |
 | `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
 | `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order, ...) | M2-M4 |
 | `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6) | M1-M4, M6 |
-| `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that), printing the exact commands | M0-M4, M6 |
+| `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that) and `pipeline-rebuild.txt` (`rebuild_from_clone.sh` writes that), printing the exact commands | M0-M4, M6 |
 | `proposals/` | diffs and notes for C2 and C3 (never applied by us; DaoPhang sends them) | not yet sent |
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
 | `evidence/` | real output only | per milestone |
@@ -246,7 +248,8 @@ the policy check, `--reviewed`); `tests/test_apply_live.sh` (two applies on the 
 `--reviewed`, the guard; writes nothing to the network); `tests/probe_route_replace.sh` (what `ip route replace`
 replaces, in a throwaway container); `tests/test_plan_drift.sh` (each hand change undone by one `apply`, then PLAN empty
 and VERIFY; case 5, an extra nft chain, is never deleted by APPLY: the test checks that, then removes it as cleanup;
-M6: cases 6-10 run the bridge, VXLAN, address, MTU and `ip_forward` commands live);
+M6: cases 6-14 run the bridge, VXLAN (create and re-create), address (create and delete), MTU, link up, master and
+`ip_forward` commands live);
 `demo_metric_change.sh` (r2 200 -> 250 and back with `git revert`, real commits).
 
 ## DRIFT (M6)
@@ -256,7 +259,8 @@ M6: cases 6-10 run the bridge, VXLAN, address, MTU and `ip_forward` commands liv
 PLAN's comparison and prints it under the header `-- DRIFT:` / `DRIFT  intent <file> @ <commit>`: every difference with
 the commands `apply` would run, and every unexpected object. **Report only**: it writes nothing to the network and no
 `plan.json` (a plan saved for `apply --reviewed` is left as it is). To correct drift, run `bash c4/pipeline.sh apply`
-(design Q22); unexpected objects are never deleted by the pipeline and must be removed by hand (P1).
+(design Q22, ADR-009); unexpected objects are never deleted by the pipeline and must be removed by hand (P1). Its counts
+line says `Drift: N to create, ...` (PLAN's says `Plan: ...`).
 
 - No drift: `DRIFT: none. ... (exit 0)`.
 - Drift or unexpected objects: `DRIFT FOUND (exit 3): N difference(s) from the committed intent, M unexpected object(s).`
@@ -269,7 +273,8 @@ nothing to the network); `tests/test_plan_drift.sh` (each hand change reported b
 ## Evidence
 
 All evidence files are written by `bash c4/make_evidence.sh`, except `pipeline-metric-change.txt` (written by
-`bash c4/demo_metric_change.sh`, because the demo makes commits). Every `$ ` line is the exact command that ran, followed by
+`bash c4/demo_metric_change.sh`, because the demo makes commits) and `pipeline-rebuild.txt` (written by
+`bash c4/rebuild_from_clone.sh`, because it needs the pushed commit on GitHub). Every `$ ` line is the exact command that ran, followed by
 its output and exit code. Each file also records the date, the commit, any uncommitted `c1`/`c4` files and the image ID.
 
 | File | Shows |
@@ -284,12 +289,14 @@ its output and exit code. Each file also records the date, the commit, any uncom
 | `evidence/pipeline-apply.txt` | M4: the APPLY rules (fake runner), the route replace probe, two applies that change nothing, `--reviewed`, the guard, live state unchanged |
 | `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL) |
 | `evidence/pipeline-drift.txt` | M6: DRIFT on the bootstrap network (no drift, no `plan.json`), the DRIFT rules (fake comparison), the live refusals, live state unchanged |
-| `evidence/plan-hand-changes.txt` | M3-M6: 10 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
+| `evidence/pipeline-rebuild.txt` | M7, written by `rebuild_from_clone.sh`: a fresh clone from GitHub, the README's rebuild steps (bootstrap, apply, verify, drift, apply again), the clone unchanged; a no-cache image build as a probe |
+| `evidence/plan-hand-changes.txt` | M3-M6: 14 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`, link up, master, VXLAN re-create), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
 | `evidence/pipeline-metric-change.txt` | M4, written by `demo_metric_change.sh`: r2 200 -> 250 through plan, `apply --reviewed`, verify, a second apply; then `git revert`, apply, verify, a second apply |
 
 ## AI use
 
-Claude Code (Anthropic) wrote the C4 M0-M4 and M6 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`, the
-ADR-004 and ADR-008 drafts and the M3-M6 updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
+Claude Code (Anthropic) wrote the C4 M0-M4, M6 and M7 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`,
+`rebuild_from_clone.sh`, the ADR-004, ADR-008 and ADR-009 drafts, `proposals/root-readme-rebuild.md` and the M3-M7
+updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
 demo (its two "demo:" commits) and every evidence command in Docker on this machine.
 DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers) and reviews the code.

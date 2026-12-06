@@ -16,7 +16,8 @@
 # "bash c4/pipeline.sh apply"; its reverse command and then bootstrap are fallbacks only), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
 # c4/evidence/pipeline-metric-change.txt is NOT made here: c4/demo_metric_change.sh writes it, because the demo
-# makes two commits (the intent change and its git revert).
+# makes two commits (the intent change and its git revert). Nor is c4/evidence/pipeline-rebuild.txt:
+# c4/rebuild_from_clone.sh writes it, because it clones the pushed commit from GitHub.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=c4/evidence
@@ -249,7 +250,7 @@ ev_pipeline_drift() {
 }
 
 ev_plan_hand_changes() {
-    header "C4 M3-M6: DRIFT detects each hand change (plan 5.8, plus 5 C2-area write cases), one apply undoes it; then PLAN empty and VERIFY"
+    header "C4 M3-M6: DRIFT detects each hand change (plan 5.8, plus 9 C2-area write cases), one apply undoes it; then PLAN empty and VERIFY"
     echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). Each change is"
     echo "# reported by bash c4/pipeline.sh drift (M6), then undone by one bash c4/pipeline.sh apply (M4 answer 6). Case 5"
     echo "# (an extra nft chain) is never deleted by apply (P1): the test checks that, then removes it as cleanup. The"

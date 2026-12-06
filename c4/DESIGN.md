@@ -9,8 +9,9 @@ CHECK step 3, the M3 RENDER files, PLAN as built (§5), the real DRIFT lines (§
 update**, against the code at commit 622361b (DaoPhang's M4 approval and answers 1-6): the write commands in the plan
 (§5), APPLY (§6) and VERIFY (§7) as built, DRIFT cases undone by APPLY (§8), the route replace probe (§12 probe 10).
 Each M4 change is marked "M4:". **M6 (DRIFT) update** (DaoPhang's request after M4): the DRIFT stage as built (§8), the
-five drift cases that run the C2-area write commands live (§6.5, §8), and drift case 5's designed result (§8). Each M6
-change is marked "M6:".
+drift cases 6-14 that run the C2-area write commands live (§6.5, §8), drift case 5's designed result (§8), the
+"Drift:" counts line and ADR-009 (report only). Each M6 change is marked "M6:". **M7 (rebuild from a fresh clone)**:
+§9, `c4/evidence/pipeline-rebuild.txt`.
 
 Written from `teras-hub-network/`, read-only: branch `c1-c4`, the plan (`docs/plan/C1-C4-Task-Breakdown.md` §5),
 `CLAUDE.md`, `c1/`, `c2/`, `c3/`, `c4/proposals/`, and the C4 code (`c4/run.sh`, `pipeline.sh`, `bootstrap.sh`,
@@ -444,7 +445,7 @@ applied; commit 2 is `git revert` of commit 1, and one `apply` brings the routes
 | `c4/tests/probe_route_replace.sh` (throwaway privileged container, not `teras-c4`) | what `route replace` replaces (§12 probe 10) | A-D as expected | `pipeline-apply.txt` §2 |
 | `c4/tests/test_apply_live.sh` (writes nothing to the network) | the second run changes nothing (two applies: nothing to apply, C3's script not called, nft handles unchanged, counters not reset); `--reviewed` without a saved plan, with the same plan, with a stale one; the guard; live state identical before and after | 11/0 | `pipeline-apply.txt` §3 |
 | `c4/demo_metric_change.sh` (two real commits) | r2 200 -> 250: two `~ update`, `apply --reviewed`, VERIFY, second apply no changes; then `git revert`, `apply`, VERIFY, second apply no changes | see the evidence | `pipeline-metric-change.txt` |
-| `c4/tests/test_plan_drift.sh` | M6: 10 hand changes, each reported by `drift`, then one `apply` (case 5: exit 3, nothing deleted, then a cleanup), then PLAN empty and VERIFY (§8); records every write command each apply ran | see the evidence | `plan-hand-changes.txt` |
+| `c4/tests/test_plan_drift.sh` | M6: 14 hand changes, each reported by `drift`, then one `apply` (case 5: exit 3, nothing deleted, then a cleanup), then PLAN empty and VERIFY (§8); records every write command each apply ran | see the evidence | `plan-hand-changes.txt` |
 
 **Still missing** (DaoPhang's M4 answer 5): a **live** failure test. Stop-at-the-first-failure is tested only with the
 fake runner; making a write command fail on the real network needs either a test hook in APPLY or a hand change
@@ -512,7 +513,8 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 
 ## 8. DRIFT
 
-**Meets "hand changes are detected".** Report only; correcting = `bash c4/pipeline.sh apply` [decided Q22].
+**Meets "hand changes are detected".** Report only; correcting = `bash c4/pipeline.sh apply` [decided Q22; recorded
+in [ADR-009](../docs/adr/ADR-009-c4-drift-is-report-only.md) after M6].
 `run.sh drift` = CHECK (committed intent) + RENDER + PLAN, never writes. Exit 0 no drift, 3 drift or unexpected objects
 [decided N6].
 
@@ -524,6 +526,7 @@ the pipeline lock (its RENDER writes `c4/build/`) [T1] `run.sh:110-116`, `pipeli
 2. CHECK and RENDER of the committed intent;
 3. PLAN's comparison (`plan.make_plan(build, label="DRIFT")`), printed under the header `-- DRIFT:` /
    `DRIFT  intent <file> @ <commit>`: every difference with the commands `apply` would run, and every unexpected object;
+   its counts line says `Drift: N to create, N to update, N to delete, N unexpected.` (DaoPhang; PLAN's says `Plan:`);
 4. a last line: `DRIFT: none. ... (exit 0)`, or `DRIFT FOUND (exit 3): N difference(s) from the committed intent,
    M unexpected object(s). Report only: nothing was changed, no plan.json was written.`, then the fix
    (`bash c4/pipeline.sh apply`) if there are differences, and the P1 note (remove by hand) if there are unexpected
@@ -586,6 +589,18 @@ names C3's script as the only write, which sets `fail-mode=secure` and runs `rep
 `setup_overlays.sh`, then `STATEFUL=1 sh c3/way2-openflow/apply.sh`. Then plain `bash c4/pipeline.sh apply` (no saved plan
 needed, P2) converges -> 37 tests (or 35 + 2 KNOWN-FAIL), 0 differences.
 
+M7 (DaoPhang's M7 answers): the README's steps are `c4/README.md` "Rebuild from a fresh clone": `git clone --branch
+c1-c4 <GitHub>`, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift`, and `apply` again.
+`c4/rebuild_from_clone.sh` runs exactly those in a new clone from GitHub (a temp folder whose path has a space), with
+`CONTAINER=teras-c4-rebuild` exported (the README's way to keep an existing `teras-c4`), on this machine's Docker with
+the image built from the clone (cached layers allowed: option (a)). It passes when the clone is at the pushed commit,
+bootstrap is OK, the first apply ends normally, VERIFY passes, DRIFT is none, the second apply has nothing to apply, and
+the clone has no changed or new files. A `docker build --no-cache` of the clone's `c4/runner` is recorded as a **probe**
+in its own section: it shows whether the pinned packages still download, but does not decide M7. After the evidence is
+saved, the script removes `teras-c4-rebuild` (only with bootstrap's label) and the clone folder; `teras-c4` is kept.
+Evidence: `c4/evidence/pipeline-rebuild.txt`. The root README has no rebuild section (there is no root README yet):
+the suggested section is `c4/proposals/root-readme-rebuild.md`, for DaoPhang to send to the group.
+
 ---
 
 ## 10. How each brief requirement is met
@@ -596,8 +611,8 @@ needed, P2) converges -> 37 tests (or 35 + 2 KNOWN-FAIL), 0 differences.
 | Running twice changes nothing | PLAN + APPLY | second plain `apply` re-plans: empty -> no write, C3's script not called, so the nft rule handles stay the same and the counters keep growing (M4: OVS flow `duration` proves nothing here, because C3's `replace-flows` keeps unchanged flows) | M4: `c4/evidence/pipeline-apply.txt` §3, `pipeline-metric-change.txt` §3 and §5 | `bash c4/pipeline.sh apply` twice |
 | Hand changes detected | DRIFT | §8 (M4: fixed by one `apply`; M6: detected by the `drift` stage) | `c4/evidence/plan-hand-changes.txt` (each hand change: `drift`, `apply`, VERIFY), `c4/evidence/pipeline-drift.txt` (the stage itself) | hand change, then `bash c4/pipeline.sh drift`, then `bash c4/pipeline.sh apply`, then `verify` |
 | Bad intent rejected | CHECK | §3; PLAN's live read identical before and after | `c4/evidence/pipeline-bad-intent.txt` | `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` |
-| Rebuild from the repository | REBUILD | §9 | `c4/evidence/pipeline-rebuild.txt` | fresh clone, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply` |
-| C4 ADRs | - | ADR-004: where the pipeline runs and how it starts (incl. the guard); ADR-008: Option C | `docs/adr/` | [decided N10] |
+| Rebuild from the repository | REBUILD | §9 (M7: `c4/rebuild_from_clone.sh`, the README's steps in a fresh clone from GitHub) | `c4/evidence/pipeline-rebuild.txt` | fresh clone, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift` |
+| C4 ADRs | - | ADR-004: where the pipeline runs and how it starts (incl. the guard); ADR-008: Option C; ADR-009: drift is report only (M6) | `docs/adr/` | [decided N10] |
 
 ---
 
