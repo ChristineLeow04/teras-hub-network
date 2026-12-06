@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# C4 M3/M4 test: PLAN detects each hand change of plan section 5.8 (c4/DESIGN.md section 8), and ONE
-# "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be
+# C4 M3/M4 test: PLAN detects each hand change (plan section 5.8, c4/DESIGN.md section 8, and five more that exercise
+# the C2-area write commands), and ONE "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be
 # empty and VERIFY must pass. Host side (Git Bash, or any bash with Docker), with the network container running
 # (c4/bootstrap.sh) and c1/intent + c1/yang committed (APPLY's guard):
 #   bash c4/tests/test_plan_drift.sh            (CONTAINER=<name> for another container)
@@ -24,6 +24,11 @@
 #   4. peer rule deleted       -> C3's script (rewrites inet c3_underlay)
 #   5. extra nft chain         -> nothing: APPLY exits 3, lists the chain as unexpected and deletes nothing (P1);
 #                                 then the test's cleanup command removes the chain
+#   6. bridge br-st deleted    -> C2-area commands: bridge create (step 2), then both ports' master (step 4)
+#   7. VXLAN vx-st deleted     -> C2-area commands: vxlan create (step 3: add, mtu + master, up)
+#   8. a host address removed  -> 1 C2-area command (ip addr replace, step 5)
+#   9. a host MTU changed      -> 1 C2-area command (ip link set mtu, step 4)
+#  10. ip_forward=0 on r1      -> 1 C2-area command (sysctl, step 1)
 #   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
 # Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
@@ -190,6 +195,37 @@ hand_change "2. a telnet flow added on vtep-a" \
     unexpected \
     'ip netns exec vtep-a nft list chain inet c3_underlay extra' \
     '! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)'
+
+# Cases 6-10 (DaoPhang, after M4): the C2-area write commands that no other live test runs (bridge, VXLAN, address,
+# MTU, sysctl). Each reverse command (the fallback) is C2's own command for that object (c2/setup_overlays.sh:44-79,
+# c2/setup_underlay.sh:50-51).
+[ "$FALLBACK" = no ] && hand_change "6. bridge br-st deleted on vtep-a" \
+    'ip -n vtep-a link del br-st' \
+    'ip -n vtep-a link add br-st type bridge && ip -n vtep-a link set br-st up && ip -n vtep-a link set va-st0 master br-st && ip -n vtep-a link set vx-st master br-st' \
+    '  + create      bridge vtep-a/br-st
+  ~ update      link vtep-a/va-st0  master none -> br-st
+  ~ update      link vtep-a/vx-st  master none -> br-st' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "7. VXLAN vx-st deleted on vtep-a" \
+    'ip -n vtep-a link del vx-st' \
+    'ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 && ip -n vtep-a link set vx-st mtu 1450 master br-st && ip -n vtep-a link set vx-st up' \
+    '  + create      vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "8. host address 10.62.10.11/24 removed from st-a0" \
+    'ip -n startup-a addr del 10.62.10.11/24 dev st-a0' \
+    'ip -n startup-a addr replace 10.62.10.11/24 dev st-a0' \
+    '  + create      address startup-a/st-a0  10.62.10.11/24' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "9. host interface rs-a0 MTU 1450 -> 1400" \
+    'ip -n research-a link set rs-a0 mtu 1400' \
+    'ip -n research-a link set rs-a0 mtu 1450' \
+    '  ~ update      link research-a/rs-a0  mtu 1400 -> 1450' \
+    C2
+[ "$FALLBACK" = no ] && hand_change "10. ip_forward=0 on r1" \
+    'ip netns exec r1 sysctl -qw net.ipv4.ip_forward=0' \
+    'ip netns exec r1 sysctl -qw net.ipv4.ip_forward=1' \
+    '  ~ update      sysctl r1 net.ipv4.ip_forward  0 -> 1' \
+    C2
 
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
 # "set-fail-mode standalone" makes OVS replace C3's 8 flows with its own "priority=0 actions=NORMAL", so PLAN shows the
