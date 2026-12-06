@@ -1,7 +1,8 @@
 # Teras Hub pipeline image (C4). One image for the whole pipeline:
 #  - teras-c2 is created from it (privileged): network namespaces, C2 + C3 scripts, PLAN/APPLY/VERIFY
 #  - CHECK can run in a non-privileged container from the same image (no network needed)
-# Build (from the repo root):  docker build -t teras-hub-runner:1 c4/runner
+# Build (from the repo root):  docker build --provenance=false -t teras-hub-runner:1 c4/runner
+#   --provenance=false keeps the image ID stable across cached rebuilds (ADR-004).
 #
 # Version pinning:
 #  - apk packages use "~" pins (pkg~MAJOR.MINOR). Alpine deletes old package revisions from its mirrors

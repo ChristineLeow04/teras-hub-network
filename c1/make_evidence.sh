@@ -9,7 +9,7 @@
 #   bash c1/make_evidence.sh            # all evidence files
 #   bash c1/make_evidence.sh tooling    # only some: tooling pyang-strict yang-tree validate-good
 #                                       #   libyang-versions schema-tests semantic-tests schema-update
-# Needs the pipeline image (docker build -t teras-hub-runner:1 c4/runner) and, for the libyang 3
+# Needs the pipeline image (docker build --provenance=false -t teras-hub-runner:1 c4/runner) and, for the libyang 3
 # reference runs, internet access (pip and apt inside the python:3.12 container).
 set -u
 cd "$(dirname "$0")/.." || exit 2

@@ -29,7 +29,7 @@ All commands run in Docker, from the repo root, in the pipeline image built from
 Use PowerShell or any shell; quote the path, because it contains spaces.
 
 ```sh
-docker build -t teras-hub-runner:1 c4/runner
+docker build --provenance=false -t teras-hub-runner:1 c4/runner
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tooling.sh     # M0
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/lint_yang.sh   # M1
 docker run --rm -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
