@@ -9,11 +9,13 @@
 #   bash c4/make_evidence.sh                    # all evidence files, in order
 #   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes plan-inventory
 #                                               #   pipeline-bad-intent pipeline-render render-matches-c3
-#                                               #   pipeline-plan plan-hand-changes
+#                                               #   pipeline-plan pipeline-apply pipeline-verify plan-hand-changes
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
-# plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change; case 1 is
-# undone with C3's apply.sh, and teras-c4 is re-created only if the bootstrap fallback is needed), so it runs last.
+# plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change with one
+# "bash c4/pipeline.sh apply"; its reverse command and then bootstrap are fallbacks only), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
+# c4/evidence/pipeline-metric-change.txt is NOT made here: c4/demo_metric_change.sh writes it, because the demo
+# makes two commits (the intent change and its git revert).
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=c4/evidence
@@ -186,12 +188,12 @@ ev_render_matches_c3() {
 }
 
 ev_pipeline_plan() {
-    header "C4 M3: PLAN compares c4/build/ with the live network, read-only"
+    header "C4 M3-M4: PLAN compares c4/build/ with the live network, read-only; M4: each change with its write commands"
     echo "## 1. CHECK + RENDER + PLAN through the host wrapper on the network bootstrap built (expect 0 changes, exit 0)"
     run 'bash c4/pipeline.sh plan'
     run 'cat c4/build/plan.json'
     echo
-    echo "## 2. PLAN's comparison and read-only rule, unit-tested on data (c4/tests/test_plan_rules.py, no network)"
+    echo "## 2. PLAN's comparison, write commands and read-only rule, unit-tested on data (c4/tests/test_plan_rules.py, no network)"
     run "$IMG python3 c4/tests/test_plan_rules.py"
     echo
     echo "## 3. PLAN on the live network: changed intents, refusals, lock, no container; live state unchanged (c4/tests/test_plan_live.sh)"
@@ -201,21 +203,45 @@ ev_pipeline_plan() {
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }
 
+ev_pipeline_apply() {
+    header "C4 M4: APPLY runs exactly the plan's commands (rules with a fake runner, the route replace probe, the live refusals)"
+    echo "## 1. APPLY's rules with a FAKE runner (c4/tests/test_apply_rules.py, no network): the guard, exactly plan.json's"
+    echo "##    commands in order, C3's script once, stop at the first failure, the policy check, --reviewed"
+    run "$IMG python3 c4/tests/test_apply_rules.py"
+    echo
+    echo "## 2. What ip route replace replaces (c4/tests/probe_route_replace.sh), in a THROWAWAY privileged container"
+    run 'docker run --rm --pull never --privileged --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 sh c4/tests/probe_route_replace.sh'
+    echo
+    echo "## 3. APPLY on the live network when nothing changed (twice), --reviewed, the guard; live state unchanged"
+    echo "##    (c4/tests/test_apply_live.sh: writes nothing to the network)"
+    run 'bash c4/tests/test_apply_live.sh'
+    echo
+    echo "## 4. The log of the last apply (c4/build/apply.log), and nothing outside c4/build/ was written"
+    run 'cat c4/build/apply.log'
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+
+ev_pipeline_verify() {
+    header "C4 M4: VERIFY on the network bootstrap built (C3 policy, C2 topology and underlay, OVS checks, PLAN last)"
+    run 'bash c4/pipeline.sh verify'
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+
 ev_plan_hand_changes() {
-    header "C4 M3: PLAN detects the plan 5.8 hand changes (detection only; APPLY fixing them waits for M4)"
-    echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). It undoes each"
-    echo "# change (a trap runs pending undos on failure). Case 1 cannot be undone with its reverse command, so it runs last"
-    echo "# and is undone with C3's STATEFUL=1 sh c3/way2-openflow/apply.sh; bash c4/bootstrap.sh only if PLAN is not empty then."
+    header "C4 M3-M4: PLAN detects the plan 5.8 hand changes, and one apply undoes each; then PLAN empty and VERIFY"
+    echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). Each change is"
+    echo "# undone by one bash c4/pipeline.sh apply (M4 answer 6); the change's reverse command, then bash c4/bootstrap.sh,"
+    echo "# are fallbacks only if PLAN is not empty after that apply. A trap runs pending reverse commands on failure."
     run 'bash c4/tests/test_plan_drift.sh'
     echo
     echo "## After the test: PLAN on the restored network (expect 0 changes, exit 0)"
     run 'bash c4/pipeline.sh plan'
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }
-ALL="runner-smoke runner-probes plan-inventory pipeline-bad-intent pipeline-render render-matches-c3 pipeline-plan plan-hand-changes"
+ALL="runner-smoke runner-probes plan-inventory pipeline-bad-intent pipeline-render render-matches-c3 pipeline-plan pipeline-apply pipeline-verify plan-hand-changes"
 for name in ${@:-$ALL}; do
     case "$name" in
-        runner-smoke|runner-probes|plan-inventory|pipeline-bad-intent|pipeline-render|render-matches-c3|pipeline-plan|plan-hand-changes) ;;
+        runner-smoke|runner-probes|plan-inventory|pipeline-bad-intent|pipeline-render|render-matches-c3|pipeline-plan|pipeline-apply|pipeline-verify|plan-hand-changes) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"
