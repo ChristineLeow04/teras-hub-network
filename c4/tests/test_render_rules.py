@@ -173,6 +173,11 @@ vnis = rules[1]["expr"][1]["match"]["right"]
 report(peer == "10.62.255.2" and vnis == {"set": [1001, 1002, 1003]}
        and [r["comment"] for r in rules] == ["c3: VXLAN from unknown VTEP", "c3: unknown VNI"],
        "nft vtep-a: peer 10.62.255.2, VNIs 1001-1003", f"peer {peer}, vnis {vnis}")
+d = copy.deepcopy(BASE)
+d["access-policy"]["allowed-vni"] = [1001]
+one = [o["rule"] for o in render.render_nft(d)["vtep-a"]["nftables"] if "rule" in o][1]["expr"][1]["match"]["right"]
+report(one == 1001, "nft, one allowed VNI: a plain value, not a set (as nft -j lists it; probe_nft_single_vni.sh)",
+       f"{one}")
 
 # 12. M3: desired state: the restricted tenant's ports have no kernel master under openflow; others do.
 ds = render.render_desired_state(BASE)

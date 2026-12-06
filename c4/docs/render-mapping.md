@@ -193,8 +193,11 @@ lines of C3's batch (`:17-18`) have no object of their own, because the file is 
 
 The same table as C3's batch writes it, in text: `udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN
 from unknown VTEP"` and `udp dport 4789 @th,96,24 != { 1001, 1002, 1003 } counter drop comment "c3: unknown VNI"` in
-`chain input { type filter hook input priority 0; policy accept; }`. With a single allowed VNI, `nft -j` may list the
-value without a `set`; RENDER always writes a `set`, and that case is **untested** (M3 note).
+`chain input { type filter hook input priority 0; policy accept; }`. With a single allowed VNI, nft lists the right-hand
+side as the plain value (`1001`, text `!= 0x3e9`), not a `set`, so RENDER writes the plain value then (M3 answer 6:
+found by `c4/tests/probe_nft_single_vni.sh` in a throwaway namespace, `c4/evidence/plan-inventory.txt` section 5; RENDER
+had written `{"set": [1001]}`, which PLAN would have shown as a changed rule). nft also lists the set sorted, as RENDER
+writes it.
 
 What C3's script cleans up when it runs (decided N4, checked in the code):
 

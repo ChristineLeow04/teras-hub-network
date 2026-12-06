@@ -280,6 +280,7 @@ def render_nft(data):
     metainfo (PLAN strips those from the live output before comparing)."""
     a, b = _vteps(data)
     vnis = sorted(int(v) for v in _list(data["access-policy"].get("allowed-vni")))
+    # nft lists a one-element set as the plain value (probe c4/tests/probe_nft_single_vni.sh, M3 answer 6)
     fam, table, chain = K.NFT_UNDERLAY_FAMILY, K.NFT_UNDERLAY_TABLE, K.NFT_UNDERLAY_CHAIN
     dport = {"match": {"op": "==", "left": {"payload": {"protocol": "udp", "field": "dport"}},
                        "right": K.C3_VXLAN_DSTPORT}}
@@ -291,7 +292,7 @@ def render_nft(data):
                                                                                    "field": "saddr"}},
                                                      "right": peer}}]),
             (K.NFT_VNI_COMMENT, [dport, {"match": {"op": "!=", "left": {"payload": dict(K.NFT_VNI_PAYLOAD)},
-                                                    "right": {"set": vnis}}}]),
+                                                    "right": vnis[0] if len(vnis) == 1 else {"set": vnis}}}]),
         ]
         objects = [{"table": {"family": fam, "name": table}},
                    {"chain": dict({"family": fam, "table": table, "name": chain}, **K.NFT_UNDERLAY_CHAIN_SPEC)}]

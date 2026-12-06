@@ -153,7 +153,7 @@ ev_pipeline_render() {
 
 ev_plan_inventory() {
     header "C4 M3 step 0: read-only inventory of the live network, and nft batch probes in a throwaway namespace"
-    echo "# Sections 1-3 only read. Section 4 writes only in a throwaway namespace c4-probe (table inet c4_probe);"
+    echo "# Sections 1-3 and 6 only read. Sections 4 and 5 write only in a throwaway namespace c4-probe;"
     echo "# the real tables (inet c3_underlay in vtep-a/vtep-b) are never touched."
     echo
     echo "## 1. Every namespace: devices, IPv4 addresses, routes"
@@ -171,7 +171,11 @@ ev_plan_inventory() {
     echo "##    (b) does flush table keep a chain the rewrite does not mention? (design N2, P1)"
     run 'docker exec "$C" sh c4/tests/probe_nft_batch.sh'
     echo
-    echo "## 5. The real C3 table is unchanged by section 4 (same rules as section 2)"
+    echo "## 5. One allowed VNI (M3 answer 6): how nft -j -s lists C3's VNI rule, and whether RENDER's file matches it"
+    echo "##    (c4/tests/probe_nft_single_vni.sh, throwaway namespace c4-probe; 3 VNIs and an unsorted list as controls)"
+    run 'docker exec "$C" sh c4/tests/probe_nft_single_vni.sh'
+    echo
+    echo "## 6. The real C3 table is unchanged by sections 4 and 5 (same rules as section 2)"
     run 'docker exec "$C" ip netns exec vtep-a nft -s list table inet c3_underlay'
 }
 

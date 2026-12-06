@@ -69,6 +69,7 @@ bash c4/tests/test_plan_live.sh          # needs teras-c4; read-only on the netw
 bash c4/tests/test_render_matches_c3.sh  # needs teras-c4; read-only on the network
 bash c4/tests/test_plan_drift.sh         # needs teras-c4; CHANGES it by hand, undoes every change, re-creates it at the end
 docker exec teras-c4 sh c4/tests/probe_nft_batch.sh    # M3 step 0 probes, in a throwaway namespace only
+docker exec teras-c4 sh c4/tests/probe_nft_single_vni.sh   # one allowed VNI vs RENDER, throwaway namespace only
 ```
 
 (In Git Bash, put `MSYS_NO_PATHCONV=1` in front of the `docker run` lines.)
@@ -184,7 +185,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 |---|---|
 | `evidence/runner-smoke.txt` | M0: bootstrap, container settings, 10 namespaces, C2 tests 28/30 (Way 2), 4 links HEALTHY, C3 7/7 |
 | `evidence/runner-probes.txt` | M0: `nft -j -s`, `ovs-ofctl diff-flows` signs and stats, VXLAN changes in place, `ip -d -j` field names, `ethtool -k` text |
-| `evidence/plan-inventory.txt` | M3 step 0: read-only inventory of every namespace and the C3 area; `ip route show PREFIX` is an exact match; `nft -f` batch all-or-nothing and `flush table` keeping an extra chain (throwaway namespace) |
+| `evidence/plan-inventory.txt` | M3 step 0: read-only inventory of every namespace and the C3 area; `ip route show PREFIX` is an exact match; `nft -f` batch all-or-nothing, `flush table` keeping an extra chain, and how nft lists one allowed VNI (throwaway namespace) |
 | `evidence/pipeline-bad-intent.txt` | M1 (step 3 at M3): bad intents rejected at CHECK, live network unchanged |
 | `evidence/pipeline-render.txt` | M2-M3: the seven rendered files, the RENDER tests, nothing written outside `c4/build/` |
 | `evidence/render-matches-c3.txt` | M3: the comparison-only flows and nft JSON equal what C3's script wrote, on both VTEPs |

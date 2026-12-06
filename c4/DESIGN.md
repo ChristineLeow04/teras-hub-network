@@ -466,7 +466,7 @@ except probe 3. Evidence: `c4/evidence/runner-probes.txt` (commit c30b70b), writ
 | 5 | `ethtool -k` TX checksum text (ethtool 6.7) | `iot-a0`, `iot-b0`: `tx-checksumming: off` (`tx-checksum-ip-generic: off`, `tx-checksum-sctp: off`). `st-a0`: `tx-checksumming: on`. |
 | 6 | OVS userspace ports and kernel `master` | `va-iot0` (in `ovs-iot`) has no `master`; `va-st0` shows `master br-st`. |
 
-M3 step 0 (DaoPhang's M3 instruction): two more probes, in a **throwaway** namespace `c4-probe` inside `teras-c4` with a
+M3 step 0 (DaoPhang's M3 instruction): two more probes (7, 8; probe 9 added after M3 answer 6), in a **throwaway** namespace `c4-probe` inside `teras-c4` with a
 throwaway table `inet c4_probe` (the real `c3_underlay` tables are never touched), by `c4/tests/probe_nft_batch.sh`.
 Evidence: `c4/evidence/plan-inventory.txt`. Both results **agree** with the design (N2, P1), so neither changes.
 
@@ -474,6 +474,7 @@ Evidence: `c4/evidence/plan-inventory.txt`. Both results **agree** with the desi
 |---|---|---|
 | 7 | (a) Is an `nft -f` batch all-or-nothing? (N2) | **Yes.** (a1) `add table`, `add chain`, `add rule`, then a rule in a chain that does not exist: exit 1, and `nft list tables` is empty afterwards (the first three lines were not applied). (a2) the same with `delete table inet c4_probe_missing` as the last line: exit 1, no table. (a3) C3's batch shape (`add table` + `flush table` + `table { chain input {...} }`, `c3/way1-nftables/apply.sh:16-28`) with a failing last line, on a table that already had an "old rule" and an extra chain: exit 1, and the old rule and the extra chain's rule were still there (the flush was not applied). |
 | 8 | (b) Does `flush table` keep a chain the rewrite does not mention? (P1) | **Yes, it keeps the chain and empties it.** The same C3-shaped batch without the failing line: exit 0; chain `input` has the new rule, and chain `extra` is still there with no rules. So C3's script would leave a hand-added chain in place (empty), and PLAN reports it as `! unexpected` (§5.1). Sets were not tested (C3's table has none). |
+| 9 | One allowed VNI (M3 answer 6): how does `nft -j -s` list C3's `@th,96,24 != { 1001 }`? | As the **plain value** `1001` (text: `!= 0x3e9`), not `{"set": [1001]}`. RENDER wrote a set, so the comparison would have failed; fixed in `render_nft` (a plain value for one VNI). With three VNIs, and with them given out of order (`1003 1001 1002`), nft lists `{"set": [1001, 1002, 1003]}`, sorted, as RENDER writes it. `c4/tests/probe_nft_single_vni.sh` (throwaway namespace `c4-probe`, C3's batch shape, compared with `render_nft`): EQUAL in all three cases after the fix. Evidence: `plan-inventory.txt` section 5. |
 
 Also verified at M3:
 
