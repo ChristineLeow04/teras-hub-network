@@ -8,7 +8,7 @@
 # Run from Git Bash (or any bash with Docker), from anywhere in the repo:
 #   bash c4/make_evidence.sh                    # all evidence files, in order
 #   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes
-#                                               #   pipeline-bad-intent
+#                                               #   pipeline-bad-intent pipeline-render
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
 set -u
@@ -104,6 +104,7 @@ ev_runner_probes() {
 }
 
 IMG='docker run --rm --pull never --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1'
+IMG_BUILD='docker run --rm --pull never --network none -v "$W:/workspace:ro" -v "$W/c4/build:/workspace/c4/build" -w /workspace teras-hub-runner:1'
 
 ev_pipeline_bad_intent() {
     header "C4 M1: CHECK rejects bad intent and the live network is untouched"
@@ -120,10 +121,30 @@ ev_pipeline_bad_intent() {
     run 'bash c4/tests/test_check_untouched.sh'
 }
 
-ALL="runner-smoke runner-probes pipeline-bad-intent"
+ev_pipeline_render() {
+    header "C4 M2: RENDER writes policy.env, apply.env and routes into c4/build/ from the intent"
+    echo "## 1. CHECK + RENDER through the host wrapper, and the files it wrote"
+    run 'bash c4/pipeline.sh render'
+    run 'cat c4/build/policy.env c4/build/apply.env c4/build/routes'
+    run 'git status --short --ignored -- c2 c3 c4/build'
+    echo
+    echo "## 2. RENDER's own rules, unit-tested on intent data (c4/tests/test_render_rules.py)"
+    run "$IMG python3 c4/tests/test_render_rules.py"
+    echo
+    echo "## 3. RENDER against c3/policy.env and c2/setup_underlay.sh, plus changed intents (c4/tests/test_render.sh)"
+    run "$IMG_BUILD sh c4/tests/test_render.sh"
+    echo
+    echo "## 4. Rendered routes against the live network built by C2 (c4/tests/test_render_live.sh, read-only)"
+    run 'bash c4/tests/test_render_live.sh'
+    echo
+    echo "## 5. Nothing outside c4/build/ was written"
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+
+ALL="runner-smoke runner-probes pipeline-bad-intent pipeline-render"
 for name in ${@:-$ALL}; do
     case "$name" in
-        runner-smoke|runner-probes|pipeline-bad-intent) ;;
+        runner-smoke|runner-probes|pipeline-bad-intent|pipeline-render) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"

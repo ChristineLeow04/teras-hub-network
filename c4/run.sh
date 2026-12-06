@@ -4,24 +4,26 @@
 # checks that the intent is committed and passes the result in.
 #
 #   sh c4/run.sh check     CHECK only: c1/validate.py (YANG) then c1/semantic_check.py; touches nothing
+#   sh c4/run.sh render    CHECK, then RENDER into c4/build/ (policy.env, apply.env, routes)
 #
 # Environment (set by c4/pipeline.sh):
 #   INTENT        intent file, relative to the repo root (default c1/intent/teras-hub.yaml)
 #   COMMIT        the Git commit the run comes from (short hash)
 #   INTENT_CLEAN  "yes" if c1/intent, c1/yang and INTENT have no uncommitted changes, "no" otherwise
-# run.sh prints COMMIT and INTENT_CLEAN on every run. CHECK only reports them; APPLY
+# run.sh prints COMMIT and INTENT_CLEAN on every run. CHECK and RENDER only report them; APPLY
 # (a later milestone) must refuse to run when either is missing or INTENT_CLEAN is not "yes".
 #
 # Exit codes (the same for every stage and for c4/pipeline.sh):
 #   0 = success / no changes      1 = rejected, refused or failed      2 = could not run
-#   3 = changes pending or drift (reserved for PLAN and DRIFT; CHECK never returns it)
+#   3 = changes pending or drift (reserved for PLAN and DRIFT; CHECK and RENDER never return it)
 # Any other code from a stage is reported as 2.
 set -u
 export PYTHONDONTWRITEBYTECODE=1          # Python must not write __pycache__ into the repo
 
 INTENT=${INTENT:-c1/intent/teras-hub.yaml}
+BUILD=c4/build
 
-usage() { echo "usage: sh c4/run.sh check" >&2; exit 2; }
+usage() { echo "usage: sh c4/run.sh check|render" >&2; exit 2; }
 finish() {  # finish <exit code>: keep 0-3, report anything else as 2 (could not run)
     case "$1" in
         0|1|2|3) exit "$1" ;;
@@ -42,6 +44,11 @@ echo "   intent:       $INTENT"
 case "$1" in
     check)
         sh c4/check.sh "$INTENT"
+        finish $?
+        ;;
+    render)
+        sh c4/check.sh "$INTENT" || finish $?
+        python3 c4/render.py "$INTENT" "$BUILD"
         finish $?
         ;;
     *)

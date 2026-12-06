@@ -2,17 +2,18 @@
 # C4 host wrapper: run one pipeline stage from the host (Git Bash on Windows, or any bash with Docker).
 #
 #   bash c4/pipeline.sh check                 CHECK the intent (c1/intent/teras-hub.yaml)
+#   bash c4/pipeline.sh render                CHECK, then RENDER into c4/build/
 #   INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check
 #
 # What it does:
 #   1. Committed-intent guard (ADR-004): reads the Git commit and whether c1/intent, c1/yang and INTENT
 #      have uncommitted changes, and passes COMMIT and INTENT_CLEAN into the container. Git runs here
-#      on the host, not in the image. CHECK only prints them; APPLY (later) refuses without them.
+#      on the host, not in the image. CHECK and RENDER only print them; APPLY (later) refuses without them.
 #   2. Runs c4/run.sh <stage> in a throwaway container from the pipeline image, with no network
 #      (--network none) and --pull never (the image is built locally by c4/bootstrap.sh, never downloaded).
 #      The repo is mounted read-only; only c4/build/ is writable, so a stage
 #      cannot write anywhere else (never into c2/ or c3/).
-# CHECK does not need the network container (c4/bootstrap.sh); later stages will use it.
+# CHECK and RENDER do not need the network container (c4/bootstrap.sh); later stages will use it.
 #
 # Environment: INTENT (default c1/intent/teras-hub.yaml, relative to the repo root),
 #              IMAGE (default teras-hub-runner:1).
@@ -25,8 +26,8 @@ INTENT=${INTENT:-c1/intent/teras-hub.yaml}
 IMAGE=${IMAGE:-teras-hub-runner:1}
 
 case "${1:-}" in
-    check) STAGE=$1 ;;
-    *) echo "usage: bash c4/pipeline.sh check" >&2; exit 2 ;;
+    check|render) STAGE=$1 ;;
+    *) echo "usage: bash c4/pipeline.sh check|render" >&2; exit 2 ;;
 esac
 case "$INTENT" in
     /*|*..*) echo "ERROR: INTENT must be a path inside the repo, relative to its root: $INTENT" >&2; exit 2 ;;

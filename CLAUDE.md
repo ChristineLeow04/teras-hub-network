@@ -10,10 +10,10 @@ network namespaces inside one privileged Docker container (`teras-c2`). Address 
 
 | Part | Brief title | Folder | Owner / status |
 |---|---|---|---|
-| C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); not started |
+| C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); M0-M5 built, not yet merged to `main` |
 | C2 | Underlay and tenants | `c2/` | teammate; built |
 | C3 | One job, two ways | `c3/` | teammate; built (access control; Way 2 chosen) |
-| C4 | A safe change pipeline | `c4/` | DaoPhang; not started |
+| C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M2 built (bootstrap, CHECK, RENDER); PLAN onwards not started |
 | C5 | Monitoring and one automatic fix | not created | not started |
 | C6 | Security | not created | not started |
 
