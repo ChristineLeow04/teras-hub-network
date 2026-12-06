@@ -5,6 +5,9 @@
 # Both startup hosts must change together: changing only one host would also put the tenant
 # in two networks and break [host-subnet] as well. Moving a VTEP address instead would break
 # the accept-vxlan-from leafref in YANG.
+# The /16 also contains every link end address (10.62.0.1 to 10.62.0.14, underlay/link), so
+# the messages name the links too; that is the same rule ([underlay-not-in-tenant] covers VTEP
+# and link end addresses).
 # YANG accepts it (prefix-length 16 is in the range 8..32).
 # Rule that must reject it: VTEP (underlay) addresses are not inside any tenant network.
 # expect: [underlay-not-in-tenant]

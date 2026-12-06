@@ -7,6 +7,12 @@
 # address (must ". != ../address") and may only hold a real VTEP address (leafref). So
 # vtep-a can only accept vtep-b and vtep-b can only accept vtep-a. One-way peering that is
 # still YANG-valid needs a third VTEP; this rule matters once the network has more than two.
+# vtep-c also gets its two underlay links (vtep-c-r1, vtep-c-r2; marked ADDED): [paths-separate]
+# needs a direct link from every VTEP to every path router, so without them this file would
+# also break [paths-separate]. They are part of adding the VTEP, not a second change. They use
+# fresh /30 networks no other link uses (10.62.0.16/30, 10.62.0.20/30, outside every tenant
+# network) and fresh interface names (c-r1 and c-r2 on vtep-c, r1-c on r1, r2-c on r2), so
+# [link-same-subnet], [underlay-not-in-tenant] and [interface-unique] still hold.
 # Rule that must reject it: VTEP peering is symmetric.
 # expect: [peering-symmetric]
 
@@ -41,6 +47,14 @@ underlay:
       end:
         - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
         - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
+    - name: vtep-c-r1                       # ADDED with vtep-c (needed by [paths-separate])
+      end:
+        - { node: vtep-c, interface: c-r1, address: "10.62.0.17", prefix-length: 30 }
+        - { node: r1, interface: r1-c, address: "10.62.0.18", prefix-length: 30 }
+    - name: vtep-c-r2                       # ADDED with vtep-c (needed by [paths-separate])
+      end:
+        - { node: vtep-c, interface: c-r2, address: "10.62.0.21", prefix-length: 30 }
+        - { node: r2, interface: r2-c, address: "10.62.0.22", prefix-length: 30 }
   path:
     - name: r1
       role: primary

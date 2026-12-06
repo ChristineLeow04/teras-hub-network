@@ -16,10 +16,11 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `tooling.sh` | prints tool versions | M0 done |
 | `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
-| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done: 4 rules; 1 needs schema data (M5) |
+| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done; M5: 7 rules |
 | `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (29), `run_tests.sh` | M3 done; M5 |
-| `tests/semantic/` | `bad-*.yaml` per semantic rule case (6), `run_semantic_tests.sh` | M4 done |
+| `tests/semantic/` | `bad-*.yaml` per semantic rule case (10), `run_semantic_tests.sh` | M4 done; M5 |
 | `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
+| `proposals/` | drafts DaoPhang sends to other owners (C5/C6 intent fields) | draft, not yet sent |
 | `evidence/` | real output only | per milestone |
 
 ## How to run
@@ -72,10 +73,12 @@ rejected by its own rule id only.
 | Rule id | Rule | Why not YANG | Status |
 |---|---|---|---|
 | `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30, see below) |
-| `[underlay-not-in-tenant]` | no `underlay/vtep/address` is inside any tenant host's network | prefix arithmetic | done (VTEP addresses; /30 links once the schema has them) |
+| `[underlay-not-in-tenant]` | no VTEP address and no link end address is inside any tenant host's network | prefix arithmetic | done (link ends added in M5) |
 | `[peering-symmetric]` | if VTEP A accepts VXLAN from B, B accepts from A | a check across two list entries; with two VTEPs YANG already forces it, so the test adds a third VTEP | done |
 | `[tenant-vni-allowed]` | every tenant VNI is in `access-policy/allowed-vni` | the leafref only checks the other direction | done |
-| none yet | R1 and R2 are separate paths | graph check | **needs schema data**: the intent has no links or next hops yet; revisit in M5 |
+| `[paths-separate]` | R1 and R2 are separate paths: each path's router has a direct link to every VTEP, and no link joins two path routers | a graph check over links | M5 (does not see a join through a router that is not a path, e.g. r1-r3-r2) |
+| `[link-same-subnet]` | both ends of a link are in one network (same network address and prefix length) | prefix arithmetic | M5 |
+| `[interface-unique]` | no interface name is used twice on the same node (link ends, tenant bridges and VXLAN interfaces, VTEP ports, OVS bridges, host interfaces) | names come from several lists and depend on which VTEP hosts each tenant | M5 |
 
 `[host-subnet]` and prefix lengths 31 and 32 (decided by DaoPhang): there is no network/broadcast check for them.
 A /31 is a valid point-to-point network (RFC 3021): both addresses are usable hosts. A /32 needs no such check,
@@ -149,4 +152,7 @@ written with AI help). It ran the checks and saved their output to `evidence/`, 
 subagents wrote the M3 tests (`tests/good.yaml`, the 17 `tests/bad-*.yaml`, `tests/run_tests.sh`) and M4
 (`semantic_check.py`, `tests/semantic/`), ran them on libyang 2 and 3, and saved `evidence/schema-tests.txt` and
 `evidence/semantic-tests.txt`.
+For M5, Claude Code wrote revision 2026-12-06 of the YANG module, the new intent and `good.yaml`, and
+`proposals/c5-c6-intent-fields.md`. Two subagents rebuilt and extended the schema tests (`tests/bad-*.yaml`) and the
+semantic rules and tests (`semantic_check.py`, `tests/semantic/`).
 DaoPhang reviews every file and must be able to explain each line.

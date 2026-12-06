@@ -15,14 +15,20 @@ Exit codes (same meaning as validate.py): 0 = all rules pass, 1 = a rule is brok
 C4 imports semantic_check(data) and calls it after validate(). Every message starts with
 a rule id in square brackets, for example "[peering-symmetric]"; the tests match on it.
 
-Rules implemented (plan section 4.3, "Rules YANG cannot easily express"):
+Rules implemented (plan section 4.3, "Rules YANG cannot easily express"), in the order they run:
     [host-subnet]             all hosts in one tenant are in one network (address/prefix-length),
                               and no host uses the network or broadcast address of that network
-    [underlay-not-in-tenant]  no VTEP address (underlay/vtep/address) is inside a tenant network
+                              (that part only for prefix lengths up to 30)
+    [underlay-not-in-tenant]  no VTEP address (underlay/vtep/address) and no link end address
+                              (underlay/link/end/address) is inside a tenant network
     [peering-symmetric]       if VTEP A accepts VXLAN from VTEP B, B also accepts it from A
     [tenant-vni-allowed]      every tenant's VNI is in access-policy/allowed-vni
-Not implemented: "R1 and R2 really are separate paths" needs links/next hops the intent
-does not hold yet (see c1/README.md).
+    [paths-separate]          R1 and R2 are separate paths: every path's router has its own
+                              direct link to every VTEP, and no link joins two path routers
+    [link-same-subnet]        both ends of every link are in one network (same network address
+                              and same prefix length)
+    [interface-unique]        no interface name is used twice on the same node (link ends, tenant
+                              bridges and VXLAN interfaces, VTEP ports, OVS bridges, host interfaces)
 """
 import argparse
 import ipaddress
@@ -58,6 +64,43 @@ def _tenants(data):
     return [_as_dict(t) for t in _as_list(_as_dict(data.get("tenants")).get("tenant"))]
 
 
+def _underlay(data):
+    """The underlay container, as a mapping."""
+    return _as_dict(data.get("underlay"))
+
+
+def _vteps(data):
+    """All VTEP entries (underlay/vtep), as mappings."""
+    return [_as_dict(v) for v in _as_list(_underlay(data).get("vtep"))]
+
+
+def _links(data):
+    """All link entries (underlay/link), as mappings."""
+    return [_as_dict(link) for link in _as_list(_underlay(data).get("link"))]
+
+
+def _ends(link):
+    """The end entries of one link (underlay/link/end), as mappings."""
+    return [_as_dict(e) for e in _as_list(link.get("end"))]
+
+
+def _hosts(tenant):
+    """The host entries of one tenant (tenants/tenant/host), as mappings."""
+    return [_as_dict(h) for h in _as_list(tenant.get("host"))]
+
+
+def _end_interface(end):
+    """A link end's address with its prefix length, e.g. IPv4Interface('10.62.0.1/30').
+
+    Returns None if it cannot be read (cannot happen after YANG: address and
+    prefix-length are mandatory, and prefix-length is 8..31).
+    """
+    try:
+        return ipaddress.IPv4Interface(f"{end.get('address')}/{end.get('prefix-length')}")
+    except ValueError:
+        return None
+
+
 def _host_interface(host):
     """A host's address with its prefix length, e.g. IPv4Interface('10.62.10.11/24').
 
@@ -78,8 +121,9 @@ def check_host_subnet(data):
     The first host of a tenant sets the tenant's network; every other host must give the
     same network (same network address and same prefix length).
     A host must not use the network address (first) or broadcast address (last) of its
-    network. This part is checked only for prefix lengths up to 30: for /31 and /32 the
-    meaning is still an open question to the owner, so they are not checked yet.
+    network. This part is checked only for prefix lengths up to 30 (decided by the owner):
+    in a /31 both addresses are usable (RFC 3021), and two /32 hosts in one tenant are
+    always in two networks, so the one-network part already rejects them.
     """
     messages = []
     for tenant in _tenants(data):
@@ -107,32 +151,48 @@ def check_host_subnet(data):
 
 
 def check_underlay_not_in_tenant(data):
-    """[underlay-not-in-tenant] No VTEP address is inside any tenant network.
+    """[underlay-not-in-tenant] No underlay address is inside any tenant network.
 
-    "Underlay addresses" = the underlay/vtep/address values (the only underlay addresses
-    the intent holds). A tenant network = each host's address/prefix-length network,
-    for every host of every tenant. Each (VTEP, tenant, network) is reported once.
+    "Underlay addresses" = the underlay/vtep/address values and the underlay/link/end/address
+    values. A tenant network = each host's address/prefix-length network, for every host of
+    every tenant. Each (VTEP, tenant, network) and each (link, end, tenant, network) is
+    reported once.
     """
-    messages = []
-    reported = set()                                          # (vtep name, tenant name, network)
-    vteps = [_as_dict(v) for v in _as_list(_as_dict(data.get("underlay")).get("vtep"))]
-    for vtep in vteps:
+    # Every underlay address with where it comes from: (key, text for the message, address).
+    underlay = []
+    for vtep in _vteps(data):
         try:
             vtep_ip = ipaddress.IPv4Address(vtep.get("address"))
         except ValueError:                                    # cannot happen after YANG
             continue
+        underlay.append((("vtep", vtep.get("name")),
+                         f"underlay/vtep[{vtep.get('name')}] address {vtep_ip}", vtep_ip))
+    for link in _links(data):
+        for end in _ends(link):
+            try:
+                end_ip = ipaddress.IPv4Address(end.get("address"))
+            except ValueError:                                # cannot happen after YANG
+                continue
+            underlay.append((("link", link.get("name"), end.get("node")),
+                             f"underlay/link[{link.get('name')}]/end[{end.get('node')}] "
+                             f"(node {end.get('node')}, interface {end.get('interface')}) "
+                             f"address {end_ip}", end_ip))
+
+    messages = []
+    reported = set()                                          # (underlay key, tenant name, network)
+    for key, what, ip in underlay:
         for tenant in _tenants(data):
-            for host in [_as_dict(h) for h in _as_list(tenant.get("host"))]:
+            for host in _hosts(tenant):
                 iface = _host_interface(host)
-                if iface is None or vtep_ip not in iface.network:
+                if iface is None or ip not in iface.network:
                     continue
-                key = (vtep.get("name"), tenant.get("name"), iface.network)
-                if key in reported:
+                seen = (key, tenant.get("name"), iface.network)
+                if seen in reported:
                     continue
-                reported.add(key)
+                reported.add(seen)
                 messages.append(
-                    f"[underlay-not-in-tenant] underlay/vtep[{vtep.get('name')}] address "
-                    f"{vtep_ip} is inside tenants/tenant[{tenant.get('name')}] network "
+                    f"[underlay-not-in-tenant] {what} is inside "
+                    f"tenants/tenant[{tenant.get('name')}] network "
                     f"{iface.network} (from host[{host.get('name')}] {iface})")
     return messages
 
@@ -176,9 +236,133 @@ def check_tenant_vni_allowed(data):
     return messages
 
 
+def check_paths_separate(data):
+    """[paths-separate] R1 and R2 are separate paths.
+
+    A path's name is a router (YANG leafref to underlay/router/name). For every path
+    router R and every VTEP V in underlay/vtep, there must be a link whose two end nodes
+    are exactly {V, R}: each path reaches each VTEP over its own direct link.
+    Also, no link may join two routers that are both paths: traffic on one path could
+    then cross the other. Each missing (VTEP, router) link and each such router-router
+    link is reported once.
+    """
+    messages = []
+    path_routers = []                                         # path names in intent order, no repeats
+    for path in [_as_dict(p) for p in _as_list(_underlay(data).get("path"))]:
+        if path.get("name") is not None and path.get("name") not in path_routers:
+            path_routers.append(path.get("name"))
+    vtep_names = []
+    for vtep in _vteps(data):
+        if vtep.get("name") is not None and vtep.get("name") not in vtep_names:
+            vtep_names.append(vtep.get("name"))
+    links = [(link.get("name"), [e.get("node") for e in _ends(link)]) for link in _links(data)]
+    node_sets = {frozenset(nodes) for _, nodes in links if len(nodes) == 2}
+
+    for router in path_routers:
+        for vtep in vtep_names:
+            if frozenset((vtep, router)) not in node_sets:
+                messages.append(
+                    f"[paths-separate] underlay/path[{router}]: no underlay/link has exactly the "
+                    f"two ends {vtep} and {router}, so path {router} has no direct link of its own "
+                    f"to underlay/vtep[{vtep}]")
+    for name, nodes in links:
+        routers = []                                          # path routers on this link, no repeats
+        for node in nodes:
+            if node in path_routers and node not in routers:
+                routers.append(node)
+        if len(routers) >= 2:
+            messages.append(
+                f"[paths-separate] underlay/link[{name}] joins routers {' and '.join(routers)}, "
+                f"which are {'both' if len(routers) == 2 else 'all'} paths (underlay/path): "
+                f"traffic on one path could cross the other")
+    return messages
+
+
+def check_link_same_subnet(data):
+    """[link-same-subnet] Both ends of every link are in one network.
+
+    An end's network comes from address/prefix-length (10.62.0.1/30 -> 10.62.0.0/30).
+    The first end of a link sets the network; the other end must give the same network
+    (same network address and same prefix length).
+    """
+    messages = []
+    for link in _links(data):
+        first = None                                          # (node, interface) of the first end
+        for end in _ends(link):
+            iface = _end_interface(end)
+            if iface is None:
+                continue
+            if first is None:
+                first = (end.get("node"), iface)
+            elif iface.network != first[1].network:
+                messages.append(
+                    f"[link-same-subnet] underlay/link[{link.get('name')}]/end[{end.get('node')}] "
+                    f"{iface} is in network {iface.network}, but end[{first[0]}] {first[1]} is in "
+                    f"network {first[1].network}: both ends of a link must be in one network "
+                    f"(same network address and prefix length)")
+    return messages
+
+
+def check_interface_unique(data):
+    """[interface-unique] No interface name is used twice on the same node.
+
+    The names on each node (a VTEP, router or host namespace) come from:
+      - each link end: end/interface on end/node
+      - each tenant's bridge and vxlan-interface: on every VTEP that has at least one
+        host of that tenant (host/vtep)
+      - each host's vtep-port: on host/vtep
+      - each OVS bridge name: on every VTEP that has at least one host of the bridge's tenant
+      - each host's interface: on the host's own node (its name)
+    Each duplicate (node, name) is reported once, listing where each use comes from.
+    """
+    uses = {}                                                 # (node, name) -> list of sources
+
+    def use(node, name, source):
+        if node is None or name is None:                      # cannot happen after YANG (mandatory)
+            return
+        uses.setdefault((node, name), []).append(source)
+
+    for link in _links(data):
+        for end in _ends(link):
+            use(end.get("node"), end.get("interface"),
+                f"underlay/link[{link.get('name')}]/end[{end.get('node')}]/interface")
+
+    tenant_vteps = {}                                         # tenant name -> its VTEPs, intent order
+    for tenant in _tenants(data):
+        vteps = tenant_vteps.setdefault(tenant.get("name"), [])
+        for host in _hosts(tenant):
+            if host.get("vtep") is not None and host.get("vtep") not in vteps:
+                vteps.append(host.get("vtep"))
+
+    for tenant in _tenants(data):
+        where = f"tenants/tenant[{tenant.get('name')}]"
+        for vtep in tenant_vteps.get(tenant.get("name"), []):
+            use(vtep, tenant.get("bridge"), f"{where}/bridge")
+            use(vtep, tenant.get("vxlan-interface"), f"{where}/vxlan-interface")
+        for host in _hosts(tenant):
+            use(host.get("vtep"), host.get("vtep-port"),
+                f"{where}/host[{host.get('name')}]/vtep-port")
+            use(host.get("name"), host.get("interface"),
+                f"{where}/host[{host.get('name')}]/interface")
+
+    for bridge in [_as_dict(b) for b in _as_list(_as_dict(data.get("ovs")).get("bridge"))]:
+        for vtep in tenant_vteps.get(bridge.get("tenant"), []):
+            use(vtep, bridge.get("name"),
+                f"ovs/bridge[{bridge.get('name')}] (tenant {bridge.get('tenant')})")
+
+    messages = []
+    for (node, name), sources in uses.items():
+        if len(sources) > 1:
+            messages.append(
+                f"[interface-unique] interface name {name} is used {len(sources)} times on node "
+                f"{node}: {'; '.join(sources)}")
+    return messages
+
+
 # All rules, in the order they run. Add a new rule here and give it its own rule id.
 RULES = [check_host_subnet, check_underlay_not_in_tenant, check_peering_symmetric,
-         check_tenant_vni_allowed]
+         check_tenant_vni_allowed, check_paths_separate, check_link_same_subnet,
+         check_interface_unique]
 
 
 def semantic_check(data):

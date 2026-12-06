@@ -73,8 +73,8 @@ and both versions reject them.
 - Cost: we maintain the module and its revisions (`c1/yang/old/` + `pyang --check-update-from`). Every `must` needs
   an `error-message`, because the tests match on it. The group block (`10.62`) is hard-coded in a `pattern`.
   Rules YANG can't express (subnet arithmetic, symmetric peering) need a separate `semantic_check.py`.
-  "R1 and R2 are separate paths" needs schema data the intent does not hold yet (links or next hops). It is recorded
-  as "needs schema data" and will be revisited in milestone M5. We stay one major libyang version behind the course.
+  "R1 and R2 are separate paths" needed schema data the intent did not hold (links or next hops); M5 added the
+  links, and `semantic_check.py` now checks it as `[paths-separate]`. We stay one major libyang version behind the course.
 - Revisions: from M5 (revision 2026-12-06) every schema change is a new revision, with the previous module in
   `c1/yang/old/` and `pyang --check-update-from` saved to `c1/evidence/schema-update.txt`. M5 tightens rules on
   purpose (new `must`s, mandatory leaves and a `unique`), which that check reports as errors. This is acceptable only
