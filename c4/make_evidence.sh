@@ -7,9 +7,12 @@
 #
 # Run from Git Bash (or any bash with Docker), from anywhere in the repo:
 #   bash c4/make_evidence.sh                    # all evidence files, in order
-#   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes
-#                                               #   pipeline-bad-intent pipeline-render
+#   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes plan-inventory
+#                                               #   pipeline-bad-intent pipeline-render render-matches-c3
+#                                               #   pipeline-plan plan-hand-changes
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
+# plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change) and
+# RE-CREATES it at the end (case 1 is restored by c4/bootstrap.sh), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -125,10 +128,13 @@ ev_pipeline_bad_intent() {
 }
 
 ev_pipeline_render() {
-    header "C4 M2: RENDER writes policy.env, apply.env and routes into c4/build/ from the intent"
+    header "C4 M2-M3: RENDER writes policy.env, apply.env, routes, desired-state.json and the comparison-only flows and nft files into c4/build/"
     echo "## 1. CHECK + RENDER through the host wrapper, and the files it wrote"
     run 'bash c4/pipeline.sh render'
-    run 'cat c4/build/policy.env c4/build/apply.env c4/build/routes'
+    run 'cat c4/build/policy.env c4/build/apply.env c4/build/routes c4/build/ovs-iot.flows'
+    run 'cat c4/build/desired-state.json'
+    run 'cat c4/build/nft/vtep-a.c3_underlay.json'
+    run 'diff c4/build/nft/vtep-a.c3_underlay.json c4/build/nft/vtep-b.c3_underlay.json'
     run 'git status --short --ignored -- c2 c3 c4/build'
     echo
     echo "## 2. RENDER's own rules, unit-tested on intent data (c4/tests/test_render_rules.py)"
@@ -144,10 +150,69 @@ ev_pipeline_render() {
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }
 
-ALL="runner-smoke runner-probes pipeline-bad-intent pipeline-render"
+
+ev_plan_inventory() {
+    header "C4 M3 step 0: read-only inventory of the live network, and nft batch probes in a throwaway namespace"
+    echo "# Sections 1-3 only read. Section 4 writes only in a throwaway namespace c4-probe (table inet c4_probe);"
+    echo "# the real tables (inet c3_underlay in vtep-a/vtep-b) are never touched."
+    echo
+    echo "## 1. Every namespace: devices, IPv4 addresses, routes"
+    run 'docker exec "$C" sh -c "for n in \$(ip netns list | cut -d\" \" -f1 | sort); do echo == \$n; ip -n \$n -br link show; ip -n \$n -br -4 addr show; ip -n \$n route show; done"'
+    echo
+    echo "## 2. The C3 area on each VTEP: nft tables, the underlay table, OVS bridge, fail mode, ports"
+    run 'docker exec "$C" sh -c "for v in vtep-a vtep-b; do echo == \$v; ip netns exec \$v nft list tables; ip netns exec \$v nft -s list table inet c3_underlay; export OVS_RUNDIR=/var/run/c3-ovs/\$v; ovs-vsctl --timeout=2 list-br; ovs-vsctl --timeout=2 get-fail-mode ovs-iot; ovs-vsctl --timeout=2 list-ports ovs-iot; done"'
+    echo
+    echo "## 3. Does \"ip route show PREFIX\" match the prefix exactly? (vtep-a: two kernel /30 routes lie inside 10.62.0.0/16)"
+    run 'docker exec "$C" ip -n vtep-a route show 10.62.0.0/16'
+    run 'docker exec "$C" ip -n vtep-a route show root 10.62.0.0/16'
+    run 'docker exec "$C" ip -n vtep-a route show 10.62.255.2/32'
+    echo
+    echo "## 4. nft batch probes (c4/tests/probe_nft_batch.sh): (a) is an nft -f batch all-or-nothing?"
+    echo "##    (b) does flush table keep a chain the rewrite does not mention? (design N2, P1)"
+    run 'docker exec "$C" sh c4/tests/probe_nft_batch.sh'
+    echo
+    echo "## 5. The real C3 table is unchanged by section 4 (same rules as section 2)"
+    run 'docker exec "$C" ip netns exec vtep-a nft -s list table inet c3_underlay'
+}
+
+ev_render_matches_c3() {
+    header "C4 M3: the comparison-only ovs-iot.flows and nft JSON equal what C3's own script wrote (design N13, P3)"
+    echo "# The live C3 area was written by C3's \"STATEFUL=1 sh c3/way2-openflow/apply.sh\" (c4/bootstrap.sh). Read-only."
+    run 'bash c4/tests/test_render_matches_c3.sh'
+}
+
+ev_pipeline_plan() {
+    header "C4 M3: PLAN compares c4/build/ with the live network, read-only"
+    echo "## 1. CHECK + RENDER + PLAN through the host wrapper on the network bootstrap built (expect 0 changes, exit 0)"
+    run 'bash c4/pipeline.sh plan'
+    run 'cat c4/build/plan.json'
+    echo
+    echo "## 2. PLAN's comparison and read-only rule, unit-tested on data (c4/tests/test_plan_rules.py, no network)"
+    run "$IMG python3 c4/tests/test_plan_rules.py"
+    echo
+    echo "## 3. PLAN on the live network: changed intents, refusals, lock, no container; live state unchanged (c4/tests/test_plan_live.sh)"
+    run 'bash c4/tests/test_plan_live.sh'
+    echo
+    echo "## 4. Nothing outside c4/build/ was written"
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+
+ev_plan_hand_changes() {
+    header "C4 M3: PLAN detects the plan 5.8 hand changes (detection only; APPLY fixing them waits for M4)"
+    echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). It undoes each"
+    echo "# change with its reverse command (a trap runs pending undos on failure). Case 1 cannot be undone that way, so it"
+    echo "# runs last and the network is restored with bash c4/bootstrap.sh (this RE-CREATES teras-c4)."
+    run 'bash c4/tests/test_plan_drift.sh'
+    echo
+    echo "## After the test: the end of the bootstrap log, and PLAN on the restored network (expect 0 changes, exit 0)"
+    run 'tail -n 3 c4/build/test-plan-drift-bootstrap.log'
+    run 'bash c4/pipeline.sh plan'
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+ALL="runner-smoke runner-probes plan-inventory pipeline-bad-intent pipeline-render render-matches-c3 pipeline-plan plan-hand-changes"
 for name in ${@:-$ALL}; do
     case "$name" in
-        runner-smoke|runner-probes|pipeline-bad-intent|pipeline-render) ;;
+        runner-smoke|runner-probes|plan-inventory|pipeline-bad-intent|pipeline-render|render-matches-c3|pipeline-plan|plan-hand-changes) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"
