@@ -111,12 +111,13 @@ and `bash c1/make_evidence.sh schema-update` saves the output of `pyang --check-
 `--check-update-from` reports every change that is not backward compatible (RFC 7950 section 11) as an error: a new
 `must`, a new mandatory leaf, a new `unique`, a changed base type. Revision 2026-12-06 (M5) makes such changes on
 purpose, so that check exits 1 and each error is explained in the M5 report. This is acceptable **now** because the
-module has never been released: no teammate, script or intent file depends on revision 2026-12-05. Where C2 gives a
+module has not been released yet. "Released" means merged to `main`: teammates work from `main`, so pushing the
+`c1-c4` branch does not count, and no teammate, script or intent file on `main` depends on the module. Where C2 gives a
 natural value, a new leaf has a default instead of `mandatory` (`mtu` 1450, `vxlan-dstport` 4789), so older intent
 files are not broken by it.
 
-**After the first push**, teammates' intent files and C4's pipeline depend on the module. A change that tightens a rule
-can then reject an intent that was valid yesterday, so it needs a new revision, the `--check-update-from` evidence,
+**After the merge to `main`**, teammates' intent files and C4's pipeline depend on the module. A change that tightens a
+rule can then reject an intent that was valid yesterday, so it needs a new revision, the `--check-update-from` evidence,
 and a heads-up to the group (who is affected and what to change) before it is merged.
 
 `--check-update-from` does not catch everything: it did not report that the OVS bridge `name` went from `short-name`
