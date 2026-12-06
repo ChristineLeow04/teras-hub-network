@@ -454,8 +454,19 @@ Not run on the live network at M4 (only in the rules tests): the bridge, VXLAN, 
 are the same commands as C2's scripts, but no M4 test changes those objects live: the live tests change routes (the
 demo, drift case 3) and the C3 area (drift cases 1, 2, 4). M6 (DaoPhang's request after M4): **now run live** by drift
 cases 6-10 (§8): bridge create and `master` (case 6), VXLAN create with `mtu` + `master` (case 7), address (case 8),
-MTU (case 9), `ip_forward` sysctl (case 10); each one apply, then PLAN empty and VERIFY. Still not run live: VXLAN
-re-create (`link del` + create, a changed VNI/local/remote/port), address delete, `nomaster`, `link set up`.
+MTU (case 9), `ip_forward` sysctl (case 10); each one apply, then PLAN empty and VERIFY. M6, second round: cases 11-14
+run the rest live: address delete (case 11), `link set up` (case 12), `master` after a hand `nomaster` (case 13), and
+VXLAN delete + re-create (`link del`, then the create commands; case 14, a VXLAN re-made by hand with VNI 1099). Still
+not run live: the `nomaster` write command itself (PLAN emits it only when an interface the intent gives no master has
+one; case 13 runs `master`), and a live failure test (above).
+
+**VXLAN re-create from an intent change is blocked** until C3 accepts `c4/proposals/c3-policy-env-override.diff`.
+Changing a tenant's VNI in the intent also changes `ALLOWED_VNIS` (and so the nft VNI rule, a C3-area change), and C3's
+script reads only `c3/policy.env`, which still has the old value: PLAN refuses with "policy change needs
+c3-policy-env-override.diff (C3)" (N3; `c4/tests/test_plan_rules.py` case "VNI 1001 -> 1005"). So today the VXLAN
+re-create path runs only when the live device is wrong and the intent is unchanged (drift case 14). A change of
+`local`, `remote` or `vxlan-dstport` is not reachable either: the VTEP addresses are also C3's `VTEP_A_IP`/`VTEP_B_IP`, and C3
+hard-codes the port (§5.1 refusals).
 
 ---
 
@@ -527,7 +538,7 @@ no `plan.json`, a saved one kept, the guard 3 ways, no container and lock busy =
 evidence `c4/evidence/pipeline-drift.txt`. The hand changes it detects are in `test_plan_drift.sh` (below), because
 that is the only test allowed to change `teras-c4` by hand.
 
-| Hand change (plan §5.8; M6: cases 6-10 added) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`; M6: the same lines from `drift`) | Fixed by one `apply` through (M4: real, same test) |
+| Hand change (plan §5.8; M6: cases 6-14 added) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`; M6: the same lines from `drift`) | Fixed by one `apply` through (M4: real, same test) |
 |---|---|---|---|
 | `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **10 lines, not one** (M3 finding, below): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 8 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
 | add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]` | C3's script (`replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
@@ -539,6 +550,10 @@ that is the only test allowed to change `teras-c4` by hand.
 | M6 case 8: `ip -n startup-a addr del 10.62.10.11/24 dev st-a0` | `ip -j addr` | `+ create address startup-a/st-a0  10.62.10.11/24` | C4, 1 command (step 5): `ip -n startup-a addr replace 10.62.10.11/24 dev st-a0` |
 | M6 case 9: `ip -n research-a link set rs-a0 mtu 1400` | `ip -d -j link` | `~ update link research-a/rs-a0  mtu 1400 -> 1450` | C4, 1 command (step 4): `ip -n research-a link set rs-a0 mtu 1450` |
 | M6 case 10: `ip netns exec r1 sysctl -qw net.ipv4.ip_forward=0` | `sysctl` | `~ update sysctl r1 net.ipv4.ip_forward  0 -> 1` | C4, 1 command (step 1): `ip netns exec r1 sysctl -qw net.ipv4.ip_forward=1` |
+| M6 case 11: `ip -n startup-a addr add 10.62.10.99/24 dev st-a0` | `ip -j addr` | `- delete address startup-a/st-a0  10.62.10.99/24` | C4, 1 command (step 6): `ip -n startup-a addr del 10.62.10.99/24 dev st-a0` |
+| M6 case 12: `ip -n vtep-a link set vx-st down` | `ip -d -j link` | `~ update link vtep-a/vx-st  down -> up` | C4, 1 command (step 4): `ip -n vtep-a link set vx-st up` |
+| M6 case 13: `ip -n vtep-a link set va-st0 nomaster` | `ip -d -j link` | `~ update link vtep-a/va-st0  master none -> br-st` | C4, 1 command (step 4): `ip -n vtep-a link set va-st0 master br-st` |
+| M6 case 14: `vx-st` deleted and re-made by hand with VNI 1099 (DaoPhang asked for 1002; the kernel refuses a second VXLAN with `vx-rs`'s VNI 1002 on the same local address and port, "A VXLAN device with the specified VNI already exists", tested in a throwaway container; DaoPhang chose 1099) | `ip -d -j link` | `~ update vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)` | C4, 4 commands (step 3): `ip -n vtep-a link del vx-st`, `ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789`, `ip -n vtep-a link set vx-st mtu 1450 master br-st`, `ip -n vtep-a link set vx-st up` |
 
 M4 (DaoPhang's M4 answer 6): `c4/tests/test_plan_drift.sh` makes each hand change, runs PLAN (exit 3 with exactly the
 lines above), then undoes it with **one** `bash c4/pipeline.sh apply`; PLAN must then be empty and `bash c4/pipeline.sh
@@ -547,7 +562,7 @@ empty after the apply. It records what each apply ran (`c4/evidence/plan-hand-ch
 C3's script and no C2 command; case 3 needed one C2-area command (`ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10
 metric 50`) and not C3's script; case 5 needed neither and cannot be fixed by `apply` (P1), so its reverse command ran,
 as the test expects. VERIFY passed after every case. M6: each hand change is reported by `bash c4/pipeline.sh drift`
-(exit 3, exactly the lines above, `DRIFT FOUND (exit 3)`) before the apply; cases 6-10 needed only C2-area commands
+(exit 3, exactly the lines above, `DRIFT FOUND (exit 3)`) before the apply; cases 6-14 needed only C2-area commands
 (the commands in the table, no C3 call); case 5 is checked for its designed result and then cleaned up (not a fallback).
 The test prints, per case, every write command the apply ran. It is the only thing allowed to change `teras-c4` by hand
 (CLAUDE.md); a trap runs every pending reverse command if it stops early. (M3: detection only; each case was undone by
