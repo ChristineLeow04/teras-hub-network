@@ -4,7 +4,8 @@
 The plans come from PLAN's compare() on the in-memory network of plan_fixture.py (the real intent, one change each).
 What is tested: the committed-intent guard in DRIFT's words (and APPLY's words unchanged); DRIFT's exit codes as
 designed (0 no drift, 3 drift or unexpected objects, 1 refused, 2 could not run, design N6); the report text; that the
-comparison is asked for with the header "DRIFT"; and that DRIFT writes no plan.json and leaves a saved one as it is.
+comparison is asked for with the header "DRIFT" and its counts line says "Drift:" (PLAN's still says "Plan:"); and
+that DRIFT writes no plan.json and leaves a saved one as it is.
 Writes only in a temporary folder. Run in the pipeline image from the repo root:
     docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_drift_rules.py
 Exit code: 0 if every case behaved as expected, 1 otherwise.
@@ -103,6 +104,15 @@ report(code == 0 and "DRIFT: none. The live network matches the committed intent
        "no drift: exit 0, 'DRIFT: none'", out.strip().splitlines()[-1])
 report(fake.calls == [{"build": "c4/build", "label": "DRIFT"}] and "DRIFT  intent c1/intent/teras-hub.yaml @ abc1234"
        in out, "the comparison is printed under the header DRIFT", f"label {fake.calls[0]['label'] if fake.calls else '-'}")
+counts = [line for line in out.splitlines() if " to create, " in line]
+report(counts == ["Drift: 0 to create, 0 to update, 0 to delete, 0 unexpected."],
+       "the counts line says 'Drift:' (not 'Plan:')", "; ".join(counts))
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    P.print_plan(run(), "c1/intent/teras-hub.yaml", "abc1234", "c4/build")
+counts = [line for line in buf.getvalue().splitlines() if " to create, " in line]
+report(counts == ["Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected."],
+       "PLAN's own counts line still says 'Plan:'", "; ".join(counts))
 
 
 def standalone(live): live["ovs"]["vtep-b"]["fail_mode"] = "standalone"

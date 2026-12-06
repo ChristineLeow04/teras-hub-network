@@ -5,7 +5,8 @@
 #   bash c4/tests/test_drift_live.sh            (CONTAINER=<name> for another container)
 #
 #   1. "bash c4/pipeline.sh drift" on the converged network: exit 0, the header "-- DRIFT:" and "DRIFT  intent
-#      c1/intent/teras-hub.yaml @ <commit>", "DRIFT: none"; CHECK and RENDER ran first.
+#      c1/intent/teras-hub.yaml @ <commit>", the counts line "Drift: 0 to create, ...", "DRIFT: none"; CHECK and
+#      RENDER ran first.
 #   2. Report only, no plan.json: with no saved plan.json, DRIFT writes none; with one saved by "plan", DRIFT leaves it
 #      byte for byte as it was (so a reviewed plan is never replaced by DRIFT).
 #   3. The committed intent only (the same guard as APPLY, design 2): refused (exit 1) BEFORE CHECK when INTENT_CLEAN
@@ -59,8 +60,9 @@ show "$out"
 if [ "$rc" -eq 0 ] && has "$out" "== C4 pipeline: stage drift" && has "$out" "CHECK OK: c1/intent/teras-hub.yaml" \
    && has "$out" "RENDER OK: c1/intent/teras-hub.yaml" && has "$out" "-- DRIFT: c4/build/ against the live network (read-only)" \
    && has "$out" "DRIFT  intent c1/intent/teras-hub.yaml @ $commit" && has "$out" "DRIFT: none." \
+   && has "$out" "Drift: 0 to create, 0 to update, 0 to delete, 0 unexpected." && ! has "$out" "Plan: " \
    && ! printf '%s\n' "$out" | grep -qE '^  [-+~!] '; then
-    ok "1. no drift: CHECK, RENDER, then DRIFT under its header; 'DRIFT: none' (exit 0)"
+    ok "1. no drift: CHECK, RENDER, then DRIFT under its header; 'Drift: 0 to create, ...', 'DRIFT: none' (exit 0)"
 else
     bad "1. no drift: exit $rc"
 fi

@@ -569,8 +569,8 @@ def print_plan(plan, intent, commit, build, label="PLAN"):
         print(f"      $ {command_text(plan.c3_call['argv'], plan.c3_call['env'])}")
     print(f"  = {plan.unchanged} resources unchanged")
     counts = {op: sum(1 for a in plan.actions if a["op"] == op) for op in OPS}
-    print(f"Plan: {counts['create']} to create, {counts['update']} to update, {counts['delete']} to delete, "
-          f"{counts['unexpected']} unexpected.")
+    print(f"{label.capitalize()}: {counts['create']} to create, {counts['update']} to update, "      # Plan: / Drift:
+          f"{counts['delete']} to delete, {counts['unexpected']} unexpected.")
 
 
 def main(argv):
@@ -592,7 +592,7 @@ def make_plan(build, show=False, label="PLAN"):
     """Load BUILD_DIR, read the live network (read-only), compare, print the plan and any refusals.
     Returns (rc, plan, record): rc is None when the plan can be applied (record = what plan.json holds), 1 when it is
     refused, 2 when it could not run. Used by PLAN, APPLY (c4/apply.py), VERIFY (c4/verify.py) and DRIFT (c4/drift.py,
-    label="DRIFT": its two header lines say DRIFT instead of PLAN); writes nothing."""
+    label="DRIFT": its two header lines say DRIFT instead of PLAN, and its counts line "Drift: ..."); writes nothing."""
     commit = os.environ.get("COMMIT") or "MISSING"
     intent = "(test build)" if commit == "MISSING" else os.environ.get("INTENT", K.DEFAULT_INTENT)
     print(f"-- {label}: {build}/ against the live network (read-only)")
