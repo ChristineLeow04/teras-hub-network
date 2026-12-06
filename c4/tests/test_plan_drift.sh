@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 # C4 M3/M4 test: PLAN detects each hand change of plan section 5.8 (c4/DESIGN.md section 8), and ONE
-# "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be empty and VERIFY must pass.
-# Host side (Git Bash, or any bash with Docker), with the network container running (c4/bootstrap.sh) and c1/intent +
-# c1/yang committed (APPLY's guard):
+# "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be
+# empty and VERIFY must pass. Host side (Git Bash, or any bash with Docker), with the network container running
+# (c4/bootstrap.sh) and c1/intent + c1/yang committed (APPLY's guard):
 #   bash c4/tests/test_plan_drift.sh            (CONTAINER=<name> for another container)
 #
 # THIS IS THE ONLY SCRIPT ALLOWED TO CHANGE teras-c4 BY HAND (CLAUDE.md), and it undoes every change:
 #   - each change is undone by one "bash c4/pipeline.sh apply" right after PLAN has looked at it;
-#   - FALLBACKS, used only if PLAN is not empty after that apply: first the change's reverse command, then (if PLAN is
-#     still not empty, or a reverse command fails) "bash c4/bootstrap.sh" (re-creates teras-c4 from the repo), and stop;
+#   - case 5 is the exception, by design: APPLY never deletes an unexpected object (design P1), so after its apply
+#     the test checks that the chain is still there, then removes it with its own cleanup command (not a fallback);
+#   - FALLBACKS, used only if PLAN is not empty after that apply (or after case 5's cleanup): first the change's reverse
+#     command, then (if PLAN is still not empty, or a reverse command fails) "bash c4/bootstrap.sh" (re-creates
+#     teras-c4 from the repo), and stop;
 #   - a trap runs every reverse command still pending if the script stops early (failure, Ctrl-C, kill).
 #
 # Before the first change, "bash c4/pipeline.sh plan" must give 0 changes (exit 0), else nothing is changed (exit 2).
 # For each case: the hand change; PLAN (python3 c4/plan.py c4/build, read-only) must exit 3 with exactly the expected
 # plan lines; "bash c4/pipeline.sh apply"; PLAN must be empty (exit 0); "bash c4/pipeline.sh verify" must pass.
-# The script records, per case, what the apply ran: C2-area commands only, C3's script, or nothing; and whether a
-# fallback was needed. Expected (design 5.1, 6.1):
+# The script records, per case, every write command the apply ran (C2-area commands and/or C3's script).
+# Expected (design 5.1, 6.1, 6.2):
 #   2. telnet flow added       -> C3's script (replace-flows removes the extra flow)
-#   3. extra route metric 50   -> C2-area command only (ip route del ... metric 50)
+#   3. extra route metric 50   -> 1 C2-area command (ip route del ... metric 50)
 #   4. peer rule deleted       -> C3's script (rewrites inet c3_underlay)
-#   5. extra nft chain         -> nothing: an unexpected object is never deleted (design P1), so APPLY exits 3 and PLAN
-#                                 stays non-empty; the reverse command (fallback) removes the chain. Expected.
+#   5. extra nft chain         -> nothing: APPLY exits 3, lists the chain as unexpected and deletes nothing (P1);
+#                                 then the test's cleanup command removes the chain
 #   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
 # Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
@@ -38,6 +41,7 @@ ROWS=()                    # summary rows
 ok()   { PASS=$((PASS + 1)); echo "PASS $1"; }
 bad()  { FAIL=$((FAIL + 1)); echo "FAIL $1"; }
 show() { printf '%s\n' "$1" | sed 's/^/    | /'; }
+has()  { printf '%s\n' "$1" | grep -qF -- "$2"; }
 in_c() { echo "    \$ $1"; docker exec -w /workspace "$C" sh -c "$1" 2>&1 | sed 's/^/    | /'; return "${PIPESTATUS[0]}"; }
 plan_now() { docker exec -w /workspace "$C" sh -c "PYTHONDONTWRITEBYTECODE=1 python3 c4/plan.py c4/build" 2>&1; }
 plan_empty() { local out rc; out=$(plan_now); rc=$?; [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -qF "$EMPTY"; }
@@ -76,8 +80,10 @@ if [ "$rc" -ne 0 ]; then
 fi
 show "$(printf '%s\n' "$out" | tail -n 4)"
 
-hand_change() {  # hand_change <name> <change command> <reverse command> <expected plan lines> <expected apply: C2|C3|none>
-    local name=$1 change=$2 reverse=$3 want=$4 expect=$5 out rc got ran c2n c3 aout arc fixed fb verify
+hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <expected apply: C2|C3|unexpected>
+                 #             [<still-there check> <expected unexpected line in APPLY's output>]  (only for "unexpected")
+    local name=$1 change=$2 reverse=$3 want=$4 expect=$5 still=${6:-} uline=${7:-}
+    local out rc got ran c2n c3 cmds aout arc fixed fb clean verify
     echo
     echo "## $name"
     echo "  hand change:"
@@ -85,7 +91,7 @@ hand_change() {  # hand_change <name> <change command> <reverse command> <expect
         bad "$name: the hand change failed"
         run_reverse "$reverse"
         plan_empty || FALLBACK=yes
-        ROWS+=("$name|hand change failed|-|-|-|-")
+        ROWS+=("$name|-|-|-|-|-|-|-|hand change failed")
         return
     fi
     PENDING+=("$reverse")
@@ -103,13 +109,35 @@ hand_change() {  # hand_change <name> <change command> <reverse command> <expect
     echo "    \$ bash c4/pipeline.sh apply"
     aout=$(bash c4/pipeline.sh apply 2>&1); arc=$?
     show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
+    cmds=$(printf '%s\n' "$aout" | sed -n '/^-- APPLY: [0-9]/,$ s/^  + //p')   # every write command APPLY ran, in order
     c2n=$(printf '%s\n' "$aout" | grep -E '^  \+ ip ' | grep -c .)
     c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] sh c3/way2-openflow/apply.sh$' && echo yes || echo no)
     if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; else ran="none"; fi
     echo "  apply exit $arc; ran: $c2n C2-area command(s), C3's script: $c3"
-    fixed=no; fb=no
-    if plan_empty; then fixed=yes; fi
-    if [ "$fixed" = yes ]; then
+    fixed=no; fb=no; clean=-
+    if [ "$expect" = unexpected ]; then
+        # Designed result (P1): APPLY runs nothing, lists the object as unexpected, exits 3, and deletes nothing.
+        if [ "$arc" -eq 3 ] && [ "$ran" = none ] && has "$aout" "APPLY: nothing to apply (no write command run)." \
+           && has "$aout" "APPLY: 1 unexpected object(s) remain" && printf '%s\n' "$aout" | grep -qxF "  $uline"; then
+            ok "$name: apply ran nothing, listed the object as unexpected and exited 3, as designed (P1)"
+        else
+            bad "$name: apply exit $arc, ran: $ran (expected exit 3, nothing run, the object listed as unexpected)"
+        fi
+        echo "  nothing deleted: the object is still there"
+        if in_c "$still"; then ok "$name: the object is still there after apply (nothing deleted)"
+        else bad "$name: the object is gone after apply"; fi
+        echo "  cleanup (the designed way to remove an unexpected object: by hand; not a fallback):"
+        if in_c "$reverse"; then clean=yes; else clean=FAILED; bad "$name: the cleanup command failed"; FALLBACK=yes; fi
+        PENDING=()
+        if plan_empty; then
+            fixed=yes
+            ok "$name: PLAN is empty after the cleanup"
+        else
+            bad "$name: PLAN is not empty after the cleanup: bootstrap fallback"; show "$(plan_now)"
+            FALLBACK=yes
+        fi
+    elif plan_empty; then
+        fixed=yes
         PENDING=()
         if [ "$arc" -eq 0 ] && [ "$ran" = "$expect" ]; then
             ok "$name: one apply undid it (exit 0, ran: $ran as expected); PLAN is empty again"
@@ -117,12 +145,7 @@ hand_change() {  # hand_change <name> <change command> <reverse command> <expect
             bad "$name: PLAN is empty, but apply exit $arc ran: $ran (expected exit 0, ran: $expect)"
         fi
     else
-        if [ "$expect" = none ] && [ "$arc" -eq 3 ] && [ "$ran" = none ] \
-           && printf '%s\n' "$aout" | grep -qF "APPLY: nothing to apply"; then
-            ok "$name: apply ran nothing and exited 3, as designed (an unexpected object is never deleted, P1)"
-        else
-            bad "$name: after apply (exit $arc, ran: $ran) PLAN is not empty"
-        fi
+        bad "$name: after apply (exit $arc, ran: $ran) PLAN is not empty"
         echo "  fallback: the reverse command"
         fb=yes
         run_reverse "$reverse"
@@ -142,7 +165,7 @@ hand_change() {  # hand_change <name> <change command> <reverse command> <expect
         show "$(printf '%s\n' "$out" | sed -n '/^VERIFY summary:/,$p')"
         if [ "$rc" -eq 0 ]; then verify=pass; ok "$name: VERIFY passes (exit 0)"; else verify="FAIL($rc)"; bad "$name: VERIFY exit $rc"; fi
     fi
-    ROWS+=("$name|$arc|$c2n|$c3|$fixed|$fb|$verify")
+    ROWS+=("$name|$arc|$c2n|$c3|$fixed|$clean|$fb|$verify|$(printf '%s\n' "$cmds" | sed '/^$/d' | paste -sd '\t' -)")
 }
 
 hand_change "2. a telnet flow added on vtep-a" \
@@ -164,7 +187,9 @@ hand_change "2. a telnet flow added on vtep-a" \
     'ip netns exec vtep-a nft add chain inet c3_underlay extra' \
     'ip netns exec vtep-a nft delete chain inet c3_underlay extra' \
     '  ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)' \
-    none
+    unexpected \
+    'ip netns exec vtep-a nft list chain inet c3_underlay extra' \
+    '! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)'
 
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
 # "set-fail-mode standalone" makes OVS replace C3's 8 flows with its own "priority=0 actions=NORMAL", so PLAN shows the
@@ -192,10 +217,17 @@ in_c 'ip netns exec vtep-a nft list table inet c3_underlay'
 
 echo
 echo "What each apply needed (DaoPhang's M4 answer 6):"
-printf '  %-52s | %-10s | %-12s | %-12s | %-15s | %-17s | %s\n' "case" "apply exit" "C2 commands" "C3's script" "PLAN empty after" "reverse fallback" "VERIFY"
+printf '  %-52s | %-10s | %-11s | %-11s | %-16s | %-13s | %-16s | %s\n' "case" "apply exit" "C2 commands" "C3's script" "PLAN empty after" "case 5 cleanup" "reverse fallback" "VERIFY"
 for r in "${ROWS[@]}"; do
-    IFS='|' read -r n a c2 c3 f fb v <<< "$r"
-    printf '  %-52s | %-10s | %-12s | %-12s | %-15s | %-17s | %s\n' "$n" "$a" "$c2" "$c3" "$f" "$fb" "$v"
+    IFS='|' read -r n a c2 c3 f cl fb v _ <<< "$r"
+    printf '  %-52s | %-10s | %-11s | %-11s | %-16s | %-13s | %-16s | %s\n' "$n" "$a" "$c2" "$c3" "$f" "$cl" "$fb" "$v"
+done
+echo
+echo "Write commands each apply ran, in order (from APPLY's output, lines \"  + ...\"):"
+for r in "${ROWS[@]}"; do
+    IFS='|' read -r n _ _ _ _ _ _ _ cmds <<< "$r"
+    echo "  $n:"
+    if [ -z "$cmds" ]; then echo "      (none)"; else printf '%s\n' "$cmds" | tr '\t' '\n' | sed 's/^/      $ /'; fi
 done
 
 if [ "$FALLBACK" = yes ]; then
