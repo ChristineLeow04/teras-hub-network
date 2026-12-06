@@ -85,7 +85,7 @@ devices, routes) before and after rejected runs, and the snapshots must be ident
 | File | From the intent |
 |---|---|
 | `policy.env` | C3's 7 keys, in `c3/policy.env`'s format: `VTEP_A_IP`/`VTEP_B_IP` = the VTEP addresses, `ALLOWED_VNIS` = `access-policy/allowed-vni`, `IOT_BRIDGE` = the restricted tenant's `bridge`, `IOT_PORT_A`/`B` = its host's `vtep-port` on VTEP A/B, `IOT_ALLOWED_TCP_PORTS` = its TCP `allow` ports. ARP and ICMP get no key: C3 always allows them. |
-| `apply.env` | `STATEFUL=1` or `0` from `access-policy/stateful` (default true). APPLY reads only files in `c4/build/`. |
+| `apply.env` | `IMPLEMENTATION=openflow` or `nftables` from `access-policy/implementation` (default openflow), and `STATEFUL=1` or `0` from `access-policy/stateful` (default true). APPLY reads only files in `c4/build/`, never the intent. |
 | `routes` | `<namespace> <destination> via <gateway> [metric <n>]`. On each VTEP: to the other VTEP's address /32, one route per path, via the path router's address on their link, with the path's metric. On each path router: to each VTEP /32 via that VTEP's address on their link. |
 
 Rules RENDER enforces itself (design review 2026-12-06), refusing with exit 1 and writing nothing:

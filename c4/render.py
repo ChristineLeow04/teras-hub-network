@@ -9,7 +9,8 @@ Usage (from the repo root, inside the pipeline image; c4/run.sh runs CHECK first
 It runs the C1 gate again itself (validate + semantic_check), so it never renders a rejected intent,
 even when started without c4/run.sh. Files written (M2):
     policy.env  C3's 7 keys (c4/constants.py POLICY_ENV_KEYS), in the format c3/policy.env uses
-    apply.env   STATEFUL=1 or 0, from access-policy/stateful (APPLY reads only files in c4/build/)
+    apply.env   IMPLEMENTATION=openflow|nftables and STATEFUL=1|0, from access-policy/implementation and
+                access-policy/stateful (APPLY reads only files in c4/build/, never the intent)
     routes      one route per line: "<namespace> <destination> via <gateway> [metric <n>]"
 
 Rules (design review 2026-12-06):
@@ -122,9 +123,11 @@ def render_policy_env(data):
 
 
 def render_apply_env(data):
-    """Values for apply.env. access-policy/stateful defaults to true in the YANG module."""
-    stateful = data.get("access-policy", {}).get("stateful", True)
-    return [("STATEFUL", "1" if stateful else "0", False)]
+    """Values for apply.env, with the YANG defaults: implementation openflow, stateful true."""
+    policy = data.get("access-policy", {})
+    implementation = policy.get("implementation", "openflow")
+    stateful = policy.get("stateful", True)
+    return [("IMPLEMENTATION", implementation, False), ("STATEFUL", "1" if stateful else "0", False)]
 
 
 def _link_between(data, node1, node2):

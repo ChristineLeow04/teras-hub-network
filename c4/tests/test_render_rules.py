@@ -102,15 +102,24 @@ d = copy.deepcopy(BASE)
 d["underlay"]["vtep"][1]["accept-vxlan-from"] = ["10.62.255.9"]
 expect_refused("peer does not match (other side)", d, "they must agree")
 
-# 5. apply.env: STATEFUL from access-policy/stateful, default true (YANG default).
+# 5. apply.env: IMPLEMENTATION and STATEFUL from access-policy, with the YANG defaults (openflow, true).
 for value, want in ((True, "1"), (False, "0"), (None, "1")):
     d = copy.deepcopy(BASE)
     if value is None:
         d["access-policy"].pop("stateful", None)
     else:
         d["access-policy"]["stateful"] = value
+    got = dict((k, v) for k, v, _q in render.render_apply_env(d))
+    report(got.get("STATEFUL") == want, f"stateful {value}", f"apply.env {got}")
+for value, want in (("openflow", "openflow"), ("nftables", "nftables"), (None, "openflow")):
+    d = copy.deepcopy(BASE)
+    if value is None:
+        d["access-policy"].pop("implementation", None)
+    else:
+        d["access-policy"]["implementation"] = value
     got = render.render_apply_env(d)
-    report(got == [("STATEFUL", want, False)], f"stateful {value}", f"apply.env {got}")
+    ok = [k for k, _v, _q in got] == ["IMPLEMENTATION", "STATEFUL"] and got[0][1] == want
+    report(ok, f"implementation {value}", f"apply.env {got}")
 
 # 6. Routes need exactly one link between a VTEP and a path router.
 d = copy.deepcopy(BASE)

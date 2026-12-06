@@ -5,7 +5,8 @@
 #      compared after the shell has read both files (C3's file has comments, so bytes cannot be compared).
 #   2. routes: the same set as the "ip -n NS route replace DEST via GW [metric N]" lines in
 #      c2/setup_underlay.sh (8 lines today; the count is checked so a change in C2 is noticed).
-#   3. apply.env: exactly STATEFUL=1 (the intent has stateful: true; C3's documented command is STATEFUL=1).
+#   3. apply.env: exactly IMPLEMENTATION=openflow and STATEFUL=1 (the intent has implementation: openflow and
+#      stateful: true; C3's documented command is STATEFUL=1 sh c3/way2-openflow/apply.sh).
 #   4. Same intent twice: byte-identical files.
 #   5. Intent with the two paths swapped (r2 primary 100, r1 backup 200): only the four VTEP route metrics change.
 #   6. Intent with TCP 23 added to building-iot: only IOT_ALLOWED_TCP_PORTS changes ("23 554").
@@ -69,8 +70,10 @@ else
 fi
 
 # 3. apply.env.
-if [ "$(grep -v '^#' "$T/real/apply.env")" = "STATEFUL=1" ]; then ok "apply.env is exactly STATEFUL=1"
-else bad "apply.env is not exactly STATEFUL=1"; show "$(cat "$T/real/apply.env")"; fi
+want_apply='IMPLEMENTATION=openflow
+STATEFUL=1'
+if [ "$(grep -v '^#' "$T/real/apply.env")" = "$want_apply" ]; then ok "apply.env is exactly IMPLEMENTATION=openflow, STATEFUL=1"
+else bad "apply.env is not exactly IMPLEMENTATION=openflow, STATEFUL=1"; show "$(cat "$T/real/apply.env")"; fi
 
 # 4. Same intent twice.
 render_to "$INTENT" "$T/again"
