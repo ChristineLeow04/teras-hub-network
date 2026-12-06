@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:45:47 UTC
+2026-12-06 12:28:14 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -15,8 +15,8 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 (exit=0)
 
 # c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). It undoes each
-# change with its reverse command (a trap runs pending undos on failure). Case 1 cannot be undone that way, so it
-# runs last and the network is restored with bash c4/bootstrap.sh (this RE-CREATES teras-c4).
+# change (a trap runs pending undos on failure). Case 1 cannot be undone with its reverse command, so it runs last
+# and is undone with C3's STATEFUL=1 sh c3/way2-openflow/apply.sh; bash c4/bootstrap.sh only if PLAN is not empty then.
 $ bash c4/tests/test_plan_drift.sh
 Start: bash c4/pipeline.sh plan must give 0 changes (CHECK + RENDER of the real intent into c4/build/, then PLAN)
     |   = 120 resources unchanged
@@ -29,7 +29,7 @@ Start: bash c4/pipeline.sh plan must give 0 changes (CHECK + RENDER of the real 
     $ OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 add-flow ovs-iot "table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=23,actions=ct(commit),NORMAL"
   PLAN (read-only):
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   = 120 resources unchanged
     | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
@@ -45,7 +45,7 @@ PASS 2. a telnet flow added on vtep-a: after the undo, PLAN is empty again (exit
     $ ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50
   PLAN (read-only):
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
     |   = 120 resources unchanged
     | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
@@ -61,7 +61,7 @@ PASS 3. a route to vtep-b via r2 with metric 50 on vtep-a: after the undo, PLAN 
     $ h=$(ip netns exec vtep-a nft -a list chain inet c3_underlay input | sed -n "s/.*comment \"c3: VXLAN from unknown VTEP\" # handle \([0-9]*\)$/\1/p") && [ -n "$h" ] && ip netns exec vtep-a nft delete rule inet c3_underlay input handle "$h"
   PLAN (read-only):
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]
     |   = 118 resources unchanged
     | Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
@@ -77,7 +77,7 @@ PASS 4. the VTEP peer rule deleted on vtep-a: after the undo, PLAN is empty agai
     $ ip netns exec vtep-a nft add chain inet c3_underlay extra
   PLAN (read-only):
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)
     |   = 120 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 1 unexpected.
@@ -103,7 +103,7 @@ Live C3 table on vtep-a after cases 2-5 (the re-inserted peer rule's counter sta
     $ OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone
   PLAN (read-only):
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
@@ -119,10 +119,10 @@ Live C3 table on vtep-a after cases 2-5 (the re-inserted peer rule's counter sta
     | wrote c4/build/plan.json
     | PLAN: changes pending or unexpected objects (exit 3).
 PASS 1. fail mode standalone: the fail-mode line, plus C3's 8 flows missing and OVS's NORMAL flow extra (exit 3)
-  undo (reverse command):
+  the reverse command alone (shows why it is not the undo):
     $ OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot secure
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=0 actions=drop   [C3 area]
@@ -136,23 +136,27 @@ PASS 1. fail mode standalone: the fail-mode line, plus C3's 8 flows missing and 
     | wrote c4/build/plan.json
     | PLAN: changes pending or unexpected objects (exit 3).
 PASS 1. after set-fail-mode secure: the fail mode is back, C3's 8 flows are still missing (as seen before)
-  restore: bootstrap fallback (re-creates teras-c4 from the repo: C2 setup, then C3 Way 2)
-    $ CONTAINER=teras-c4 bash c4/bootstrap.sh
-    | BOOTSTRAP OK: container teras-c4, image teras-hub-runner:1
-PASS 1. after the bootstrap fallback, PLAN is empty again (exit 0)
+  undo: C3's own script (sets fail-mode secure and replaces the flows; rewrites the nft table, so its counters reset)
+    $ STATEFUL=1 sh c3/way2-openflow/apply.sh
+    | Applying OpenFlow policy on vtep-a...
+    | Applying OpenFlow policy on vtep-b...
+    | Way 2 applied. Show flows with:
+    |   OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot
+    | -- PLAN: c4/build/ against the live network (read-only)
+    | PLAN  test build c4/build/ (no COMMIT/INTENT from c4/pipeline.sh)
+    |   = 120 resources unchanged
+    | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
+    | wrote c4/build/plan.json
+    | PLAN: no changes (exit 0).
+PASS 1. after C3's script, PLAN is empty again (exit 0)
 
 SUMMARY: PASS 11 / FAIL 0
 (exit=0)
 
-## After the test: the end of the bootstrap log, and PLAN on the restored network (expect 0 changes, exit 0)
-$ tail -n 3 c4/build/test-plan-drift-bootstrap.log
-Way 2 applied. Show flows with:
-  OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot
-BOOTSTRAP OK: container teras-c4, image teras-hub-runner:1
-(exit=0)
+## After the test: PLAN on the restored network (expect 0 changes, exit 0)
 $ bash c4/pipeline.sh plan
 == C4 pipeline: stage plan
-   commit:       50e16bd
+   commit:       05042f7
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -172,7 +176,7 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 50e16bd
+PLAN  intent c1/intent/teras-hub.yaml @ 05042f7
   = 120 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 wrote c4/build/plan.json

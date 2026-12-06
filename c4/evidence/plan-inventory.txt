@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:44:31 UTC
+2026-12-06 12:26:36 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -14,27 +14,27 @@ $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
 teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
 (exit=0)
 
-# Sections 1-3 only read. Section 4 writes only in a throwaway namespace c4-probe (table inet c4_probe);
+# Sections 1-3 and 6 only read. Sections 4 and 5 write only in a throwaway namespace c4-probe;
 # the real tables (inet c3_underlay in vtep-a/vtep-b) are never touched.
 
 ## 1. Every namespace: devices, IPv4 addresses, routes
 $ docker exec "$C" sh -c "for n in \$(ip netns list | cut -d\" \" -f1 | sort); do echo == \$n; ip -n \$n -br link show; ip -n \$n -br -4 addr show; ip -n \$n route show; done"
 == iot-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-iot-a0@if18      UP             ea:21:af:8c:98:52 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+iot-a0@if18      UP             3e:9e:2d:00:3e:a4 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 iot-a0@if18      UP             10.62.30.11/24 
 10.62.30.0/24 dev iot-a0 proto kernel scope link src 10.62.30.11 
 == iot-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-iot-b0@if20      UP             d2:af:52:2a:42:f8 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+iot-b0@if20      UP             92:17:77:37:69:5f <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 iot-b0@if20      UP             10.62.30.12/24 
 10.62.30.0/24 dev iot-b0 proto kernel scope link src 10.62.30.12 
 == r1
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-r1-a@if3         UP             b2:70:02:39:13:85 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-r1-b@if4         UP             de:43:65:3c:cb:fe <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r1-a@if3         UP             d6:3f:33:4d:27:2a <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r1-b@if4         UP             d2:47:40:15:51:73 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 r1-a@if3         UP             10.62.0.2/30 
 r1-b@if4         UP             10.62.0.5/30 
@@ -44,8 +44,8 @@ r1-b@if4         UP             10.62.0.5/30
 10.62.255.2 via 10.62.0.6 dev r1-b 
 == r2
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-r2-a@if7         UP             2a:ea:16:7c:19:2d <BROADCAST,MULTICAST,UP,LOWER_UP> 
-r2-b@if8         UP             2a:c9:f1:3d:3e:36 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r2-a@if7         UP             12:b0:e9:ed:c1:f9 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r2-b@if8         UP             ca:7e:9c:47:2d:2d <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 r2-a@if7         UP             10.62.0.10/30 
 r2-b@if8         UP             10.62.0.13/30 
@@ -55,43 +55,43 @@ r2-b@if8         UP             10.62.0.13/30
 10.62.255.2 via 10.62.0.14 dev r2-b 
 == research-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-rs-a0@if14       UP             2a:a0:f6:c7:10:0a <BROADCAST,MULTICAST,UP,LOWER_UP> 
+rs-a0@if14       UP             ee:13:75:48:c1:4e <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 rs-a0@if14       UP             10.62.10.11/24 
 10.62.10.0/24 dev rs-a0 proto kernel scope link src 10.62.10.11 
 == research-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-rs-b0@if16       UP             1e:19:f1:f5:b9:7a <BROADCAST,MULTICAST,UP,LOWER_UP> 
+rs-b0@if16       UP             6e:09:47:13:65:97 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 rs-b0@if16       UP             10.62.10.12/24 
 10.62.10.0/24 dev rs-b0 proto kernel scope link src 10.62.10.12 
 == startup-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-st-a0@if10       UP             5a:99:47:97:9a:e3 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+st-a0@if10       UP             42:74:9c:e9:2c:c9 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 st-a0@if10       UP             10.62.10.11/24 
 10.62.10.0/24 dev st-a0 proto kernel scope link src 10.62.10.11 
 == startup-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-st-b0@if12       UP             ea:41:fd:46:b1:3c <BROADCAST,MULTICAST,UP,LOWER_UP> 
+st-b0@if12       UP             ae:be:ca:79:27:a2 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 st-b0@if12       UP             10.62.10.12/24 
 10.62.10.0/24 dev st-b0 proto kernel scope link src 10.62.10.12 
 == vtep-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-br-st            UP             32:03:87:a5:6d:5a <BROADCAST,MULTICAST,UP,LOWER_UP> 
-a-r1@if2         UP             6a:cc:44:40:f5:64 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-st            UNKNOWN        46:be:82:17:e1:78 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-br-rs            UP             2e:c1:77:71:b2:c7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-rs            UNKNOWN        2e:c1:77:71:b2:c7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-a-r2@if6         UP             22:53:82:96:f2:36 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-st            UP             c2:a4:ca:10:5f:69 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+a-r1@if2         UP             ea:8e:80:41:39:ee <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-st            UNKNOWN        f2:9e:18:b5:4d:78 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-rs            UP             2e:6f:19:1a:9b:58 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-rs            UNKNOWN        2e:6f:19:1a:9b:58 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+a-r2@if6         UP             42:4d:55:bd:c6:0a <BROADCAST,MULTICAST,UP,LOWER_UP> 
 br-iot           DOWN           00:00:00:00:00:00 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
-vx-iot           UNKNOWN        7e:3a:ab:1a:bc:6b <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-va-st0@if11      UP             32:03:87:a5:6d:5a <BROADCAST,MULTICAST,UP,LOWER_UP> 
-ovs-netdev       DOWN           d6:f6:3e:16:bb:ba <BROADCAST,MULTICAST,PROMISC> 
-ovs-iot          UNKNOWN        7e:6f:d0:94:2c:49 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-va-rs0@if15      UP             da:fb:a9:b5:4a:be <BROADCAST,MULTICAST,UP,LOWER_UP> 
-va-iot0@if19     UP             5e:e5:b6:9d:17:f0 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+vx-iot           UNKNOWN        b6:80:8d:cb:69:73 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+va-st0@if11      UP             c2:a4:ca:10:5f:69 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ovs-netdev       DOWN           7e:21:56:d5:80:2a <BROADCAST,MULTICAST,PROMISC> 
+ovs-iot          UNKNOWN        66:b0:17:51:07:4a <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+va-rs0@if15      UP             3e:d9:71:55:28:ab <BROADCAST,MULTICAST,UP,LOWER_UP> 
+va-iot0@if19     UP             0e:47:de:c2:58:c5 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 10.62.255.1/32 
 a-r1@if2         UP             10.62.0.1/30 
 a-r2@if6         UP             10.62.0.9/30 
@@ -101,19 +101,19 @@ a-r2@if6         UP             10.62.0.9/30
 10.62.255.2 via 10.62.0.10 dev a-r2 metric 200 
 == vtep-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-br-st            UP             7e:e2:c0:21:de:2b <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-st            UNKNOWN        ca:45:79:30:2b:8e <BROADCAST,MULTICAST,UP,LOWER_UP> 
-b-r1@if5         UP             ea:1c:e9:36:6c:5e <BROADCAST,MULTICAST,UP,LOWER_UP> 
-br-rs            UP             0a:59:99:f7:dd:e1 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-rs            UNKNOWN        be:e3:b9:3c:7c:4b <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-st            UP             0a:3f:cb:8e:43:49 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-st            UNKNOWN        0a:3f:cb:8e:43:49 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+b-r1@if5         UP             5a:2e:6d:a6:a1:aa <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-rs            UP             ae:e8:83:dc:f6:40 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-rs            UNKNOWN        be:7c:25:fe:53:e3 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 br-iot           DOWN           00:00:00:00:00:00 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
-b-r2@if9         UP             6a:6e:d2:ea:a8:fe <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-iot           UNKNOWN        52:cb:6d:75:72:dc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-ovs-netdev       DOWN           12:ba:a3:cc:3e:b3 <BROADCAST,MULTICAST,PROMISC> 
-ovs-iot          UNKNOWN        f2:78:6d:ef:7a:46 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-vb-st0@if13      UP             7e:e2:c0:21:de:2b <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vb-rs0@if17      UP             0a:59:99:f7:dd:e1 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vb-iot0@if21     UP             2e:75:54:cf:86:7f <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+b-r2@if9         UP             72:cb:23:16:11:e2 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-iot           UNKNOWN        f2:a6:6c:a3:a9:a9 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+ovs-netdev       DOWN           5e:4c:ef:bf:36:ac <BROADCAST,MULTICAST,PROMISC> 
+ovs-iot          UNKNOWN        22:0c:71:83:b9:46 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+vb-st0@if13      UP             2e:17:43:f0:4e:f7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vb-rs0@if17      UP             ae:e8:83:dc:f6:40 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vb-iot0@if21     UP             7a:f2:cf:3a:d2:cc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 10.62.255.2/32 
 b-r1@if5         UP             10.62.0.6/30 
 b-r2@if9         UP             10.62.0.14/30 
@@ -295,7 +295,106 @@ table inet c4_probe {
 10
 (exit=0)
 
-## 5. The real C3 table is unchanged by section 4 (same rules as section 2)
+## 5. One allowed VNI (M3 answer 6): how nft -j -s lists C3's VNI rule, and whether RENDER's file matches it
+##    (c4/tests/probe_nft_single_vni.sh, throwaway namespace c4-probe; 3 VNIs and an unsorted list as controls)
+$ docker exec "$C" sh c4/tests/probe_nft_single_vni.sh
++ ip netns add c4-probe
+  (exit=0)
+
+## ALLOWED_VNIS="1001"
+  batch (C3's shape, in c4-probe):
+  | add table inet c3_underlay
+  | flush table inet c3_underlay
+  | table inet c3_underlay {
+  |     chain input {
+  |         type filter hook input priority 0; policy accept;
+  |         udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+  |         udp dport 4789 @th,96,24 != { 1001 } counter drop comment "c3: unknown VNI"
+  |     }
+  | }
++ ip netns exec c4-probe nft -f /tmp/c4-vni.nft
+  (exit=0)
++ ip netns exec c4-probe nft -s list table inet c3_underlay
+table inet c3_underlay {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+		udp dport 4789 @th,96,24 != 0x3e9 counter drop comment "c3: unknown VNI"
+	}
+}
+  (exit=0)
++ ip netns exec c4-probe nft -j -s list table inet c3_underlay  (compared with render_nft, allowed-vni [1001])
+  VNI rule right-hand side, live nft -j -s: 1001
+  VNI rule right-hand side, render_nft:     1001
+  RESULT: EQUAL
+  (exit=0)
+
+## ALLOWED_VNIS="1001 1002 1003"
+  batch (C3's shape, in c4-probe):
+  | add table inet c3_underlay
+  | flush table inet c3_underlay
+  | table inet c3_underlay {
+  |     chain input {
+  |         type filter hook input priority 0; policy accept;
+  |         udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+  |         udp dport 4789 @th,96,24 != { 1001, 1002, 1003 } counter drop comment "c3: unknown VNI"
+  |     }
+  | }
++ ip netns exec c4-probe nft -f /tmp/c4-vni.nft
+  (exit=0)
++ ip netns exec c4-probe nft -s list table inet c3_underlay
+table inet c3_underlay {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter drop comment "c3: unknown VNI"
+	}
+}
+  (exit=0)
++ ip netns exec c4-probe nft -j -s list table inet c3_underlay  (compared with render_nft, allowed-vni [1001, 1002, 1003])
+  VNI rule right-hand side, live nft -j -s: {"set": [1001, 1002, 1003]}
+  VNI rule right-hand side, render_nft:     {"set": [1001, 1002, 1003]}
+  RESULT: EQUAL
+  (exit=0)
+
+## ALLOWED_VNIS="1003 1001 1002"
+  batch (C3's shape, in c4-probe):
+  | add table inet c3_underlay
+  | flush table inet c3_underlay
+  | table inet c3_underlay {
+  |     chain input {
+  |         type filter hook input priority 0; policy accept;
+  |         udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+  |         udp dport 4789 @th,96,24 != { 1003, 1001, 1002 } counter drop comment "c3: unknown VNI"
+  |     }
+  | }
++ ip netns exec c4-probe nft -f /tmp/c4-vni.nft
+  (exit=0)
++ ip netns exec c4-probe nft -s list table inet c3_underlay
+table inet c3_underlay {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter drop comment "c3: unknown VNI"
+	}
+}
+  (exit=0)
++ ip netns exec c4-probe nft -j -s list table inet c3_underlay  (compared with render_nft, allowed-vni [1003, 1001, 1002])
+  VNI rule right-hand side, live nft -j -s: {"set": [1001, 1002, 1003]}
+  VNI rule right-hand side, render_nft:     {"set": [1001, 1002, 1003]}
+  RESULT: EQUAL
+  (exit=0)
+
+## Clean up
++ ip netns del c4-probe
+  (exit=0)
++ rm -f /tmp/c4-vni.nft
+  (exit=0)
++ ip netns list | wc -l
+10
+(exit=0)
+
+## 6. The real C3 table is unchanged by sections 4 and 5 (same rules as section 2)
 $ docker exec "$C" ip netns exec vtep-a nft -s list table inet c3_underlay
 table inet c3_underlay {
 	chain input {

@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:45:11 UTC
+2026-12-06 12:27:18 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)

@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:44:56 UTC
+2026-12-06 12:27:06 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,7 +17,7 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 ## 1. CHECK + RENDER through the host wrapper, and the files it wrote
 $ bash c4/pipeline.sh render
 == C4 pipeline: stage render
-   commit:       50e16bd
+   commit:       05042f7
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -815,10 +815,11 @@ PASS OVS bridge for another tenant: refused: exactly 1 OVS bridge is supported, 
 PASS flows, stateful, port 554: 8 flows, last two ['table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL', 'table=1,priority=0,actions=drop']
 PASS flows, stateless, ports 23 554: ['priority=300,arp,actions=NORMAL', 'priority=300,icmp,actions=NORMAL', 'priority=300,tcp,tp_dst=23,actions=NORMAL', 'priority=300,tcp,tp_src=23,actions=NORMAL', 'priority=300,tcp,tp_dst=554,actions=NORMAL', 'priority=300,tcp,tp_src=554,actions=NORMAL', 'priority=0,actions=drop']
 PASS nft vtep-a: peer 10.62.255.2, VNIs 1001-1003: peer 10.62.255.2, vnis {'set': [1001, 1002, 1003]}
+PASS nft, one allowed VNI: a plain value, not a set (as nft -j lists it; probe_nft_single_vni.sh): 1001
 PASS desired state: masters and VXLAN: va-iot0 None, va-st0 br-st, vtep-b vx-rs {'id': 1002, 'local': '10.62.255.2', 'remote': '10.62.255.1', 'port': 4789}
 PASS desired state: 10 namespaces, vtep-b ovs-iot ports: ['iot-a', 'iot-b', 'r1', 'r2', 'research-a', 'research-b', 'startup-a', 'startup-b', 'vtep-a', 'vtep-b'], ['vb-iot0', 'vx-iot']
 
-SUMMARY: PASS 24 / FAIL 0
+SUMMARY: PASS 25 / FAIL 0
 (exit=0)
 
 ## 3. RENDER against c3/policy.env and c2/setup_underlay.sh, plus changed intents (c4/tests/test_render.sh)

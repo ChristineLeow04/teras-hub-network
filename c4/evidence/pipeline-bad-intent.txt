@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:44:33 UTC
+2026-12-06 12:26:40 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,13 +17,13 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 ## 1. One rejected intent through the host wrapper (expect exit 1, stopped at YANG)
 $ INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       50e16bd
+   commit:       05042f7
    intent clean: yes
    intent:       c1/tests/bad-fail-mode-standalone.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
 libyang err : fail-mode standalone ignores the flow rules when the
 controller is lost, so building IoT becomes reachable. (Data location "/teras-hub-intent:ovs/bridge[name='ovs-iot']/fail-mode".)
-YANGLINT[E]: Failed to parse input data file "/tmp/tmp1hg247pt.json".
+YANGLINT[E]: Failed to parse input data file "/tmp/tmpa3j3uyh8.json".
 INVALID: c1/tests/bad-fail-mode-standalone.yaml
 CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml. Nothing was rendered or applied.
 (exit=1)
@@ -31,7 +31,7 @@ CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml.
 ## 2. The real intent is accepted (expect exit 0)
 $ bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       50e16bd
+   commit:       05042f7
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -134,9 +134,9 @@ Live state snapshot (the same before and after every run above):
     | 	}
     | }
     | == vtep-a vxlan
-    | vx-st            UNKNOWN        46:be:82:17:e1:78 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        2e:c1:77:71:b2:c7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        7e:3a:ab:1a:bc:6b <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        f2:9e:18:b5:4d:78 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        2e:6f:19:1a:9b:58 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        b6:80:8d:cb:69:73 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-b fail-mode: secure
     | == vtep-b flows
     |  priority=100,ip actions=ct(table=1)
@@ -156,9 +156,9 @@ Live state snapshot (the same before and after every run above):
     | 	}
     | }
     | == vtep-b vxlan
-    | vx-st            UNKNOWN        ca:45:79:30:2b:8e <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        be:e3:b9:3c:7c:4b <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        52:cb:6d:75:72:dc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        0a:3f:cb:8e:43:49 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        be:7c:25:fe:53:e3 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        f2:a6:6c:a3:a9:a9 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-a routes
     | 10.62.0.0/30 dev a-r1 proto kernel scope link src 10.62.0.1 
     | 10.62.0.8/30 dev a-r2 proto kernel scope link src 10.62.0.9 

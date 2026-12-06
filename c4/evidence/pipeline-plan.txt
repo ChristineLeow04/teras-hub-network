@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 10:45:13 UTC
+2026-12-06 12:27:21 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 50e16bd C4 M3 make_evidence.sh: plan-inventory, render-matches-c3, pipeline-plan, plan-hand-changes
+commit 05042f7 C4 README: list probe_nft_single_vni.sh in the layout table
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,7 +17,7 @@ teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d963
 ## 1. CHECK + RENDER + PLAN through the host wrapper on the network bootstrap built (expect 0 changes, exit 0)
 $ bash c4/pipeline.sh plan
 == C4 pipeline: stage plan
-   commit:       50e16bd
+   commit:       05042f7
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -37,7 +37,7 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 50e16bd
+PLAN  intent c1/intent/teras-hub.yaml @ 05042f7
   = 120 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 wrote c4/build/plan.json
@@ -56,7 +56,7 @@ $ cat c4/build/plan.json
     "routes": "5252539d1fcad4cb286e2ea65ddb19844f5a6df269f2719fc8fbf1bc5a4c4c68"
   },
   "calls_c3_apply": false,
-  "commit": "50e16bd",
+  "commit": "05042f7",
   "intent": "c1/intent/teras-hub.yaml",
   "intent_clean": "yes",
   "unchanged": 120,
@@ -73,6 +73,7 @@ PASS telnet flow added on vtep-a: - delete flow vtep-a/ovs-iot  table=1 priority
 PASS extra route metric 50 on vtep-a: - delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
 PASS VTEP peer rule deleted on vtep-a: + create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]
 PASS extra chain in c3_underlay: ! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)
+PASS two changed nft rules: each one's create and delete printed next to each other (M3 answer 4): + create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]; - delete nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]; + create nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; - delete nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]
 PASS metric 200 -> 250 is one update: ~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 250 -> 200
 PASS missing router route: + create route r1 10.62.255.1/32 via 10.62.0.1
 PASS route not to a VTEP: unexpected: ! unexpected route r2 10.99.0.0/16 via 10.62.0.9  (not managed; not deleted)
@@ -94,20 +95,23 @@ PASS Way 1 leftover netdev c3_iot: - delete nft-table vtep-b/netdev c3_iot  (Way
 PASS extra ovs-iot port: ! unexpected ovs-port vtep-a/ovs-iot/eth9  (not managed; not deleted)
 PASS ovs-vswitchd down: + create ovs-daemon vtep-b/ovs-vswitchd  (not running)   [C3 area]
 PASS TX checksum on: ~ update tx-checksum iot-b/iot-b0  on -> off   [C3 area]
-PASS address missing, address extra: + create address research-a/rs-a0  10.62.10.11/24; ! unexpected address r1/r1-a  10.62.0.99/30 (not managed; not deleted)
+PASS addresses: missing = create; extra on a named interface = delete; on lo or another interface = unexpected: + create address research-a/rs-a0  10.62.10.11/24; - delete address r1/r1-a  10.62.0.99/30; - delete address vtep-b/br-st  192.0.2.1/24; ! unexpected dummy r2/dummy0  (not managed; not deleted); ! unexpected address r2/dummy0  198.51.100.1/24 (not managed; not deleted); ! unexpected address vtep-a/lo  10.62.255.99/32 (not managed; not deleted)
 PASS ip_forward 0 on r2: ~ update sysctl r2 net.ipv4.ip_forward  0 -> 1
+PASS VXLAN renamed (same VNI as an unexpected device): refused: + create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450; ! unexpected vxlan vtep-a/vx-old  (not managed; not deleted) | refused: vxlan vtep-a/vx-st looks like a rename of vx-old: needs rebuild (same VNI 1001; design Q3)
+PASS bridge renamed (same member ports as an unexpected bridge): refused: + create bridge vtep-b/br-rs; ~ update link vtep-b/vb-rs0  master br-old -> br-rs; ~ update link vtep-b/vx-rs  master br-old -> br-rs; ! unexpected bridge vtep-b/br-old  (not managed; not deleted) | refused: bridge vtep-b/br-rs looks like a rename of br-old: needs rebuild (same member ports vb-rs0, vx-rs; design Q3)
+PASS VXLAN missing and an unexpected VXLAN with another VNI: no rename, not refused: + create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450; ! unexpected vxlan vtep-a/vx-new  (not managed; not deleted)
 PASS nft JSON: metainfo and handles stripped: 5 objects in, 4 out
 PASS read-only list: 13 reads accepted, 15 writes refused
 PASS run_read refuses a write: refused to run a command that is not on the read-only list: ovs-vsctl --timeout=2 set-fail-mode ovs-iot standalone
 
-SUMMARY: PASS 33 / FAIL 0
+SUMMARY: PASS 37 / FAIL 0
 (exit=0)
 
 ## 3. PLAN on the live network: changed intents, refusals, lock, no container; live state unchanged (c4/tests/test_plan_live.sh)
 $ bash c4/tests/test_plan_live.sh
 PASS real intent: no changes (exit 0), plan.json written
     | == C4 pipeline: stage plan
-    |    commit:       50e16bd
+    |    commit:       05042f7
     |    intent clean: yes
     |    intent:       c1/intent/teras-hub.yaml
     | -- CHECK 1/3: YANG (c1/validate.py)
@@ -127,7 +131,7 @@ PASS real intent: no changes (exit 0), plan.json written
     | wrote c4/build/routes
     | RENDER OK: c1/intent/teras-hub.yaml
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 50e16bd
+    | PLAN  intent c1/intent/teras-hub.yaml @ 05042f7
     |   = 120 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/plan.json
@@ -193,7 +197,7 @@ PASS real intent: no changes (exit 0), plan.json written
     | PLAN: no changes (exit 0).
 PASS paths swapped: exactly 4 route metric updates, exit 3
     | -- PLAN: c4/build/test-plan/swapped/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/test-plan/swapped/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100
     |   ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200
     |   ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100
@@ -204,7 +208,7 @@ PASS paths swapped: exactly 4 route metric updates, exit 3
     | PLAN: changes pending or unexpected objects (exit 3).
 PASS TCP 23 added: 2 flows to create, refused (policy change needs the C3 diff), exit 1, no plan.json
     | -- PLAN: c4/build/test-plan/telnet/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/test-plan/telnet/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   + create      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   = 120 resources unchanged
@@ -213,7 +217,7 @@ PASS TCP 23 added: 2 flows to create, refused (policy change needs the C3 diff),
     |   - policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554') (design N3)
 PASS implementation nftables: refused by PLAN, exit 1
     | -- PLAN: c4/build/test-plan/nftables/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+    | PLAN  test build c4/build/test-plan/nftables/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   ~ update      link vtep-a/va-iot0  master none -> br-iot   [C3 area]
     |   ~ update      link vtep-a/vx-iot  master none -> br-iot   [C3 area]
     |   ~ update      link vtep-b/vb-iot0  master none -> br-iot   [C3 area]
@@ -222,14 +226,15 @@ PASS implementation nftables: refused by PLAN, exit 1
     | Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
     | PLAN REFUSED (exit 1): 1 reason(s). Nothing will be applied; no plan.json.
     |   - implementation nftables not supported: only openflow (C3 Way 2) is supported until the lecturer answers (design Q7)
-PASS lock held elsewhere: exit 2 after 11 s
-    | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN ERROR: another pipeline run holds /run/c4-pipeline.lock; waited 10 s (exit 2, could not run)
+PASS lock held elsewhere: PLAN in teras-c4 exits 2 after 11 s
+    | PLAN ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)
+PASS lock held in teras-c4: pipeline.sh render (throwaway container) exits 2 after 11 s
+    | LOCK ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)
 PASS no network container: exit 2
     | ERROR: network container c4-no-such-container is not running (create it with: bash c4/bootstrap.sh)
 PASS live state identical before and after (138 lines)
 
-SUMMARY: PASS 7 / FAIL 0
+SUMMARY: PASS 8 / FAIL 0
 (exit=0)
 
 ## 4. Nothing outside c4/build/ was written
