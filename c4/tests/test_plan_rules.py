@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""C4 M3 unit tests for PLAN's comparison (c4/plan.py compare()) and its read-only rule (c4/live.py).
+
+No network: the "live" state is built in memory from what RENDER produces for c1/intent/teras-hub.yaml (a
+network that matches the intent exactly), then one thing is changed per case. Each case checks the exact
+plan lines or refusal reasons. Writes nothing. Run in the pipeline image from the repo root:
+    docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_plan_rules.py
+Exit code: 0 if every case behaved as expected, 1 otherwise.
+"""
+import copy
+import os
+import sys
+
+sys.dont_write_bytecode = True
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(REPO, "c4"))
+sys.path.insert(0, os.path.join(REPO, "c1"))
+
+import constants as K               # noqa: E402
+import live as L                    # noqa: E402
+import plan as P                    # noqa: E402
+import render                       # noqa: E402
+from validate import load_yaml      # noqa: E402
+
+INTENT = load_yaml(os.path.join(REPO, "c1/intent/teras-hub.yaml"))
+RESULTS = {"PASS": 0, "FAIL": 0}
+
+
+def report(ok, name, detail):
+    key = "PASS" if ok else "FAIL"
+    RESULTS[key] += 1
+    print(f"{key} {name}: {detail}")
+
+
+def rendered(data):
+    """What plan.py loads from c4/build/, computed in memory."""
+    desired = render.render_desired_state(data)
+    routes = render.render_routes(data)
+    nft = {v: obj["nftables"] for v, obj in render.render_nft(data).items()}
+    flows = render.render_flows(data)
+    apply_env = {k: v for k, v, _q in render.render_apply_env(data)}
+    policy = {k: v for k, v, _q in render.render_policy_env(data)}
+    return desired, routes, nft, len(flows), apply_env, policy
+
+
+def perfect_live(desired, routes, nft):
+    """A live state that matches the desired state exactly (the shape live.read_live() returns)."""
+    live = {"namespaces": list(desired["namespaces"]), "links": {}, "addresses": {}, "routes": {},
+            "sysctls": {}, "ovs": {}, "nft": {}, "tx_checksum": {}}
+    for ns in desired["namespaces"]:
+        live["links"][ns] = {}
+        live["addresses"][ns] = []
+        live["routes"][ns] = [{"dst": "10.62.0.0/30", "gateway": None, "metric": None, "protocol": "kernel",
+                               "dev": "x"}]
+    for x in desired["links"]:
+        live["links"][x["ns"]][x["name"]] = {"kind": x["kind"], "mtu": x["mtu"] or 1500, "master": x["master"],
+                                             "up": True, "vxlan": copy.deepcopy(x["vxlan"])}
+    for a in desired["addresses"]:
+        live["addresses"][a["ns"]].append((a["dev"], a["address"]))
+    for ns, dst, gw, metric in routes:
+        live["routes"][ns].append({"dst": dst, "gateway": gw, "metric": metric, "protocol": None, "dev": "x"})
+    for s in desired["sysctls"]:
+        live["sysctls"][(s["ns"], s["key"])] = s["value"]
+    for o in desired["c3"]["ovs"]:
+        live["links"][o["vtep"]][o["bridge"]] = {"kind": "tun", "mtu": 1450, "master": None, "up": True,
+                                                 "vxlan": None}
+        live["links"][o["vtep"]][K.OVS_DATAPATH_DEVICE] = {"kind": "tun", "mtu": 1500, "master": None,
+                                                           "up": False, "vxlan": None}
+        live["ovs"][o["vtep"]] = {"ovsdb": True, "vswitchd": True, "bridges": [o["bridge"]], "fail_mode": "secure",
+                                  "controller": [], "datapath_type": "netdev", "ports": list(o["ports"]),
+                                  "flow_diff": []}
+        live["nft"][o["vtep"]] = (["inet c3_underlay"], copy.deepcopy(nft[o["vtep"]]))
+    for t in desired["c3"]["tx_checksum_off"]:
+        live["tx_checksum"][(t["ns"], t["dev"])] = "off"
+    return live
+
+
+BASE = rendered(INTENT)
+
+
+def run(change_live=None, data=None, c3_policy=None, apply_env=None):
+    """compare() on the real intent (or data), with one change to the perfect live state."""
+    desired, routes, nft, nflows, env, policy = rendered(data) if data is not None else copy.deepcopy(BASE)
+    live = perfect_live(*copy.deepcopy(BASE[:3]))
+    if change_live:
+        change_live(live)
+    plan = P.compare(desired, routes, nft, nflows, apply_env or env, policy,
+                     c3_policy if c3_policy is not None else dict(BASE[5]), live)
+    return plan
+
+
+def lines(plan):
+    out = []
+    for a in plan.actions:
+        sym, word = P.OPS[a["op"]]
+        out.append(f"{sym} {word} {a['kind']} {a['key']}" + (f"  {a['detail']}" if a["detail"] else "")
+                   + ("   [C3 area]" if a["area"] == "C3" else ""))
+    return out
+
+
+def expect(name, plan, want_lines, refusals=()):
+    """The plan must have exactly want_lines (as printed, without padding) and the refusals containing
+    each text in refusals (and no other refusal)."""
+    got = lines(plan)
+    ok = got == list(want_lines) and len(plan.refusals) == len(refusals) and \
+        all(any(t in r for r in plan.refusals) for t in refusals)
+    detail = "; ".join(got) if got else "no changes"
+    if plan.refusals:
+        detail += " | refused: " + " || ".join(plan.refusals)
+    report(ok, name, detail)
+
+
+# 1. A network that matches the intent: nothing to do.
+p = run()
+expect("live equals intent", p, [])
+report(p.unchanged > 100, "unchanged count", f"{p.unchanged} resources unchanged")
+
+# 2. The five hand changes of plan section 5.8 / DESIGN section 8: exactly one line each.
+def standalone(live): live["ovs"]["vtep-b"]["fail_mode"] = "standalone"
+expect("fail-mode standalone on vtep-b", run(standalone),
+       ["~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]"])
+
+TELNET = "table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL"
+def telnet(live): live["ovs"]["vtep-a"]["flow_diff"] = [("-", TELNET)]
+expect("telnet flow added on vtep-a", run(telnet), [f"- delete flow vtep-a/ovs-iot  {TELNET}   [C3 area]"])
+
+def metric50(live):
+    live["routes"]["vtep-a"].append({"dst": "10.62.255.2/32", "gateway": "10.62.0.10", "metric": 50,
+                                     "protocol": None, "dev": "a-r2"})
+expect("extra route metric 50 on vtep-a", run(metric50),
+       ["- delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50"])
+
+def no_peer_rule(live):
+    objs = live["nft"]["vtep-a"][1]
+    objs[:] = [o for o in objs if not ("rule" in o and o["rule"]["comment"] == K.NFT_PEER_COMMENT)]
+expect("VTEP peer rule deleted on vtep-a", run(no_peer_rule),
+       ['+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]'])
+
+def extra_chain(live):
+    live["nft"]["vtep-a"][1].append({"chain": {"family": "inet", "table": "c3_underlay", "name": "extra"}})
+expect("extra chain in c3_underlay", run(extra_chain),
+       ["! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)"])
+
+# 3. Routes: a metric change on the same gateway is one update (Q6); a missing route is created.
+def metric250(live):
+    for r in live["routes"]["vtep-a"]:
+        if r["gateway"] == "10.62.0.10":
+            r["metric"] = 250
+expect("metric 200 -> 250 is one update", run(metric250),
+       ["~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 250 -> 200"])
+
+def no_r1_route(live):
+    live["routes"]["r1"] = [r for r in live["routes"]["r1"] if r["dst"] != "10.62.255.1/32"]
+expect("missing router route", run(no_r1_route), ["+ create route r1 10.62.255.1/32 via 10.62.0.1"])
+
+def other_route(live):
+    live["routes"]["r2"].append({"dst": "10.99.0.0/16", "gateway": "10.62.0.9", "metric": None, "protocol": None,
+                                 "dev": "r2-a"})
+expect("route not to a VTEP: unexpected", run(other_route),
+       ["! unexpected route r2 10.99.0.0/16 via 10.62.0.9  (not managed; not deleted)"])
+
+# 4. Devices: unexpected ones are reported, never deleted (N5); bridges are created; veths need a rebuild.
+def rogue(live):
+    live["links"]["r2"]["rogue"] = {"kind": "vxlan", "mtu": 1500, "master": None, "up": False, "vxlan": {}}
+expect("rogue VXLAN in r2", run(rogue), ["! unexpected vxlan r2/rogue  (not managed; not deleted)"])
+
+def no_bridge(live): del live["links"]["vtep-b"]["br-rs"]
+expect("bridge missing: create", run(no_bridge), ["+ create bridge vtep-b/br-rs"])
+
+def no_veth(live): del live["links"]["r1"]["r1-a"]
+expect("veth missing: needs rebuild", run(no_veth), [], refusals=["needs rebuild: veth interface r1-a"])
+
+def no_ns(live):
+    live["namespaces"].remove("research-b")
+expect("namespace missing: needs rebuild", run(no_ns), [], refusals=["needs rebuild: namespace research-b"])
+
+def extra_ns(live):
+    live["namespaces"].append("c4-probe")
+    live["links"]["c4-probe"] = {}
+expect("extra namespace", run(extra_ns), ["! unexpected namespace c4-probe  (not managed; not deleted)"])
+
+def link_attrs(live):
+    live["links"]["vtep-a"]["va-st0"]["master"] = None
+    live["links"]["vtep-a"]["va-iot0"]["master"] = "br-iot"
+    live["links"]["startup-a"]["st-a0"]["mtu"] = 1500
+    live["links"]["vtep-b"]["vx-rs"]["up"] = False
+expect("master, mtu, down", run(link_attrs),
+       ["~ update link startup-a/st-a0  mtu 1500 -> 1450",
+        "~ update link vtep-a/va-st0  master none -> br-st",
+        "~ update link vtep-b/vx-rs  down -> up",
+        "~ update link vtep-a/va-iot0  master br-iot -> none   [C3 area]"])
+
+# 5. VXLAN: a VNI change is delete and re-create (probe 3).
+d = copy.deepcopy(INTENT)
+d["tenants"]["tenant"][0]["vni"] = 1005
+d["access-policy"]["allowed-vni"] = [1005, 1002, 1003]
+p = run(data=d, c3_policy=dict(BASE[5]))
+want = ["~ update vxlan vtep-a/vx-st  id 1001 -> 1005 (delete and re-create)",
+        "~ update vxlan vtep-b/vx-st  id 1001 -> 1005 (delete and re-create)"]
+# The nft VNI set changes too (C3 area), and the rendered ALLOWED_VNIS differs from c3/policy.env: refused (N3).
+report(lines(p)[:2] == want and any("policy change needs c3-policy-env-override.diff" in r for r in p.refusals)
+       and any("ALLOWED_VNIS" in r for r in p.refusals),
+       "VNI 1001 -> 1005", "; ".join(lines(p)) + " | refused: " + " || ".join(p.refusals))
+
+# 6. Policy change while C3's apply.sh cannot read POLICY_ENV (N3, P3).
+d = copy.deepcopy(INTENT)
+d["access-policy"]["restricted-tenant"][0]["allow"].append({"name": "telnet", "protocol": "tcp", "port": 23})
+ADD23 = "table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL"
+def missing23(live):
+    for v in ("vtep-a", "vtep-b"):
+        live["ovs"][v]["flow_diff"] = [("+", ADD23)]
+p = run(missing23, data=d)
+expect("TCP 23 added: refused", p,
+       [f"+ create flow vtep-a/ovs-iot  {ADD23}   [C3 area]", f"+ create flow vtep-b/ovs-iot  {ADD23}   [C3 area]"],
+       refusals=["policy change needs c3-policy-env-override.diff (C3)"])
+report("IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554')" in p.refusals[0] if p.refusals else False,
+       "TCP 23 refusal names the key", p.refusals[0] if p.refusals else "no refusal")
+K.C3_POLICY_ENV_SUPPORTED = True
+p = run(missing23, data=d)
+K.C3_POLICY_ENV_SUPPORTED = False
+report(not p.refusals and len(p.changes()) == 2, "TCP 23 with C3_POLICY_ENV_SUPPORTED True: not refused",
+       "; ".join(lines(p)) or "no changes")
+
+# A C3-area change with the policy values equal to c3/policy.env is not refused (APPLY calls C3's script as is).
+expect("C3-area change, policy equal: not refused", run(standalone),
+       ["~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]"])
+
+# Re-creating vx-iot schedules C3's script too (N12): with a differing policy, refused.
+def vxiot_remote(live): live["links"]["vtep-a"]["vx-iot"]["vxlan"]["remote"] = "10.62.255.9"
+p = run(vxiot_remote, c3_policy=dict(BASE[5], IOT_ALLOWED_TCP_PORTS="80"))
+expect("vx-iot re-created, policy differs: refused (N12)", p,
+       ["~ update vxlan vtep-a/vx-iot  remote 10.62.255.9 -> 10.62.255.2 (delete and re-create)"],
+       refusals=["policy change needs c3-policy-env-override.diff (C3)"])
+
+# 7. Fields C3 hard-codes, nftables, and every reason printed at once (N11).
+d = copy.deepcopy(INTENT)
+d["underlay"]["vxlan-dstport"] = 4790
+def no_ns2(live): live["namespaces"].remove("r2")
+p = run(no_ns2, data=d)
+report(len(p.refusals) == 2 and any("not supported by C3's apply.sh; needs a C3 change: underlay vxlan-dstport is 4790"
+                                    in r for r in p.refusals)
+       and any("needs rebuild: namespace r2" in r for r in p.refusals),
+       "dstport 4790 + missing r2: both reasons", " || ".join(p.refusals))
+p = run(apply_env={"IMPLEMENTATION": "nftables", "STATEFUL": "1"})
+expect("implementation nftables: refused", p, [], refusals=["implementation nftables not supported"])
+
+# 8. Other C3-area objects.
+def c3iot(live): live["nft"]["vtep-b"][0].append("netdev c3_iot")
+expect("Way 1 leftover netdev c3_iot", run(c3iot),
+       ["- delete nft-table vtep-b/netdev c3_iot  (Way 1 leftover; C3's apply.sh deletes it)   [C3 area]"])
+
+def extra_port(live): live["ovs"]["vtep-a"]["ports"].append("eth9")
+expect("extra ovs-iot port", run(extra_port), ["! unexpected ovs-port vtep-a/ovs-iot/eth9  (not managed; not deleted)"])
+
+def vswitchd_down(live):
+    live["ovs"]["vtep-b"].update({"vswitchd": False, "flow_diff": None})
+expect("ovs-vswitchd down", run(vswitchd_down), ["+ create ovs-daemon vtep-b/ovs-vswitchd  (not running)   [C3 area]"])
+
+def tx_on(live): live["tx_checksum"][("iot-b", "iot-b0")] = "on"
+expect("TX checksum on", run(tx_on), ["~ update tx-checksum iot-b/iot-b0  on -> off   [C3 area]"])
+
+def addrs(live):
+    live["addresses"]["research-a"] = [(d, a) for d, a in live["addresses"]["research-a"] if d != "rs-a0"]
+    live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))
+expect("address missing, address extra", run(addrs),
+       ["+ create address research-a/rs-a0  10.62.10.11/24",
+        "! unexpected address r1/r1-a  10.62.0.99/30 (not managed; not deleted)"])
+
+def ipfwd(live): live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
+expect("ip_forward 0 on r2", run(ipfwd), ["~ update sysctl r2 net.ipv4.ip_forward  0 -> 1"])
+
+# 9. live.py: nft JSON is compared without metainfo and handles.
+raw = [{"metainfo": {"version": "1.0.9"}}] + [
+    {k: dict(body, handle=i + 1)} for i, o in enumerate(BASE[2]["vtep-a"]) for k, body in o.items()]
+report(L._strip_nft(raw) == BASE[2]["vtep-a"], "nft JSON: metainfo and handles stripped",
+       f"{len(raw)} objects in, {len(L._strip_nft(raw))} out")
+
+# 10. live.py refuses every command that is not on the read-only list.
+reads = [["ip", "netns", "list"], ["ip", "-n", "vtep-a", "-d", "-j", "link", "show"],
+         ["ip", "-n", "r1", "-4", "-j", "addr", "show"], ["ip", "-n", "r1", "-j", "route", "show"],
+         ["ip", "netns", "exec", "vtep-a", "nft", "-j", "list", "tables"],
+         ["ip", "netns", "exec", "vtep-a", "nft", "-j", "-s", "list", "table", "inet", "c3_underlay"],
+         ["ip", "netns", "exec", "iot-a", "ethtool", "-k", "iot-a0"],
+         ["ip", "netns", "exec", "r1", "sysctl", "-n", "net.ipv4.ip_forward"],
+         ["ovs-appctl", "-t", "ovs-vswitchd", "version"], ["ovs-vsctl", "--timeout=2", "list-br"],
+         ["ovs-vsctl", "--timeout=2", "get-fail-mode", "ovs-iot"],
+         ["ovs-vsctl", "--timeout=2", "get", "bridge", "ovs-iot", "datapath_type"],
+         ["ovs-ofctl", "-O", "OpenFlow13", "diff-flows", "ovs-iot", "c4/build/ovs-iot.flows"]]
+writes = [["ip", "-n", "vtep-a", "route", "replace", "10.62.255.2/32", "via", "10.62.0.10"],
+          ["ip", "-n", "vtep-a", "link", "set", "vx-st", "down"], ["ip", "netns", "add", "x"],
+          ["ip", "-n", "vtep-a", "addr", "add", "10.0.0.1/24", "dev", "lo"],
+          ["ip", "netns", "exec", "vtep-a", "nft", "-f", "/tmp/x.nft"],
+          ["ip", "netns", "exec", "vtep-a", "nft", "flush", "table", "inet", "c3_underlay"],
+          ["ip", "netns", "exec", "iot-a", "ethtool", "-K", "iot-a0", "tx", "off"],
+          ["ip", "netns", "exec", "r1", "sysctl", "-w", "net.ipv4.ip_forward=0"],
+          ["ovs-vsctl", "--timeout=2", "set-fail-mode", "ovs-iot", "standalone"],
+          ["ovs-vsctl", "--timeout=2", "del-br", "ovs-iot"],
+          ["ovs-vsctl", "--timeout=2", "set", "bridge", "ovs-iot", "fail-mode=secure"],
+          ["ovs-ofctl", "-O", "OpenFlow13", "add-flow", "ovs-iot", "priority=1,actions=drop"],
+          ["ovs-ofctl", "-O", "OpenFlow13", "replace-flows", "ovs-iot", "f"],
+          ["ovs-appctl", "-t", "ovs-vswitchd", "exit"], ["sh", "-c", "true"]]
+bad_reads = [r for r in reads if not L.is_read_only(r)]
+bad_writes = [w for w in writes if L.is_read_only(w)]
+report(not bad_reads and not bad_writes, "read-only list",
+       f"{len(reads)} reads accepted, {len(writes)} writes refused" if not bad_reads and not bad_writes
+       else f"reads refused: {bad_reads}; writes accepted: {bad_writes}")
+try:
+    L.run_read(["ovs-vsctl", "--timeout=2", "set-fail-mode", "ovs-iot", "standalone"])
+    report(False, "run_read refuses a write", "it ran")
+except L.LiveError as e:
+    report(True, "run_read refuses a write", str(e))
+
+print()
+print(f"SUMMARY: PASS {RESULTS['PASS']} / FAIL {RESULTS['FAIL']}")
+sys.exit(0 if RESULTS["FAIL"] == 0 else 1)
