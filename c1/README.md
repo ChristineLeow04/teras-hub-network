@@ -17,7 +17,7 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
 | `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done: 4 rules; 1 needs schema data (M5) |
-| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (24), `run_tests.sh` | M3 done; M5 |
+| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (29), `run_tests.sh` | M3 done; M5 |
 | `tests/semantic/` | `bad-*.yaml` per semantic rule case (6), `run_semantic_tests.sh` | M4 done |
 | `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
 | `evidence/` | real output only | per milestone |
@@ -99,6 +99,26 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 | link `prefix-length` range 8..31 | YANG, link `end` | /31 is a valid point-to-point network (RFC 3021), as decided for hosts |
 | `vxlan-dstport` range 1..65535 | YANG, underlay | the same range as the existing `port` leaf |
 
+## Schema revisions
+
+Every schema change from M5 onwards is a new dated `revision`. The previous module is copied to `yang/old/` first,
+and `bash c1/make_evidence.sh schema-update` saves the output of `pyang --check-update-from` to
+`evidence/schema-update.txt`.
+
+`--check-update-from` reports every change that is not backward compatible (RFC 7950 section 11) as an error: a new
+`must`, a new mandatory leaf, a new `unique`, a changed base type. Revision 2026-12-06 (M5) makes such changes on
+purpose, so that check exits 1 and each error is explained in the M5 report. This is acceptable **now** because the
+module has never been released: no teammate, script or intent file depends on revision 2026-12-05. Where C2 gives a
+natural value, a new leaf has a default instead of `mandatory` (`mtu` 1450, `vxlan-dstport` 4789), so older intent
+files are not broken by it.
+
+**After the first push**, teammates' intent files and C4's pipeline depend on the module. A change that tightens a rule
+can then reject an intent that was valid yesterday, so it needs a new revision, the `--check-update-from` evidence,
+and a heads-up to the group (who is affected and what to change) before it is merged.
+
+`--check-update-from` does not catch everything: it did not report that the OVS bridge `name` went from `short-name`
+(1 to 32 characters) to `if-name` (1 to 15), because both are strings. Review the diff of each revision by hand too.
+
 ## Evidence
 
 All evidence files are written by `bash c1/make_evidence.sh` (Git Bash or any bash with Docker). Every `$ ` line is the
@@ -113,7 +133,7 @@ exact command that ran, followed by its output and exit code. Each file also rec
 | `evidence/validate-good.txt` | the intent is VALID with no network (libyang 2 and 3), and the JSON yanglint checks |
 | `evidence/schema-tests.txt` | schema tests on libyang 2.1.148 and 3.12.2: each bad file rejected for its own rule, with the expected error count |
 | `evidence/semantic-tests.txt` | semantic tests on libyang 2 and 3: each bad file is YANG-valid and fails only its own rule |
-| `evidence/schema-update.txt` | `pyang --check-update-from` against the previous revision in `yang/old/` |
+| `evidence/schema-update.txt` | `pyang --check-update-from` against the previous revision in `yang/old/` (see "Schema revisions") |
 | `evidence/libyang-versions.txt` | Alpine 3.20–3.22 package only libyang 2.1.148; Debian 13 has 3.12.2 (for ADR-001) |
 
 ## Decisions

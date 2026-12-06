@@ -17,7 +17,7 @@ module teras-hub-intent {
 
   revision 2026-12-06 {
     description
-      "M5: links and names.
+      "M5: links, names and the IoT allow list.
        - underlay: router list, link list (two ends, each with node,
          interface, address and prefix length), vxlan-dstport
          (default 4789); a path's name is now a leafref to a router.
@@ -25,8 +25,11 @@ module teras-hub-intent {
          host has its vtep, interface and vtep-port.
        - New typedef if-name (1 to 15 characters, the Linux limit);
          link interfaces, tenant names and the OVS bridge name use it.
-         Each OVS bridge names its tenant; with openflow, building-iot
-         must use ovs-iot.
+         Each OVS bridge names its tenant.
+       - access-policy: building-iot must be a restricted tenant and
+         use ovs-iot with openflow; every restricted tenant must allow
+         arp and icmp; udp is refused (C3 enforces only TCP ports);
+         allow entries are unique by protocol and port.
        These rules are stricter than revision 2026-12-05. The module
        had not been released, so no existing intent depends on it.";
   }
@@ -327,6 +330,11 @@ module teras-hub-intent {
         "OpenFlow without connection tracking allows the
          source-port-554 bypass (see ADR-003).";
     }
+    must "restricted-tenant[tenant = 'building-iot']" {
+      error-message
+        "building-iot must be a restricted tenant (only its allow
+         list may reach it).";
+    }
     must "implementation != 'openflow'"
        + " or /ovs/bridge[name = 'ovs-iot'][tenant = 'building-iot']" {
       error-message
@@ -364,6 +372,16 @@ module teras-hub-intent {
     }
     list restricted-tenant {
       key "tenant";
+      must "allow[protocol = 'arp']" {
+        error-message
+          "A restricted tenant must allow arp (C3 always allows ARP,
+           so the network can be tested and monitored).";
+      }
+      must "allow[protocol = 'icmp']" {
+        error-message
+          "A restricted tenant must allow icmp (C3 always allows ICMP,
+           so the network can be tested and monitored).";
+      }
       description
         "Tenants that only allow the listed traffic.";
       leaf tenant {
@@ -375,6 +393,7 @@ module teras-hub-intent {
       }
       list allow {
         key "name";
+        unique "protocol port";
         min-elements 1;
         description
           "Allowed traffic. Everything else is dropped.";
@@ -403,6 +422,10 @@ module teras-hub-intent {
             }
           }
           mandatory true;
+          must ". != 'udp'" {
+            error-message
+              "C3 enforces only TCP ports, so udp cannot be allowed.";
+          }
           description
             "Protocol.";
         }

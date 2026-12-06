@@ -5,7 +5,9 @@
 # run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
 # and exactly as many lines starting with 'libyang err' as the '# errors:' number.
 # expect: The startup, research and building-iot tenants are required.
-# errors: 1
+# expect: building-iot must be a restricted tenant (only its allow list may reach it).
+# Why 2: both errors report the same missing tenant: the required-tenants must and the restricted-tenant must (which always fires when building-iot has no restricted-tenant entry, and that entry cannot stay without the tenant).
+# errors: 2
 
 underlay:
   vtep:

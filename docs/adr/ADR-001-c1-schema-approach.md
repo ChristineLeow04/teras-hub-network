@@ -75,6 +75,13 @@ and both versions reject them.
   Rules YANG can't express (subnet arithmetic, symmetric peering) need a separate `semantic_check.py`.
   "R1 and R2 are separate paths" needs schema data the intent does not hold yet (links or next hops). It is recorded
   as "needs schema data" and will be revisited in milestone M5. We stay one major libyang version behind the course.
+- Revisions: from M5 (revision 2026-12-06) every schema change is a new revision, with the previous module in
+  `c1/yang/old/` and `pyang --check-update-from` saved to `c1/evidence/schema-update.txt`. M5 tightens rules on
+  purpose (new `must`s, mandatory leaves and a `unique`), which that check reports as errors. This is acceptable only
+  because the module had not been released. After the first push, a tightening needs a new revision plus a heads-up
+  to the group, because it can reject intent files that teammates and C4 already rely on (see `c1/README.md`,
+  "Schema revisions"). The check does not catch every tightening (it missed a 32 to 15 character limit), so each
+  revision's diff is also reviewed by hand.
 - We would change this decision if: the lecturer requires standard IETF/OpenConfig models; we adopt a
   NETCONF/RESTCONF server that needs them; libyang 2 and 3 disagree about an intent in either direction (one accepts
   what the other rejects; the reference runs would show it) and the module cannot be written to work the same on both;
