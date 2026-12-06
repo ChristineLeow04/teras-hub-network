@@ -7,7 +7,7 @@
 #      c2/setup_underlay.sh (8 lines today; the count is checked so a change in C2 is noticed).
 #   3. apply.env: exactly IMPLEMENTATION=openflow and STATEFUL=1 (the intent has implementation: openflow and
 #      stateful: true; C3's documented command is STATEFUL=1 sh c3/way2-openflow/apply.sh).
-#   4. Same intent twice: byte-identical files.
+#   4. Same intent twice: byte-identical files (all 7, including the M3 desired state and comparison files).
 #   5. Intent with the two paths swapped (r2 primary 100, r1 backup 200): only the four VTEP route metrics change.
 #   6. Intent with TCP 23 added to building-iot: only IOT_ALLOWED_TCP_PORTS changes ("23 554").
 #   7. Intent with a second restricted tenant: refused, nothing written. (If CHECK rejects it first, that is
@@ -78,7 +78,7 @@ else bad "apply.env is not exactly IMPLEMENTATION=openflow, STATEFUL=1"; show "$
 # 4. Same intent twice.
 render_to "$INTENT" "$T/again"
 same=yes
-for f in policy.env apply.env routes; do cmp -s "$T/real/$f" "$T/again/$f" || same="no ($f differs)"; done
+for f in policy.env apply.env routes desired-state.json ovs-iot.flows nft/vtep-a.c3_underlay.json nft/vtep-b.c3_underlay.json; do cmp -s "$T/real/$f" "$T/again/$f" || same="no ($f differs)"; done
 [ "$same" = yes ] && ok "two renders of the same intent are byte-identical" || bad "two renders differ: $same"
 
 # Changed copies of the intent (written with PyYAML into $T; IP addresses stay strings).

@@ -142,6 +142,50 @@ allow += [{"name": "telnet", "protocol": "tcp", "port": 23}, {"name": "rtsp-agai
 p = policy(d)
 report(p["IOT_ALLOWED_TCP_PORTS"] == "23 554", "tcp ports sorted, unique", f'IOT_ALLOWED_TCP_PORTS="{p["IOT_ALLOWED_TCP_PORTS"]}"')
 
+# 9. M3: exactly one OVS bridge, for the restricted tenant.
+d = copy.deepcopy(BASE)
+d["ovs"]["bridge"].append({"name": "ovs-st", "tenant": "startup", "fail-mode": "secure"})
+expect_refused("two OVS bridges", d, "exactly 1 OVS bridge is supported")
+d = copy.deepcopy(BASE)
+d["ovs"]["bridge"][0]["tenant"] = "startup"
+expect_refused("OVS bridge for another tenant", d, "exactly 1 OVS bridge is supported")
+
+# 10. M3: ovs-iot.flows follows C3's two branches and the TCP ports.
+flows = render.render_flows(BASE)
+report(flows[-2:] == ["table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL",
+                      "table=1,priority=0,actions=drop"] and len(flows) == 8,
+       "flows, stateful, port 554", f"{len(flows)} flows, last two {flows[-2:]}")
+d = copy.deepcopy(BASE)
+d["access-policy"]["stateful"] = False
+d["access-policy"]["restricted-tenant"][0]["allow"].append({"name": "telnet", "protocol": "tcp", "port": 23})
+flows = render.render_flows(d)
+want = ["priority=300,arp,actions=NORMAL", "priority=300,icmp,actions=NORMAL",
+        "priority=300,tcp,tp_dst=23,actions=NORMAL", "priority=300,tcp,tp_src=23,actions=NORMAL",
+        "priority=300,tcp,tp_dst=554,actions=NORMAL", "priority=300,tcp,tp_src=554,actions=NORMAL",
+        "priority=0,actions=drop"]
+report(flows == want, "flows, stateless, ports 23 554", f"{flows}")
+
+# 11. M3: nft comparison file: peer from accept-vxlan-from, VNIs sorted, C3's comments.
+nft = render.render_nft(BASE)
+rules = [o["rule"] for o in nft["vtep-a"]["nftables"] if "rule" in o]
+peer = rules[0]["expr"][1]["match"]["right"]
+vnis = rules[1]["expr"][1]["match"]["right"]
+report(peer == "10.62.255.2" and vnis == {"set": [1001, 1002, 1003]}
+       and [r["comment"] for r in rules] == ["c3: VXLAN from unknown VTEP", "c3: unknown VNI"],
+       "nft vtep-a: peer 10.62.255.2, VNIs 1001-1003", f"peer {peer}, vnis {vnis}")
+
+# 12. M3: desired state: the restricted tenant's ports have no kernel master under openflow; others do.
+ds = render.render_desired_state(BASE)
+links = {(x["ns"], x["name"]): x for x in ds["links"]}
+ok = (links[("vtep-a", "va-iot0")]["master"] is None and links[("vtep-a", "vx-iot")]["master"] is None
+      and links[("vtep-a", "va-st0")]["master"] == "br-st"
+      and links[("vtep-b", "vx-rs")]["vxlan"] == {"id": 1002, "local": "10.62.255.2", "remote": "10.62.255.1",
+                                                  "port": 4789})
+report(ok, "desired state: masters and VXLAN", f"va-iot0 {links[('vtep-a', 'va-iot0')]['master']}, "
+       f"va-st0 {links[('vtep-a', 'va-st0')]['master']}, vtep-b vx-rs {links[('vtep-b', 'vx-rs')]['vxlan']}")
+report(len(ds["namespaces"]) == 10 and ds["c3"]["ovs"][1]["ports"] == ["vb-iot0", "vx-iot"],
+       "desired state: 10 namespaces, vtep-b ovs-iot ports", f"{ds['namespaces']}, {ds['c3']['ovs'][1]['ports']}")
+
 print()
 print(f"SUMMARY: PASS {RESULTS['PASS']} / FAIL {RESULTS['FAIL']}")
 sys.exit(0 if RESULTS["FAIL"] == 0 else 1)

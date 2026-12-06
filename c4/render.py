@@ -7,11 +7,15 @@ Usage (from the repo root, inside the pipeline image; c4/run.sh runs CHECK first
         OUTDIR  output folder (default c4/build); must be c4/build or a folder inside it
 
 It runs the C1 gate again itself (validate + semantic_check), so it never renders a rejected intent,
-even when started without c4/run.sh. Files written (M2):
-    policy.env  C3's 7 keys (c4/constants.py POLICY_ENV_KEYS), in the format c3/policy.env uses
-    apply.env   IMPLEMENTATION=openflow|nftables and STATEFUL=1|0, from access-policy/implementation and
-                access-policy/stateful (APPLY reads only files in c4/build/, never the intent)
-    routes      one route per line: "<namespace> <destination> via <gateway> [metric <n>]"
+even when started without c4/run.sh. Files written:
+    policy.env          C3's 7 keys (c4/constants.py POLICY_ENV_KEYS), in the format c3/policy.env uses (M2)
+    apply.env           IMPLEMENTATION=openflow|nftables and STATEFUL=1|0, from access-policy/implementation and
+                        access-policy/stateful (APPLY reads only files in c4/build/, never the intent) (M2)
+    routes              one route per line: "<namespace> <destination> via <gateway> [metric <n>]" (M2)
+    desired-state.json  namespaces, interfaces (kind, MTU, master, VXLAN id/local/remote/port), addresses,
+                        router sysctls, and the C3 area's expected OVS settings and values (M3)
+    ovs-iot.flows       COMPARISON ONLY: the flow table C3's apply.sh writes (design N1) (M3)
+    nft/<vtep>.c3_underlay.json  COMPARISON ONLY: the inet c3_underlay table, as "nft -j -s" lists it (M3)
 
 Rules (design review 2026-12-06):
     - VTEP "A" and "B" are the two VTEP names in sorted order. More (or fewer) than two VTEPs is refused.
@@ -23,6 +27,7 @@ Rules (design review 2026-12-06):
       address on the link between this VTEP and that router, with the path's metric.
       Router routes: on each path router, to each VTEP's address /32, via that VTEP's address on their link
       (no metric). Routers that are not on a path get no routes.
+    - Exactly one OVS bridge, and it must carry the restricted tenant (C3's apply.sh builds one, ovs-iot) (M3).
 Output is sorted and has no timestamps, so the same intent always gives the same bytes.
 
 Exit codes (pipeline scheme, see c4/run.sh): 0 = rendered, 1 = intent rejected by CHECK or refused by
@@ -30,6 +35,7 @@ RENDER (nothing written), 2 = could not run (bad arguments, missing file, OUTDIR
 unexpected error: a crash is reported as 2, never as 1, so it cannot be mistaken for a refusal).
 """
 import ipaddress
+import json
 import os
 import re
 import sys
@@ -161,6 +167,141 @@ def render_routes(data):
     return sorted(routes, key=lambda r: (r[0], r[1], -1 if r[3] is None else r[3], r[2]))
 
 
+def _ovs_bridge(data, tenant):
+    """The one OVS bridge, which must carry the restricted tenant (C3 builds one bridge, ovs-iot)."""
+    bridges = _list(data.get("ovs", {}).get("bridge"))
+    if len(bridges) != 1 or bridges[0].get("tenant") != tenant["name"]:
+        names = ", ".join(f"{b.get('name')} (tenant {b.get('tenant')})" for b in bridges)
+        raise RenderRefused(f"exactly 1 OVS bridge is supported, for the restricted tenant {tenant['name']} "
+                            f"(C3's apply.sh builds one bridge), the intent has {len(bridges)}: {names}")
+    return bridges[0]
+
+
+def _iot_host_on(tenant, vtep):
+    """The restricted tenant's one host on this VTEP (exactly one, checked by _port_on)."""
+    _port_on(tenant, vtep)
+    return [h for h in _list(tenant.get("host")) if h["vtep"] == vtep["name"]][0]
+
+
+def _link(ns, name, kind, mtu=None, master=None, vxlan=None):
+    """One interface in the desired state. mtu None = not checked; master None = must have no master."""
+    return {"ns": ns, "name": name, "kind": kind, "mtu": mtu, "master": master, "vxlan": vxlan}
+
+
+def render_desired_state(data):
+    """Desired state of every object PLAN compares, except routes (in "routes") and the C3 area's flows and
+    nft rules (in the comparison-only files). Lists are sorted, so the same intent gives the same bytes."""
+    a, b = _vteps(data)
+    vteps = (a, b)
+    underlay = data.get("underlay", {})
+    tenants = _list(data.get("tenants", {}).get("tenant"))
+    policy = data.get("access-policy", {})
+    implementation = policy.get("implementation", "openflow")
+    dstport = int(underlay.get("vxlan-dstport", 4789))
+    iot, _policy = _restricted_tenant(data)
+    ovs_bridge = _ovs_bridge(data, iot)
+    routers = [r["name"] for r in _list(underlay.get("router"))]
+
+    namespaces = [v["name"] for v in vteps] + routers + [h["name"] for t in tenants for h in _list(t.get("host"))]
+    links = [_link(ns, K.LOOPBACK, "loopback") for ns in namespaces]
+    addresses = [{"ns": ns, "dev": K.LOOPBACK, "address": K.LOOPBACK_ADDRESS} for ns in namespaces]
+    for v in vteps:
+        addresses.append({"ns": v["name"], "dev": K.LOOPBACK, "address": f"{v['address']}/{K.VTEP_PREFIX_LEN}"})
+    for link in _list(underlay.get("link")):
+        for end in _list(link.get("end")):
+            links.append(_link(end["node"], end["interface"], "veth"))
+            addresses.append({"ns": end["node"], "dev": end["interface"],
+                              "address": f"{end['address']}/{int(end['prefix-length'])}"})
+    for t in tenants:
+        mtu = int(t.get("mtu", 1450))
+        in_ovs = t["name"] == iot["name"] and implementation == "openflow"   # Way 2: ports are in ovs-iot
+        master = None if in_ovs else t["bridge"]
+        for v in vteps:
+            other = b if v is a else a
+            links.append(_link(v["name"], t["bridge"], "bridge"))
+            links.append(_link(v["name"], t["vxlan-interface"], "vxlan", mtu, master,
+                               {"id": int(t["vni"]), "local": v["address"], "remote": other["address"],
+                                "port": dstport}))
+        for h in _list(t.get("host")):
+            links.append(_link(h["vtep"], h["vtep-port"], "veth", mtu, master))
+            links.append(_link(h["name"], h["interface"], "veth", mtu))
+            addresses.append({"ns": h["name"], "dev": h["interface"],
+                              "address": f"{h['address']}/{int(h.get('prefix-length', 24))}"})
+
+    ovs = []
+    tx_off = []
+    for v in vteps:
+        host = _iot_host_on(iot, v)
+        ovs.append({"vtep": v["name"], "bridge": ovs_bridge["name"],
+                    "fail_mode": ovs_bridge.get("fail-mode", "secure"),
+                    "datapath_type": K.OVS_DATAPATH_TYPE, "controller": K.OVS_CONTROLLER,
+                    "ports": sorted([host["vtep-port"], iot["vxlan-interface"]]),
+                    "devices": sorted([ovs_bridge["name"], K.OVS_DATAPATH_DEVICE])})
+        tx_off.append({"ns": host["name"], "dev": host["interface"]})
+    c3_values = {
+        "vxlan_dstport": dstport,
+        "ovs_bridge": ovs_bridge["name"],
+        "iot_vxlan_interface": iot["vxlan-interface"],
+        "iot_hosts": [{"vtep": v["name"], "name": _iot_host_on(iot, v)["name"],
+                       "interface": _iot_host_on(iot, v)["interface"]} for v in vteps],
+    }
+    return {
+        "namespaces": sorted(namespaces),
+        "links": sorted(links, key=lambda x: (x["ns"], x["name"])),
+        "addresses": sorted(addresses, key=lambda x: (x["ns"], x["dev"], x["address"])),
+        "sysctls": [{"ns": r, "key": K.ROUTER_SYSCTL, "value": str(K.ROUTER_IP_FORWARD)} for r in sorted(routers)],
+        "c3": {
+            "implementation": implementation,
+            "values": c3_values,
+            "ovs": ovs,
+            "tx_checksum_off": tx_off,
+            "nft_tables": {v["name"]: [f"{K.NFT_UNDERLAY_FAMILY} {K.NFT_UNDERLAY_TABLE}"] for v in vteps},
+            "flows_file": "ovs-iot.flows",
+            "nft_files": {v["name"]: f"nft/{v['name']}.{K.NFT_UNDERLAY_TABLE}.json" for v in vteps},
+        },
+    }
+
+
+def render_flows(data):
+    """ovs-iot.flows, for COMPARISON ONLY: the flow table C3's apply.sh writes from the same policy.env values
+    (constants C3_FLOWS_*). One flow per line, in C3's syntax; diff-flows reads this form (no header, no stats)."""
+    env = {k: v for k, v, _q in render_policy_env(data)}
+    stateful = dict((k, v) for k, v, _q in render_apply_env(data))["STATEFUL"] == "1"
+    head, per_port, tail = K.C3_FLOWS_STATEFUL if stateful else K.C3_FLOWS_STATELESS
+    lines = list(head)
+    for port in env["IOT_ALLOWED_TCP_PORTS"].split():
+        lines += [f.format(port=port) for f in per_port]
+    return lines + list(tail)
+
+
+def render_nft(data):
+    """{vtep name: nft JSON} for COMPARISON ONLY: the inet c3_underlay table C3's batch writes
+    (c3/way1-nftables/apply.sh:19-28), in the form "nft -j -s list table" prints it, without handles and
+    metainfo (PLAN strips those from the live output before comparing)."""
+    a, b = _vteps(data)
+    vnis = sorted(int(v) for v in _list(data["access-policy"].get("allowed-vni")))
+    fam, table, chain = K.NFT_UNDERLAY_FAMILY, K.NFT_UNDERLAY_TABLE, K.NFT_UNDERLAY_CHAIN
+    dport = {"match": {"op": "==", "left": {"payload": {"protocol": "udp", "field": "dport"}},
+                       "right": K.C3_VXLAN_DSTPORT}}
+    out = {}
+    for v in (a, b):
+        peer = _list(v.get("accept-vxlan-from"))[0]      # _vteps() checked: one address, the other VTEP's
+        rules = [
+            (K.NFT_PEER_COMMENT, [dport, {"match": {"op": "!=", "left": {"payload": {"protocol": "ip",
+                                                                                   "field": "saddr"}},
+                                                     "right": peer}}]),
+            (K.NFT_VNI_COMMENT, [dport, {"match": {"op": "!=", "left": {"payload": dict(K.NFT_VNI_PAYLOAD)},
+                                                    "right": {"set": vnis}}}]),
+        ]
+        objects = [{"table": {"family": fam, "name": table}},
+                   {"chain": dict({"family": fam, "table": table, "name": chain}, **K.NFT_UNDERLAY_CHAIN_SPEC)}]
+        for comment, match in rules:
+            objects.append({"rule": {"family": fam, "table": table, "chain": chain, "comment": comment,
+                                     "expr": match + [{"counter": None}, {"drop": None}]}})
+        out[v["name"]] = {"nftables": objects}
+    return out
+
+
 def _env_text(intent, entries):
     lines = [f"# Generated by c4/render.py from {intent}. Do not edit: change the intent."]
     for key, value, quoted in entries:
@@ -176,13 +317,22 @@ def _routes_text(intent, routes):
     return "\n".join(lines) + "\n"
 
 
+def _json_text(obj):
+    return json.dumps(obj, indent=2, sort_keys=True) + "\n"
+
+
 def render(data, intent):
-    """All output files as {file name: text}. Raises RenderRefused; writes nothing."""
-    return {
+    """All output files as {path inside OUTDIR: text}. Raises RenderRefused; writes nothing."""
+    files = {
         "policy.env": _env_text(intent, render_policy_env(data)),
         "apply.env": _env_text(intent, render_apply_env(data)),
         "routes": _routes_text(intent, render_routes(data)),
+        "desired-state.json": _json_text(render_desired_state(data)),
+        "ovs-iot.flows": "\n".join(render_flows(data)) + "\n",
     }
+    for vtep, nft in render_nft(data).items():
+        files[f"nft/{vtep}.{K.NFT_UNDERLAY_TABLE}.json"] = _json_text(nft)
+    return files
 
 
 def _inside_build(outdir):
@@ -195,7 +345,9 @@ def _write(outdir, files):
     """Write each file atomically (temporary file in the same folder, then rename)."""
     os.makedirs(outdir, exist_ok=True)
     for name in sorted(files):
-        fd, tmp = tempfile.mkstemp(dir=outdir, prefix=f".{name}.")
+        folder = os.path.join(outdir, os.path.dirname(name))
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{os.path.basename(name)}.")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(files[name])
         os.chmod(tmp, 0o644)

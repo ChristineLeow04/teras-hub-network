@@ -35,5 +35,56 @@ OVS_CONTROLLER = None                   # "del-controller ovs-iot" (apply.sh:66)
 OPENFLOW_VERSION = "OpenFlow13"         # "ovs-ofctl -O OpenFlow13" (apply.sh:77)
 IOT_HOST_TX_CHECKSUM = "off"            # "ethtool -K <host>0 tx off" on the IoT hosts (apply.sh:76)
 
+OVS_VSCTL_TIMEOUT = "--timeout=2"       # as c3/way2-openflow/remove.sh:8 uses it
+OVS_DATAPATH_DEVICE = "ovs-netdev"      # tun device the userspace datapath creates in each VTEP namespace, next
+                                        # to one tun device per bridge (seen in teras-c4, M3 step 0); not tracked
+NFT_UNDERLAY_CHAIN = "input"            # "chain input { type filter hook input priority 0; policy accept; }"
+NFT_UNDERLAY_CHAIN_SPEC = {"type": "filter", "hook": "input", "prio": 0, "policy": "accept"}   # way1:20-21
+NFT_PEER_COMMENT = "c3: VXLAN from unknown VTEP"   # way1-nftables/apply.sh:23
+NFT_VNI_COMMENT = "c3: unknown VNI"                # way1-nftables/apply.sh:26
+NFT_VNI_PAYLOAD = {"base": "th", "offset": 96, "len": 24}   # "@th,96,24" (way1:24-26)
+
+# Values C3's scripts hard-code. PLAN refuses an intent that differs: "not supported by C3's apply.sh;
+# needs a C3 change" (design Q1).
+C3_VXLAN_DSTPORT = 4789                 # "udp dport 4789" (way1-nftables/apply.sh:23,26)
+C3_OVS_BRIDGE = "ovs-iot"               # way2-openflow/apply.sh:65-77, remove.sh:8
+C3_IOT_VXLAN = "vx-iot"                 # way2-openflow/apply.sh:67, remove.sh:9, way1-nftables/apply.sh:52
+C3_IOT_HOSTS = {"vtep-a": "iot-a", "vtep-b": "iot-b"}   # "host=$( [ $ns = vtep-a ] && echo iot-a || echo iot-b )" (way2:75)
+C3_IOT_HOST_INTERFACE = "{host}0"       # "ethtool -K ${host}0 tx off" (way2:76)
+
+# C3's flow table (c3/way2-openflow/apply.sh:21-43), copied for COMPARISON ONLY (design N1): RENDER writes
+# c4/build/ovs-iot.flows from it, PLAN compares the switch with that file, APPLY never writes from it.
+# {port} is each IOT_ALLOWED_TCP_PORTS value, in policy.env order. If C3 changes apply.sh, change these too:
+# c4/tests/test_render_matches_c3.sh fails until they agree.
+C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh:22-33)
+    ("table=0,priority=100,ip,actions=ct(table=1)",
+     "table=0,priority=10,arp,actions=NORMAL",
+     "table=0,priority=0,actions=drop",
+     "table=1,priority=100,ct_state=+trk+est,actions=NORMAL",
+     "table=1,priority=100,ct_state=+trk+rel,actions=NORMAL",
+     "table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL"),
+    ("table=1,priority=90,ct_state=+trk+new,tcp,tp_dst={port},actions=ct(commit),NORMAL",),
+    ("table=1,priority=0,actions=drop",),
+)
+C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:35-43)
+    ("priority=300,arp,actions=NORMAL",
+     "priority=300,icmp,actions=NORMAL"),
+    ("priority=300,tcp,tp_dst={port},actions=NORMAL",
+     "priority=300,tcp,tp_src={port},actions=NORMAL"),
+    ("priority=0,actions=drop",),
+)
+
+# Does C3's way2-openflow/apply.sh read POLICY_ENV (c4/proposals/c3-policy-env-override.diff)? False while
+# POLICY_ENV appears nowhere in c3/. Flip it in its own commit when C3 merges the diff (design P3).
+# c4/tests/test_render_matches_c3.sh fails if this and C3's apply.sh disagree.
+C3_POLICY_ENV_SUPPORTED = False
+
+# --- C2: values no intent field names --------------------------------------------------------
+LOOPBACK = "lo"                          # "ip -n <ns> link set lo up" (setup_underlay.sh:17, setup_overlays.sh:29)
+LOOPBACK_ADDRESS = "127.0.0.1/8"         # the kernel adds it to lo; expected in every namespace
+ROUTER_SYSCTL = "net.ipv4.ip_forward"    # with ROUTER_IP_FORWARD above
+
 # --- C4 itself ------------------------------------------------------------------------------
 BUILD_DIR = "c4/build"                  # RENDER writes only here (gitignored)
+LOCK_PATH = "/run/c4-pipeline.lock"     # fcntl.flock inside the network container (design Q27)
+LOCK_WAIT_SECONDS = 10                  # PLAN waits this long for the lock, then exits 2 (could not run)
