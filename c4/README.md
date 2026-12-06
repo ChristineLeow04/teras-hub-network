@@ -31,7 +31,7 @@ VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below)
 | `rebuild_from_clone.sh` | the M7 run: a fresh clone from GitHub, the README's rebuild steps with `CONTAINER=teras-c4-rebuild`, a no-cache image build as a probe; then removes that container and the clone | M7 |
 | `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
 | `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order, ...) | M2-M4 |
-| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6) | M1-M4, M6 |
+| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6); `run_all.sh` (runs every C1 and C4 suite) | M1-M4, M6 |
 | `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that) and `pipeline-rebuild.txt` (`rebuild_from_clone.sh` writes that), printing the exact commands | M0-M4, M6 |
 | `proposals/` | diffs and notes for C2 and C3 (never applied by us; DaoPhang sends them) | not yet sent |
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
@@ -91,7 +91,16 @@ bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras
 - PLAN, APPLY, VERIFY and DRIFT run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
   `teras-c4` is not running, `pipeline.sh` stops with exit 2 and says to run `bash c4/bootstrap.sh`.
 
-Tests, all from the repo root:
+Tests, all from the repo root. To run all 20 C1 and C4 test suites at once:
+
+```sh
+bash c4/tests/run_all.sh                 # needs teras-c4 and a committed c1/; one PASS/FAIL line per suite, then "RUN_ALL: PASS" (exit 0) or "RUN_ALL: FAIL" (exit 1)
+```
+
+It runs the 5 C1 suites, the 13 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
+`pipeline.sh drift`. Each suite passes only on exit 0. The full output goes to `c4/build/run_all.log`. It includes
+`test_plan_drift.sh`, so it changes `teras-c4` by hand and undoes each change. Exit 2: the image or the container is
+missing. Each suite on its own:
 
 ```sh
 docker run --rm --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 sh c4/tests/test_check.sh
@@ -296,7 +305,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 ## AI use
 
 Claude Code (Anthropic) wrote the C4 M0-M4, M6 and M7 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`,
-`rebuild_from_clone.sh`, the ADR-004, ADR-008 and ADR-009 drafts, `proposals/root-readme-rebuild.md` and the M3-M7
+`rebuild_from_clone.sh`, `tests/run_all.sh`, the ADR-004, ADR-008 and ADR-009 drafts, `proposals/root-readme-rebuild.md` and the M3-M7
 updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
 demo (its two "demo:" commits) and every evidence command in Docker on this machine.
 DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers) and reviews the code.
