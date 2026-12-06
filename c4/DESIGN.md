@@ -253,10 +253,11 @@ Line format [T1] `plan.py:411-420`: `  <sign> <word, 11 wide> <kind> <key>  <det
 (`c4/evidence/pipeline-plan.txt`, `c4/evidence/plan-hand-changes.txt`):
 
 Paths swapped (r2 primary), from `test_plan_live.sh`, which runs `plan.py` directly on an intent rendered into
-`c4/build/test-plan/swapped/` (so the header shows the default `INTENT` and `MISSING` for the commit):
+`c4/build/test-plan/swapped/` without `COMMIT`, so the header says "test build" (M3 answer 7; `plan.json` records
+`"intent": "(test build)"`, `"commit": "MISSING"`):
 
 ```
-PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+PLAN  test build c4/build/test-plan/swapped/ (no COMMIT/INTENT from c4/pipeline.sh)
   ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100
   ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200
   ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100

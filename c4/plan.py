@@ -460,8 +460,11 @@ def take_lock():
             time.sleep(0.2)
 
 
-def print_plan(plan, intent, commit):
-    print(f"PLAN  intent {intent} @ {commit}")
+def print_plan(plan, intent, commit, build):
+    if commit == "MISSING":              # not started through c4/pipeline.sh (DaoPhang's M3 answer 7)
+        print(f"PLAN  test build {build}/ (no COMMIT/INTENT from c4/pipeline.sh)")
+    else:
+        print(f"PLAN  intent {intent} @ {commit}")
     for a in plan.actions:
         sym, word = OPS[a["op"]]
         tail = "   [C3 area]" if a["area"] == "C3" else ""
@@ -479,8 +482,8 @@ def main(argv):
         print("usage: python3 c4/plan.py [BUILD_DIR] [--show-commands]", file=sys.stderr)
         return 2
     build = args[0] if args else K.BUILD_DIR
-    intent = os.environ.get("INTENT", "c1/intent/teras-hub.yaml")
     commit = os.environ.get("COMMIT") or "MISSING"
+    intent = "(test build)" if commit == "MISSING" else os.environ.get("INTENT", "c1/intent/teras-hub.yaml")
     print(f"-- PLAN: {build}/ against the live network (read-only)")
     try:
         desired, routes, nft_want, flow_count, apply_env, rendered, digests = load_build(build)
@@ -501,7 +504,7 @@ def main(argv):
     finally:
         lock.close()
     plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
-    print_plan(plan, intent, commit)
+    print_plan(plan, intent, commit, build)
     if show:
         print("Read-only commands run:")
         for c in L.COMMANDS_RUN:
