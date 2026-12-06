@@ -61,6 +61,8 @@ sh c3/way2-openflow/remove.sh                         # cleanup: remove Way 2 (a
 sh c2/cleanup_topology.sh                             # cleanup: delete all 10 namespaces
 ```
 
+- C4 pipeline: `bash c4/pipeline.sh <stage>` (container `teras-c4`). Run from Git Bash on the host, not inside
+  `teras-c2`; `bash c4/bootstrap.sh` creates `teras-c4`. Teammates keep using `teras-c2` for C2/C3.
 - Each test script is one suite with no per-test selector. To check one thing, run its command from the script.
 - Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`".
 - `c3/tests/test_policy.sh` is **not read-only**: it briefly creates `rogue` (in r2) and `badvni` (in vtep-a)
@@ -72,7 +74,9 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
 - Windows with Docker Desktop. Don't assume `make`, Python or Linux tools exist on the host. WSL (Ubuntu) may be
   used for convenience (git, make), but **the pipeline runs only in Docker**. Never depend on WSL in scripts or the README.
 - Pipeline image (decided): `c4/runner/Dockerfile`, `FROM alpine:3.20`, with pinned versions of everything C2 and C3
-  install plus python3, py3-yaml, libyang (`yanglint`) and pyang. `teras-c2` will be created from it. No Docker socket mounting.
+  install plus python3, py3-yaml, libyang (`yanglint`) and pyang. The pipeline's container `teras-c4` (`CONTAINER=` to
+  override) is created from it by `c4/bootstrap.sh`, which labels it and never removes a container without that label.
+  No Docker socket mounting.
 - The repo path contains spaces, so always quote it (`"${PWD}"`, `"$(pwd)"`). In Git Bash, `docker -v` needs
   `MSYS_NO_PATHCONV=1` and `$(pwd -W)`.
 - `.gitattributes` forces LF for `*.sh *.env *.py *.yang *.yaml` etc. CRLF breaks them in the container
