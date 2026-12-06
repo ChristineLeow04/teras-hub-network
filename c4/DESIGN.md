@@ -180,9 +180,11 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
      [decided Q6]; a VXLAN `id`/`local`/`remote`/`port` change is one `~ update ... (delete and re-create)`).
    - **Deleted only if owned by name** [decided N5]: routes to a VTEP /32 in the VTEP and router namespaces
      -> `- delete`; and (M3, decided M3 answer 2) **addresses on the interfaces the intent names** (veths, bridges,
-     VXLAN interfaces, VTEP ports, host interfaces): an extra address there -> `- delete address`. `lo` is not named by
-     the intent (RENDER adds it), so an extra address on `lo`, or on an interface not in the intent, stays
-     `! unexpected`. (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
+     VXLAN interfaces, VTEP ports, host interfaces): an extra address there -> `- delete address`. On `lo` (M4 check,
+     M4 answer on lo) C4 owns `127.0.0.1/8` in every namespace and, in each VTEP, the VTEP /32 that C2 puts on `lo`
+     (`c2/setup_underlay.sh:54-55`; RENDER writes both into `desired-state.json`, `render.py:209-211`); a missing one
+     -> `+ create address`. Any other address on `lo`, or on an interface not in the intent, stays `! unexpected`.
+     (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
    - **C3 area, removed by C3's script** [decided N4]: extra flows -> `- delete flow ... [C3 area]` (`replace-flows`,
      `c3/way2-openflow/apply.sh:77`); extra rules in chain `input` -> `- delete nft-rule ... [C3 area]` (`flush
      table`, `c3/way1-nftables/apply.sh:18`); the Way 1 leftover `netdev c3_iot` -> `- delete nft-table ... [C3 area]`

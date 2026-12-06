@@ -178,8 +178,9 @@ def refuse_renames(plan, desired, live, known):
 
 def compare_addresses(plan, desired, live):
     """C4 owns the addresses on the interfaces the intent names (DaoPhang's M3 answer 2, design N5): an extra
-    address there is "- delete". "lo" is not named by the intent (RENDER adds it for 127.0.0.1/8 and the VTEP /32),
-    so an extra address on lo, or on any interface not in the intent, stays "! unexpected"."""
+    address there is "- delete". On lo, C4 owns the two addresses RENDER puts in desired-state.json (127.0.0.1/8, and
+    the VTEP /32 that C2 puts on lo, c2/setup_underlay.sh:54-55): missing = "+ create". Any other address on lo,
+    or on an interface not in the intent, stays "! unexpected"."""
     want = {(a["ns"], a["dev"], a["address"]) for a in desired["addresses"]}
     owned = {(x["ns"], x["name"]) for x in desired["links"] if x["kind"] != "loopback"}
     for ns, dev, addr in sorted(want):

@@ -289,6 +289,14 @@ expect("addresses: missing = create; extra on a named interface = delete; on lo 
         "! unexpected address r2/dummy0  198.51.100.1/24 (not managed; not deleted)",
         "! unexpected address vtep-a/lo  10.62.255.99/32 (not managed; not deleted)"])
 
+# M4 answer on lo: the VTEP /32 is on lo (c2/setup_underlay.sh:54-55) and in desired-state.json, so it is owned:
+# missing = "+ create address" (the other extra address on lo above stays unexpected).
+def no_vtep_ip(live):
+    live["addresses"]["vtep-b"] = [(d, a) for d, a in live["addresses"]["vtep-b"] if a != "10.62.255.2/32"]
+expect("VTEP /32 missing from lo = create", run(no_vtep_ip), ["+ create address vtep-b/lo  10.62.255.2/32"])
+report(any(a == {"ns": "vtep-a", "dev": "lo", "address": "10.62.255.1/32"} for a in BASE[0]["addresses"]),
+       "VTEP /32 in desired-state.json", "vtep-a lo 10.62.255.1/32 is in desired-state.json addresses")
+
 def ipfwd(live): live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
 expect("ip_forward 0 on r2", run(ipfwd), ["~ update sysctl r2 net.ipv4.ip_forward  0 -> 1"])
 
