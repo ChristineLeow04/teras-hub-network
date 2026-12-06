@@ -63,12 +63,14 @@ DaoPhang's answers of 2026-12-06 (questions Q1, Q2 and Q5), and the exit codes D
   `MISSING` when a stage was started without the wrapper. CHECK and RENDER only report them. APPLY (a later
   milestone) must refuse when either is missing or `INTENT_CLEAN` is not `yes`. M4 update (2026-12-06): built in
   `c4/apply.py` (`guard()`), run by `c4/run.sh` before CHECK; it also refuses any `INTENT` other than the default
-  intent, and prints every reason (`c4/evidence/pipeline-apply.txt`).
+  intent, and prints every reason (`c4/evidence/pipeline-apply.txt`). M6 update (2026-12-06): DRIFT uses the same
+  guard (`guard(env, "DRIFT")`), because drift is measured against the committed intent only
+  (`c4/evidence/pipeline-drift.txt`).
 - **Container:** option A, `teras-c4` with the label rule. `c4/bootstrap.sh` builds the image, re-creates its own
   container, builds the network with C2's scripts, and applies C3 Way 2 with C3's documented command.
 - **Exit codes** (every stage, `run.sh` and `pipeline.sh`): `0` success / no changes, `1` rejected, refused or
   failed, `2` could not run, `3` changes pending or drift (reserved for PLAN and DRIFT; M4: APPLY also returns `3`
-  when unexpected objects remain, c4/DESIGN.md N7). A Python crash or a Docker
+  when unexpected objects remain, c4/DESIGN.md N7; M6: DRIFT built, `3` for drift or unexpected objects). A Python crash or a Docker
   failure is reported as `2`, never as `1`, so it cannot pass for a rejection.
 - The image is built with `--provenance=false`. Without it, every rebuild got a new image ID even when every layer came
   from the cache, because buildx adds a provenance attestation with a new timestamp. This was seen on 2026-12-06: the

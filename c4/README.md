@@ -1,15 +1,15 @@
 # Teras Hub — C4 A safe change pipeline
 
 Owner: DaoPhang. Plan: [docs/plan/C1-C4-Task-Breakdown.md](../docs/plan/C1-C4-Task-Breakdown.md) (section 5).
-Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
+Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3, M4 and M6; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
 diagram in [docs/diagram.md](docs/diagram.md)).
 Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started),
 [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area).
 
 Every change to the network goes CHECK -> RENDER -> PLAN -> APPLY -> VERIFY, starting from the intent in
 `c1/intent/teras-hub.yaml`. C4 reads the intent and the YANG module from `c1/`; it never keeps its own copy.
-Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER), **M3** (PLAN, read-only). APPLY, VERIFY and
-DRIFT come next.
+Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER), **M3** (PLAN, read-only), **M4** (APPLY,
+VERIFY), **M6** (DRIFT, report only). Not built yet: the `test` stage and the rebuild-from-a-fresh-clone evidence.
 
 ## Layout
 
@@ -18,18 +18,19 @@ DRIFT come next.
 | `DESIGN.md`, `docs/` | the C4 design (v4) and its RENDER mapping and diagram | design |
 | `runner/Dockerfile` | the pipeline image `teras-hub-runner:1`: every tool C2, C3 and C1 need, pinned | M0 |
 | `bootstrap.sh` | host: build the image, (re)create the network container `teras-c4`, build the network (C2) and apply C3 Way 2 | M0 |
-| `pipeline.sh` | host wrapper: committed-intent guard, then `run.sh <stage>`: check/render in a throwaway container, plan/apply/verify in `teras-c4` (`docker exec`) | M0, M3, M4 |
-| `run.sh` | entry point inside the container: `check`, `render`, `plan`, `apply [--reviewed]`, `verify` | M0-M4 |
+| `pipeline.sh` | host wrapper: committed-intent guard, then `run.sh <stage>`: check/render in a throwaway container, plan/apply/verify/drift in `teras-c4` (`docker exec`) | M0, M3, M4, M6 |
+| `run.sh` | entry point inside the container: `check`, `render`, `plan`, `apply [--reviewed]`, `verify`, `drift` | M0-M4, M6 |
 | `check.sh`, `check_support.py` | CHECK: `c1/validate.py` (YANG), `c1/semantic_check.py`, then `check_support.py` (only `openflow` is supported) | M1, M3 |
 | `render.py` | RENDER: `build/policy.env`, `apply.env`, `routes` (M2); `desired-state.json`, `ovs-iot.flows`, `nft/<vtep>.c3_underlay.json` (M3) | M2, M3 |
 | `plan.py`, `live.py` | PLAN: compare `c4/build/` with the live network (read-only commands only), print the plan with the exact write commands (M4), write `build/plan.json` | M3, M4 |
 | `apply.py` | APPLY: the committed-intent guard; plan again; run exactly `plan.json`'s commands, then C3's script once; `--reviewed`; stop at the first failure | M4 |
 | `verify.py` | VERIFY: C3's policy test, C2's topology and underlay tests, OVS fail mode / controller / vswitchd, then PLAN last | M4 |
+| `drift.py` | DRIFT: the committed-intent guard, then PLAN's comparison under the header `DRIFT`; report only (no network write, no `plan.json`) | M6 |
 | `demo_metric_change.sh` | the M4 demo: two real commits (r2 metric 200 -> 250, then its `git revert`), each through plan, apply, verify | M4 |
-| `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY) | M3, M4 |
+| `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
 | `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order, ...) | M2-M4 |
-| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4) | M1-M4 |
-| `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that), printing the exact commands | M0-M4 |
+| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6) | M1-M4, M6 |
+| `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that), printing the exact commands | M0-M4, M6 |
 | `proposals/` | diffs and notes for C2 and C3 (never applied by us; DaoPhang sends them) | not yet sent |
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
 | `evidence/` | real output only | per milestone |
@@ -46,6 +47,7 @@ bash c4/pipeline.sh plan             # CHECK, RENDER, then PLAN against the live
 bash c4/pipeline.sh apply            # the guard, CHECK, RENDER, then APPLY: plans again and runs the plan's commands
 bash c4/pipeline.sh apply --reviewed # the same, only if the plan equals the c4/build/plan.json you reviewed
 bash c4/pipeline.sh verify           # CHECK, RENDER, then VERIFY: C2/C3 tests, OVS checks, PLAN last
+bash c4/pipeline.sh drift            # the guard, CHECK, RENDER, then DRIFT: committed intent vs live network, report only
 INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check    # a bad intent: exit 1
 bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras-c4 first)
 ```
@@ -58,10 +60,10 @@ bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras
   runtime, and nothing can be written into `c2/` or `c3/`.
 - `pipeline.sh` passes `COMMIT` and `INTENT_CLEAN` (`yes` if `c1/intent`, `c1/yang` and `INTENT` have no uncommitted
   changes) into the container, and `run.sh` prints them on every run. Started without the wrapper, they show
-  `MISSING`. CHECK, RENDER, PLAN and VERIFY only report them (PLAN also records them in `plan.json`); APPLY refuses to
-  run (exit 1, before CHECK) without them, when `INTENT_CLEAN` is not `yes`, or with any `INTENT` other than
+  `MISSING`. CHECK, RENDER, PLAN and VERIFY only report them (PLAN also records them in `plan.json`); APPLY and DRIFT
+  refuse to run (exit 1, before CHECK) without them, when `INTENT_CLEAN` is not `yes`, or with any `INTENT` other than
   `c1/intent/teras-hub.yaml` (ADR-004, to be reviewed at M8).
-- PLAN, APPLY and VERIFY run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
+- PLAN, APPLY, VERIFY and DRIFT run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
   `teras-c4` is not running, `pipeline.sh` stops with exit 2 and says to run `bash c4/bootstrap.sh`.
 
 Tests, all from the repo root:
@@ -75,13 +77,15 @@ bash c4/tests/test_render_live.sh        # needs teras-c4; read-only on the netw
 docker run --rm --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_plan_rules.py
 bash c4/tests/test_plan_live.sh          # needs teras-c4; read-only on the network
 bash c4/tests/test_render_matches_c3.sh  # needs teras-c4; read-only on the network
-bash c4/tests/test_plan_drift.sh         # needs teras-c4 and a committed c1/; CHANGES it by hand, one apply undoes each change
+bash c4/tests/test_plan_drift.sh         # needs teras-c4 and a committed c1/; CHANGES it by hand: drift reports each change, one apply undoes it
 docker exec teras-c4 sh c4/tests/probe_nft_batch.sh    # M3 step 0 probes, in a throwaway namespace only
 docker exec teras-c4 sh c4/tests/probe_nft_single_vni.sh   # one allowed VNI vs RENDER, throwaway namespace only
 docker run --rm --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_apply_rules.py
 docker run --rm --privileged --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 sh c4/tests/probe_route_replace.sh
 bash c4/tests/test_apply_live.sh         # needs teras-c4 and a committed c1/; writes nothing to the network
 bash c4/demo_metric_change.sh            # MAKES TWO COMMITS (r2 metric 250, then git revert); writes its evidence file
+docker run --rm --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_drift_rules.py
+bash c4/tests/test_drift_live.sh         # needs teras-c4 and a committed c1/; writes nothing to the network
 ```
 
 (In Git Bash, put `MSYS_NO_PATHCONV=1` in front of the `docker run` lines.)
@@ -95,7 +99,7 @@ The same for every stage, `run.sh` and `pipeline.sh`:
 | 0 | success / no changes |
 | 1 | rejected, refused or failed (for example a bad intent at CHECK, or an intent RENDER cannot express) |
 | 2 | could not run (bad usage, missing file, no image, Docker failure, a Python crash) |
-| 3 | changes pending or unexpected objects (PLAN), applied but unexpected objects remain (APPLY), drift (DRIFT, later); CHECK, RENDER and VERIFY never return it |
+| 3 | changes pending or unexpected objects (PLAN), applied but unexpected objects remain (APPLY), drift found or unexpected objects (DRIFT); CHECK, RENDER and VERIFY never return it |
 
 ## CHECK (M1, step 3 at M3)
 
@@ -218,8 +222,26 @@ Tests: `tests/test_apply_rules.py` (fake runner, no network: the guard, the comm
 the policy check, `--reviewed`); `tests/test_apply_live.sh` (two applies on the converged network change nothing,
 `--reviewed`, the guard; writes nothing to the network); `tests/probe_route_replace.sh` (what `ip route replace`
 replaces, in a throwaway container); `tests/test_plan_drift.sh` (each hand change undone by one `apply`, then PLAN empty
-and VERIFY; case 5, an extra nft chain, is never deleted by APPLY, so its reverse command removes it);
+and VERIFY; case 5, an extra nft chain, is never deleted by APPLY: the test checks that, then removes it as cleanup;
+M6: cases 6-10 run the bridge, VXLAN, address, MTU and `ip_forward` commands live);
 `demo_metric_change.sh` (r2 200 -> 250 and back with `git revert`, real commits).
+
+## DRIFT (M6)
+
+`bash c4/pipeline.sh drift` runs `sh c4/run.sh drift` inside `teras-c4`, under the lock: the committed-intent guard
+(the same as APPLY's: drift is measured against the committed intent only), CHECK, RENDER, then `drift.py`, which runs
+PLAN's comparison and prints it under the header `-- DRIFT:` / `DRIFT  intent <file> @ <commit>`: every difference with
+the commands `apply` would run, and every unexpected object. **Report only**: it writes nothing to the network and no
+`plan.json` (a plan saved for `apply --reviewed` is left as it is). To correct drift, run `bash c4/pipeline.sh apply`
+(design Q22); unexpected objects are never deleted by the pipeline and must be removed by hand (P1).
+
+- No drift: `DRIFT: none. ... (exit 0)`.
+- Drift or unexpected objects: `DRIFT FOUND (exit 3): N difference(s) from the committed intent, M unexpected object(s).`
+- Refused (exit 1): the guard, CHECK, or a PLAN refusal. Could not run (exit 2): no container, lock busy, a read failed.
+
+Tests: `tests/test_drift_rules.py` (no network, a fake comparison: the guard, every exit code, the report, no
+`plan.json`); `tests/test_drift_live.sh` (no drift, a saved `plan.json` kept, the guard, no container, lock busy; writes
+nothing to the network); `tests/test_plan_drift.sh` (each hand change reported by `drift`, then one `apply`).
 
 ## Evidence
 
@@ -238,12 +260,13 @@ its output and exit code. Each file also records the date, the commit, any uncom
 | `evidence/pipeline-plan.txt` | M3-M4: PLAN on the bootstrap network (0 changes), `plan.json`, the PLAN unit tests (incl. the write commands), PLAN on changed intents, lock, live state unchanged |
 | `evidence/pipeline-apply.txt` | M4: the APPLY rules (fake runner), the route replace probe, two applies that change nothing, `--reviewed`, the guard, live state unchanged |
 | `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL) |
-| `evidence/plan-hand-changes.txt` | M3-M4: the plan §5.8 hand changes detected, each undone by one `apply` (what each apply ran), PLAN empty and VERIFY after each |
+| `evidence/pipeline-drift.txt` | M6: DRIFT on the bootstrap network (no drift, no `plan.json`), the DRIFT rules (fake comparison), the live refusals, live state unchanged |
+| `evidence/plan-hand-changes.txt` | M3-M6: 10 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
 | `evidence/pipeline-metric-change.txt` | M4, written by `demo_metric_change.sh`: r2 200 -> 250 through plan, `apply --reviewed`, verify, a second apply; then `git revert`, apply, verify, a second apply |
 
 ## AI use
 
-Claude Code (Anthropic) wrote the C4 M0-M4 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`, the ADR-004 and
-ADR-008 drafts and the M3-M4 updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the demo (its two
-"demo:" commits) and every evidence command in Docker on this machine.
+Claude Code (Anthropic) wrote the C4 M0-M4 and M6 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`, the
+ADR-004 and ADR-008 drafts and the M3-M6 updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
+demo (its two "demo:" commits) and every evidence command in Docker on this machine.
 DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers) and reviews the code.
