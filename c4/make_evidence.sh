@@ -8,6 +8,7 @@
 # Run from Git Bash (or any bash with Docker), from anywhere in the repo:
 #   bash c4/make_evidence.sh                    # all evidence files, in order
 #   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes
+#                                               #   pipeline-bad-intent
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
 set -u
@@ -102,10 +103,27 @@ ev_runner_probes() {
     run 'docker exec "$C" ip -n vtep-a -d link show va-st0'
 }
 
-ALL="runner-smoke runner-probes"
+IMG='docker run --rm --pull never --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1'
+
+ev_pipeline_bad_intent() {
+    header "C4 M1: CHECK rejects bad intent and the live network is untouched"
+    echo "## 1. One rejected intent through the host wrapper (expect exit 1, stopped at YANG)"
+    run 'INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check'
+    echo
+    echo "## 2. The real intent is accepted (expect exit 0)"
+    run 'bash c4/pipeline.sh check'
+    echo
+    echo "## 3. CHECK tests in the pipeline image: every C1 bad file stops at its own step and rule (c4/tests/test_check.sh)"
+    run "$IMG sh c4/tests/test_check.sh"
+    echo
+    echo "## 4. Rejected intents leave the live network unchanged (c4/tests/test_check_untouched.sh, read-only)"
+    run 'bash c4/tests/test_check_untouched.sh'
+}
+
+ALL="runner-smoke runner-probes pipeline-bad-intent"
 for name in ${@:-$ALL}; do
     case "$name" in
-        runner-smoke|runner-probes) ;;
+        runner-smoke|runner-probes|pipeline-bad-intent) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"
