@@ -9,7 +9,8 @@
 #   bash c4/make_evidence.sh                    # all evidence files, in order
 #   bash c4/make_evidence.sh runner-smoke       # only some: runner-smoke runner-probes plan-inventory
 #                                               #   pipeline-bad-intent pipeline-render render-matches-c3
-#                                               #   pipeline-plan pipeline-apply pipeline-verify plan-hand-changes
+#                                               #   pipeline-plan pipeline-apply pipeline-verify pipeline-drift
+#                                               #   plan-hand-changes
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
 # plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change with one
 # "bash c4/pipeline.sh apply"; its reverse command and then bootstrap are fallbacks only), so it runs last.
@@ -227,21 +228,43 @@ ev_pipeline_verify() {
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }
 
+ev_pipeline_drift() {
+    header "C4 M6: DRIFT compares the committed intent with the live network, report only (exit 0/3/1/2)"
+    echo "# The hand changes DRIFT detects are in plan-hand-changes.txt (c4/tests/test_plan_drift.sh, the only thing allowed"
+    echo "# to change teras-c4 by hand). This file: DRIFT on the network bootstrap built, its rules, and its live refusals."
+    echo
+    echo "## 1. DRIFT through the host wrapper on the network bootstrap built (expect no drift, exit 0, no plan.json)"
+    run 'rm -f c4/build/plan.json; bash c4/pipeline.sh drift'
+    run 'ls c4/build/plan.json'
+    echo
+    echo "## 2. DRIFT's rules with a fake comparison (c4/tests/test_drift_rules.py, no network): the guard, exit codes, report, no plan.json"
+    run "$IMG python3 c4/tests/test_drift_rules.py"
+    echo
+    echo "## 3. DRIFT on the live network: no drift, no plan.json, the guard, no container, lock busy; live state unchanged"
+    echo "##    (c4/tests/test_drift_live.sh: writes nothing to the network)"
+    run 'bash c4/tests/test_drift_live.sh'
+    echo
+    echo "## 4. Nothing outside c4/build/ was written"
+    run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
+}
+
 ev_plan_hand_changes() {
-    header "C4 M3-M4: PLAN detects the plan 5.8 hand changes, and one apply undoes each; then PLAN empty and VERIFY"
+    header "C4 M3-M6: DRIFT detects each hand change (plan 5.8, plus 5 C2-area write cases), one apply undoes it; then PLAN empty and VERIFY"
     echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). Each change is"
-    echo "# undone by one bash c4/pipeline.sh apply (M4 answer 6); the change's reverse command, then bash c4/bootstrap.sh,"
-    echo "# are fallbacks only if PLAN is not empty after that apply. A trap runs pending reverse commands on failure."
+    echo "# reported by bash c4/pipeline.sh drift (M6), then undone by one bash c4/pipeline.sh apply (M4 answer 6). Case 5"
+    echo "# (an extra nft chain) is never deleted by apply (P1): the test checks that, then removes it as cleanup. The"
+    echo "# change's reverse command, then bash c4/bootstrap.sh, are fallbacks only if PLAN is not empty after that apply."
+    echo "# A trap runs pending reverse commands on failure."
     run 'bash c4/tests/test_plan_drift.sh'
     echo
     echo "## After the test: PLAN on the restored network (expect 0 changes, exit 0)"
     run 'bash c4/pipeline.sh plan'
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }
-ALL="runner-smoke runner-probes plan-inventory pipeline-bad-intent pipeline-render render-matches-c3 pipeline-plan pipeline-apply pipeline-verify plan-hand-changes"
+ALL="runner-smoke runner-probes plan-inventory pipeline-bad-intent pipeline-render render-matches-c3 pipeline-plan pipeline-apply pipeline-verify pipeline-drift plan-hand-changes"
 for name in ${@:-$ALL}; do
     case "$name" in
-        runner-smoke|runner-probes|plan-inventory|pipeline-bad-intent|pipeline-render|render-matches-c3|pipeline-plan|pipeline-apply|pipeline-verify|plan-hand-changes) ;;
+        runner-smoke|runner-probes|plan-inventory|pipeline-bad-intent|pipeline-render|render-matches-c3|pipeline-plan|pipeline-apply|pipeline-verify|pipeline-drift|plan-hand-changes) ;;
         *) echo "unknown evidence name: $name (choose from: $ALL)" >&2; exit 2 ;;
     esac
     fn="ev_${name//-/_}"
