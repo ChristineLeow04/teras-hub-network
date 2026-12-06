@@ -249,13 +249,20 @@ snapshot of the live state before and after and they are identical.
 Line format [T1] `plan.py:411-420`: `  <sign> <word, 11 wide> <kind> <key>  <detail>   [C3 area]`. Real output
 (`c4/evidence/pipeline-plan.txt`, `c4/evidence/plan-hand-changes.txt`):
 
+Paths swapped (r2 primary), from `test_plan_live.sh`, which runs `plan.py` directly on an intent rendered into
+`c4/build/test-plan/swapped/` (so the header shows the default `INTENT` and `MISSING` for the commit):
+
 ```
-PLAN  intent c4/build/test-plan/swapped.yaml @ 84fd72e
+PLAN  intent c1/intent/teras-hub.yaml @ MISSING
+  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100
   ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200
-  ...
+  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100
+  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200
   = 116 resources unchanged
 Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
 ```
+
+Hand changes, from `test_plan_drift.sh` (one line each):
 
 ```
   - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
