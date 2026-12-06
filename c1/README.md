@@ -14,10 +14,10 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `yang/old/` | previous revisions (`<module>@<date>.yang`), for `pyang --check-update-from` | `teras-hub-intent@2026-12-05.yang` |
 | `lint_yang.sh` | checks the module: `pyang --strict -W error` + `yanglint` | M1 done |
 | `tooling.sh` | prints tool versions | M0 done |
-| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers |
+| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
 | `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done: 4 rules; 1 needs schema data (M5) |
-| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (20), `run_tests.sh` | M3 done; M5 |
+| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (24), `run_tests.sh` | M3 done; M5 |
 | `tests/semantic/` | `bad-*.yaml` per semantic rule case (6), `run_semantic_tests.sh` | M4 done |
 | `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
 | `evidence/` | real output only | per milestone |
@@ -95,6 +95,7 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 | Value | Where | Why |
 |---|---|---|
 | link names `vtep-a-r1`, `vtep-b-r1`, `vtep-a-r2`, `vtep-b-r2` | `intent/teras-hub.yaml` | C2 does not name its links; each name is the VTEP plus the router |
+| `mtu` range 68..65535 | YANG, tenant `mtu` | 68 is the IPv4 minimum MTU; 65535 is the uint16 maximum |
 | link `prefix-length` range 8..31 | YANG, link `end` | /31 is a valid point-to-point network (RFC 3021), as decided for hosts |
 | `vxlan-dstport` range 1..65535 | YANG, underlay | the same range as the existing `port` leaf |
 

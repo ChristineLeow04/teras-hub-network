@@ -47,19 +47,25 @@ tenants:
   tenant:
     - name: startup
       vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
       host:
-        - { name: startup-a, address: "10.62.10.11", prefix-length: 24 }
-        - { name: startup-b, address: "10.62.10.11", prefix-length: 24 }
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
+        - { name: startup-b, address: "10.62.10.11", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
     - name: research
       vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
       host:                      # same addresses as startup, on purpose
-        - { name: research-a, address: "10.62.10.11", prefix-length: 24 }
-        - { name: research-b, address: "10.62.10.12", prefix-length: 24 }
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
     - name: building-iot
       vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
       host:
-        - { name: iot-a, address: "10.62.30.11", prefix-length: 24 }
-        - { name: iot-b, address: "10.62.30.12", prefix-length: 24 }
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
 
 access-policy:
   implementation: openflow
@@ -75,4 +81,5 @@ access-policy:
 ovs:
   bridge:
     - name: ovs-iot
+      tenant: building-iot
       fail-mode: secure

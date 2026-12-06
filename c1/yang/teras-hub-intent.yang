@@ -17,12 +17,16 @@ module teras-hub-intent {
 
   revision 2026-12-06 {
     description
-      "M5: links.
+      "M5: links and names.
        - underlay: router list, link list (two ends, each with node,
          interface, address and prefix length), vxlan-dstport
          (default 4789); a path's name is now a leafref to a router.
-       - New typedef if-name (1 to 15 characters, the Linux limit),
-         used for link interface names.
+       - tenants: bridge, vxlan-interface, mtu (default 1450); each
+         host has its vtep, interface and vtep-port.
+       - New typedef if-name (1 to 15 characters, the Linux limit);
+         link interfaces, tenant names and the OVS bridge name use it.
+         Each OVS bridge names its tenant; with openflow, building-iot
+         must use ovs-iot.
        These rules are stricter than revision 2026-12-05. The module
        had not been released, so no existing intent depends on it.";
   }
@@ -246,6 +250,26 @@ module teras-hub-intent {
         description
           "VXLAN network identifier of this tenant.";
       }
+      leaf bridge {
+        type if-name;
+        mandatory true;
+        description
+          "Linux bridge of this tenant on each VTEP, for example br-st.";
+      }
+      leaf vxlan-interface {
+        type if-name;
+        mandatory true;
+        description
+          "VXLAN interface of this tenant on each VTEP, for example vx-st.";
+      }
+      leaf mtu {
+        type uint16 {
+          range "68..65535";
+        }
+        default "1450";
+        description
+          "MTU of the tenant interfaces (host, VTEP port, VXLAN).";
+      }
       list host {
         key "name";
         unique "address";
@@ -271,6 +295,26 @@ module teras-hub-intent {
           description
             "Prefix length of the host address.";
         }
+        leaf vtep {
+          type leafref {
+            path "/th:underlay/th:vtep/th:name";
+          }
+          mandatory true;
+          description
+            "The VTEP this host is attached to.";
+        }
+        leaf interface {
+          type if-name;
+          mandatory true;
+          description
+            "Interface name inside the host, for example st-a0.";
+        }
+        leaf vtep-port {
+          type if-name;
+          mandatory true;
+          description
+            "The host's port on its VTEP, for example va-st0.";
+        }
       }
     }
   }
@@ -282,6 +326,12 @@ module teras-hub-intent {
       error-message
         "OpenFlow without connection tracking allows the
          source-port-554 bypass (see ADR-003).";
+    }
+    must "implementation != 'openflow'"
+       + " or /ovs/bridge[name = 'ovs-iot'][tenant = 'building-iot']" {
+      error-message
+        "With implementation openflow, building-iot must use the OVS
+         bridge ovs-iot (C3 Way 2).";
     }
     leaf implementation {
       type enumeration {
@@ -377,9 +427,17 @@ module teras-hub-intent {
       description
         "OVS bridge.";
       leaf name {
-        type short-name;
+        type if-name;
         description
           "Bridge name, for example ovs-iot.";
+      }
+      leaf tenant {
+        type leafref {
+          path "/th:tenants/th:tenant/th:name";
+        }
+        mandatory true;
+        description
+          "The tenant whose ports this bridge carries.";
       }
       leaf fail-mode {
         type enumeration {

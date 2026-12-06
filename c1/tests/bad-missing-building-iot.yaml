@@ -1,4 +1,6 @@
-# Schema test (bad file): tenant building-iot removed; and its policy entries (1003 in allowed-vni, restricted-tenant building-iot) removed so no leafref breaks.
+# Schema test (bad file): tenant building-iot removed, with everything that only exists for it: 1003 in allowed-vni,
+# restricted-tenant building-iot, the ovs section (ovs-iot's tenant was building-iot), and implementation set to
+# nftables (with openflow, building-iot must use ovs-iot). One logical change: the tenant is gone.
 # Rule that must reject it: must on tenants (error-message: The startup, research and building-iot tenants are required.).
 # run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
 # and exactly as many lines starting with 'libyang err' as the '# errors:' number.
@@ -45,21 +47,21 @@ tenants:
   tenant:
     - name: startup
       vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
       host:
-        - { name: startup-a, address: "10.62.10.11", prefix-length: 24 }
-        - { name: startup-b, address: "10.62.10.12", prefix-length: 24 }
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
     - name: research
       vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
       host:                      # same addresses as startup, on purpose
-        - { name: research-a, address: "10.62.10.11", prefix-length: 24 }
-        - { name: research-b, address: "10.62.10.12", prefix-length: 24 }
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
 
 access-policy:
-  implementation: openflow
+  implementation: nftables                      # CHANGED: was openflow (ovs-iot carried building-iot)
   stateful: true
   allowed-vni: [1001, 1002]                     # CHANGED: 1003 removed
 
-ovs:
-  bridge:
-    - name: ovs-iot
-      fail-mode: secure
