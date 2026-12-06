@@ -21,7 +21,7 @@ flowchart LR
 
     subgraph PIPE["sh c4/run.sh stage, inside teras-c4 (image teras-hub-runner:1)"]
         CHECK["1 CHECK<br/>validate.py: YANG<br/>semantic_check.py<br/>openflow only"]
-        RENDER["2 RENDER, writes only c4/build/<br/>policy.env, apply.env, routes,<br/>desired state<br/>compare-only: ovs-iot.flows, nft/*.nft"]
+        RENDER["2 RENDER, writes only c4/build/<br/>policy.env, apply.env, routes,<br/>desired-state.json<br/>compare-only: ovs-iot.flows, nft/*.json"]
         PLAN["3 PLAN<br/>read-only: ip, nft, ovs-vsctl, ovs-ofctl<br/>diff live vs c4/build/<br/>+ create, ~ update, - delete"]
         APPLY["4 APPLY, needs INTENT_CLEAN=yes<br/>re-runs CHECK, RENDER, PLAN<br/>apply: prints the plan, applies it<br/>apply --reviewed: must equal plan.json,<br/>then deletes plan.json"]
         C2W["C2 area, written by C4<br/>routes, addresses, bridges,<br/>VXLAN, ports, MTU, ip_forward"]
@@ -70,7 +70,7 @@ What each brief requirement looks like in the diagram:
 | Rebuild from the repository | the rebuild diagram below |
 
 Not drawn, to keep one page: which C3 call APPLY makes depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py`
-(not built yet, M3); see [../DESIGN.md](../DESIGN.md) §6.3.
+(built at M3, `False`); see [../DESIGN.md](../DESIGN.md) §6.3.
 
 ## Rebuild (optional second box)
 

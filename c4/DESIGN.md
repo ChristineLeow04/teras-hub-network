@@ -3,7 +3,9 @@
 Status: **v4, final** (2026-12-06). All questions (v1 Q1-Q32, v2 N1-N14, v3 P1-P3) are answered and built in. No open
 questions. Copied into the repo from the review draft (`../c4-design-draft/c4-design.md`, verbatim in commit c1e5600);
 the next commit resolved every former "T1 to confirm" item against the C4 code at commit 2115c48 (§13) and added the
-M0 probe results (§12, `c4/evidence/runner-probes.txt`).
+M0 probe results (§12, `c4/evidence/runner-probes.txt`). **M3 (PLAN) update**, against the code at commit 84fd72e:
+CHECK step 3, the M3 RENDER files, PLAN as built (§5), the real DRIFT lines (§8), and the M3 step 0 probes
+(§12, `c4/evidence/plan-inventory.txt`). Each change from the v4 text is marked "M3:".
 
 Written from `teras-hub-network/`, read-only: branch `c1-c4`, the plan (`docs/plan/C1-C4-Task-Breakdown.md` §5),
 `CLAUDE.md`, `c1/`, `c2/`, `c3/`, `c4/proposals/`, and the C4 code (`c4/run.sh`, `pipeline.sh`, `bootstrap.sh`,
@@ -14,8 +16,8 @@ them.
 Tags:
 
 - **[code]**: from the C1/C2/C3 code (file:line given).
-- **[T1]**: from the C4 code built so far (M0-M2; "T1" = the review's Terminal 1 session that wrote it). Line numbers
-  checked at commit 2115c48.
+- **[T1]**: from the C4 code built so far (M0-M3; "T1" = the review's Terminal 1 session that wrote it). Line numbers
+  checked at commit 2115c48 (M0-M2) and 84fd72e (M3).
 - **not built yet**: the design needs this in the C4 code and it is not there yet (§13 lists each one and where it goes).
 - **[probe]**: shown by a real run in `c4/evidence/runner-probes.txt` (M0).
 - **[plan]**: from your plan or `CLAUDE.md`.
@@ -30,14 +32,14 @@ Option C is recorded in [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.
 
 | Item | Design | Tag |
 |---|---|---|
-| Documented command | `bash c4/pipeline.sh <stage>` on the host (Git Bash). It runs the committed-intent guard, then `sh c4/run.sh <stage>` in the container: a throwaway one for check/render, `docker exec teras-c4` for plan/apply/verify/drift. | [decided N8], [T1] `pipeline.sh:28-31,49-52` (check/render only; plan/apply/verify/drift and `docker exec`: not built yet) |
+| Documented command | `bash c4/pipeline.sh <stage>` on the host (Git Bash). It runs the committed-intent guard, then `sh c4/run.sh <stage>` in the container: a throwaway one for check/render, `docker exec teras-c4` for plan/apply/verify/drift. | [decided N8], [T1] `pipeline.sh:31-34,52-66` (check/render: `docker run`; plan: `docker exec`, exit 2 if `teras-c4` is not running; apply/verify/drift: not built yet) |
 | Image | `teras-hub-runner:1` from `c4/runner/Dockerfile`. No Docker socket mounting. | [plan], [T1] |
 | Network container | `teras-c4` (override `CONTAINER=`), created by `c4/bootstrap.sh` with label `teras-hub.managed-by=c4-bootstrap`; a container without the label is never removed | [decided], [T1] `bootstrap.sh:11-13,44-55` |
 | Container settings | `--privileged --network none`, repo read-only at `/workspace`, only `c4/build/` writable, so no stage can write to `c2/` or `c3/` | [T1] `bootstrap.sh:57-58` |
 | Which network | the 10 namespaces inside `teras-c4`; a teammate's `teras-c2` is never touched | [T1] |
-| Stages of `run.sh` | `check`, `render` (built); `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` (not built yet) | [T1] `run.sh:6-7,44-57` |
-| Language, lock | Python; `fcntl.flock` on `/run/c4-pipeline.lock` inside `teras-c4` | [decided Q30, Q27] |
-| Constants | `c4/constants.py` (exists: VTEP prefix, `ip_forward`, `policy.env` keys and limits, nft/OVS names, TX checksum). Also: the comparison templates for flows and nft (§4) and `C3_POLICY_ENV_SUPPORTED = False` (§6.3): **not built yet** (M3, PLAN) | [decided Q10, N14, P3], [T1] `constants.py:11-39` |
+| Stages of `run.sh` | `check`, `render`, `plan` (built); `apply`, `apply --reviewed`, `verify`, `drift`, `test` (not built yet) | [T1] `run.sh:9-10,30,58-61` |
+| Language, lock | Python; `fcntl.flock` on `/run/c4-pipeline.lock` inside `teras-c4`. M3: PLAN takes it (waits up to 10 s, then exit 2, decided M3 answer 3); RENDER does not take it yet (it writes only `c4/build/`) | [decided Q30, Q27], [T1] `plan.py:396-408`, `constants.py:89-90` |
+| Constants | `c4/constants.py`: VTEP prefix, `ip_forward`, `policy.env` keys and limits, nft/OVS names, TX checksum; M3: C3's flow tables (`C3_FLOWS_STATEFUL`/`C3_FLOWS_STATELESS`), the nft chain, comments and VNI payload, C3's hard-coded values, `C3_POLICY_ENV_SUPPORTED = False`, the lock | [decided Q10, N14, P3], [T1] `constants.py:11-90` |
 | Writes | all network writes in one Python module (a REST layer could go in front later; C5 entry point at M8) | [decided Q29] |
 | Out of scope now | IPv6 (README says so until the lecturer answers), C5/C6 intent fields, scheduled drift (C5 can call `drift` at M8) | [decided Q31, Q32, Q23] |
 
@@ -79,10 +81,10 @@ ADR-008 records the trade-off: every C3-area change resets the nft counters (C5 
 
 ### Committed-intent guard [decided Q13; T1]
 
-`c4/pipeline.sh` (host) passes `COMMIT` and `INTENT_CLEAN` (`yes`/`no`) [T1] `pipeline.sh:36-42,49-52`; `run.sh` prints
-them on every run, `MISSING` when started without the wrapper [T1] `run.sh:39-42`. CHECK, RENDER and PLAN only print
-them. **APPLY refuses** (exit 1) if either is missing, `INTENT_CLEAN` is not `yes`, or `INTENT` is not the default intent
-(the refusal is not built yet; the rule is written down at [T1] `run.sh:13-14` and in ADR-004, to be reviewed at M8).
+`c4/pipeline.sh` (host) passes `COMMIT` and `INTENT_CLEAN` (`yes`/`no`) [T1] `pipeline.sh:39-45,58-65`; `run.sh` prints
+them on every run, `MISSING` when started without the wrapper [T1] `run.sh:44-45`. CHECK, RENDER and PLAN only print
+them (M3: PLAN also records them in `plan.json`). **APPLY refuses** (exit 1) if either is missing, `INTENT_CLEAN` is not `yes`, or `INTENT` is not the default intent
+(the refusal is not built yet; the rule is written down at [T1] `run.sh:16-17` and in ADR-004, to be reviewed at M8).
 `INTENT=<test file>` skips the guard for the other stages.
 
 ---
@@ -91,12 +93,13 @@ them. **APPLY refuses** (exit 1) if either is missing, `INTENT_CLEAN` is not `ye
 
 **Meets "bad intent is rejected".**
 
-- `c1/validate.py` (YANG via yanglint), then `c1/semantic_check.py`; stops at the first failure [T1] `check.sh:32-33`.
-  Evidence: `c4/evidence/pipeline-bad-intent.txt` (M1).
-- C4 rule: `access-policy.implementation: nftables` is refused ("only openflow (C3 Way 2) is supported until the lecturer
-  answers") [decided Q7]; PLAN refuses it too. **Not built yet**: `check.sh` has no such step, and the YANG module accepts
-  `nftables`. RENDER already passes the value on as `IMPLEMENTATION=` in `apply.env` [T1] `render.py:125-130`, so the
-  refusal can be added in CHECK without changing RENDER.
+- Three steps, stopping at the first failure [T1] `check.sh:33-35`: 1/3 `c1/validate.py` (YANG via yanglint), 2/3
+  `c1/semantic_check.py`, 3/3 `c4/check_support.py` (M3). Evidence: `c4/evidence/pipeline-bad-intent.txt`.
+- C4 rule, step 3/3 (M3, built): `access-policy.implementation: nftables` is refused with
+  `C4 RULE [openflow-only]: access-policy/implementation is nftables: only openflow (C3 Way 2) is supported until the
+  lecturer answers (design Q7)` [decided Q7]; PLAN refuses it too (`implementation nftables not supported`, for an
+  intent that reaches PLAN without CHECK). The YANG module still accepts `nftables`; RENDER passes the value on as
+  `IMPLEMENTATION=` in `apply.env` [T1] `render.py:131-136`. Tested: `c4/tests/test_check.sh` test 6.
 - No `ip`, `nft` or `ovs-*` command; no network, no credentials [T1] `check.sh:4`.
 - Demo: `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` [T1] `pipeline.sh:6`.
 
@@ -108,122 +111,162 @@ Turns the intent into the desired state. Writes only `c4/build/` [plan].
 
 | Output | Content | Used by | Tag |
 |---|---|---|---|
-| `policy.env` | the 7 keys of `c3/policy.env`, same names and value format | C3's script (via `POLICY_ENV` once supported) and the value check in §6.3 | [decided Q17], [T1] `render.py:101-122`; equal to `c3/policy.env`'s values: `c4/tests/test_render.sh:55` |
-| `apply.env` | `IMPLEMENTATION=openflow` (from `access-policy/implementation`, default `openflow`) and `STATEFUL=1` (from `access-policy/stateful`, default `true`) | APPLY: `STATEFUL` is passed to C3's script; `IMPLEMENTATION` lets APPLY refuse anything but `openflow` without reading the intent | [decided; IMPLEMENTATION added 2026-12-06], [T1] `render.py:125-130` |
-| `routes` | VTEP and router routes, one per line: `<namespace> <destination> via <gateway> [metric <n>]` | PLAN, APPLY (C2 area) | [T1] `render.py:146-161,171-176`; equal to C2's 8 route lines: `test_render.sh:62-70`; checked live by [T1] `c4/tests/test_render_live.sh` |
-| desired state of the other C2-area objects (addresses, bridges, VXLAN, ports, MTU, `ip_forward`) | one object per line with a stable key (name decided in the draft: `desired-state.json`) | PLAN, APPLY | [decided Q17]; **not built yet** (M3, PLAN) |
-| `ovs-iot.flows` | the flow table C3's script writes (`c3/way2-openflow/apply.sh:23-32`) | **PLAN only (comparison)** | [decided N1]; template in `constants.py`: **not built yet** (M3) |
-| `nft/<vtep>.c3_underlay.nft` (`vtep-a`, `vtep-b`) | the `inet c3_underlay` table C3's script writes (`c3/way1-nftables/apply.sh:19-28`) | **PLAN only (comparison)** | [decided N1]; template: **not built yet** (M3) |
-| `plan.json` | written by `plan` (not RENDER) | `apply --reviewed` | [decided P2] |
+| `policy.env` | the 7 keys of `c3/policy.env`, same names and value format | C3's script (via `POLICY_ENV` once supported) and the value check in §6.3 | [decided Q17], [T1] `render.py:107-128`; equal to `c3/policy.env`'s values: `c4/tests/test_render.sh:55` |
+| `apply.env` | `IMPLEMENTATION=openflow` (from `access-policy/implementation`, default `openflow`) and `STATEFUL=1` (from `access-policy/stateful`, default `true`) | APPLY: `STATEFUL` is passed to C3's script; `IMPLEMENTATION` lets APPLY refuse anything but `openflow` without reading the intent | [decided; IMPLEMENTATION added 2026-12-06], [T1] `render.py:131-136` |
+| `routes` | VTEP and router routes, one per line: `<namespace> <destination> via <gateway> [metric <n>]` | PLAN, APPLY (C2 area) | [T1] `render.py:152-167,312-317`; equal to C2's 8 route lines: `test_render.sh`; checked live by [T1] `c4/tests/test_render_live.sh` |
+| `desired-state.json` (M3, built) | one JSON document: `namespaces`; `links` (every interface PLAN checks: `lo`, veths, bridges, VXLAN with `{id, local, remote, port}`, VTEP ports, host interfaces, each with kind, MTU, master, in its namespace; the restricted tenant's ports and VXLAN have master `null` under openflow); `addresses` (incl. `127.0.0.1/8` on every `lo` and the VTEP /32); `sysctls` (`net.ipv4.ip_forward=1` on the path routers); `c3` (implementation, C3's hard-coded values, per-VTEP OVS bridge/fail mode/datapath/controller/ports, TX checksum, the names of the two comparison files) | PLAN (APPLY at M4) | [decided Q17], [T1] `render.py:186-262` |
+| `ovs-iot.flows` (M3, built) | the flow table C3's script writes (`c3/way2-openflow/apply.sh:21-43`), from `C3_FLOWS_STATEFUL` or `C3_FLOWS_STATELESS` in `constants.py` and the TCP ports in `policy.env` | **PLAN only (comparison)** | [decided N1], [T1] `render.py:265-274` |
+| `nft/<vtep>.c3_underlay.json` (`vtep-a`, `vtep-b`; M3, built) | the `inet c3_underlay` table C3's script writes (`c3/way1-nftables/apply.sh:19-28`), **as `nft -j -s list table` prints it, without `handle` fields** (M3: JSON, decided M3 answer 2; the v4 text had `.nft` text files) | **PLAN only (comparison)** | [decided N1], [T1] `render.py:277-302` |
+| `plan.json` | written by `plan` (not RENDER), only when PLAN refuses nothing | `apply --reviewed` | [decided P2], [T1] `plan.py:457-470` |
 
-**Comparison-only files** [decided N1]: APPLY never writes from `ovs-iot.flows` or `nft/*.nft`; C3's script writes the C3
-area. `c4/tests/test_render_matches_c3.sh` proves that after C3's script runs, the live flows and nft rules equal these
-files (evidence `c4/evidence/render-matches-c3.txt`) [decided N13]. If C3 adds a print-only mode, switch to it and drop
-our copy.
+**Comparison-only files** [decided N1]: APPLY never writes from `ovs-iot.flows` or `nft/*.json`; C3's script writes the C3
+area. `c4/tests/test_render_matches_c3.sh` (M3, built) shows that the live flows and nft rules that C3's script wrote
+in `teras-c4` equal these files: `diff-flows` exit 0 and equal JSON on both VTEPs (evidence
+`c4/evidence/render-matches-c3.txt`) [decided N13]. If C3 adds a print-only mode, switch to it and drop our copy.
 
 **RENDER refuses** (exit 1, nothing written, printed as `RENDER REFUSED: <reason>. Nothing was written.`)
-[decided Q8, Q9; T1 `render.py:16-25` (rules), `:59-143` (checks), `:235-239` (message)]. Built, with this wording
+[decided Q8, Q9; T1 `render.py:20-30` (rules), `:65-177` (checks), `:387-390` (message)]. Built, with this wording
 (`{...}` = filled in from the intent):
 
 | Condition | Message | Where |
 |---|---|---|
-| not exactly two VTEPs | `exactly 2 VTEPs are supported (policy.env has *_A and *_B keys), the intent has {n}: {names}` | `render.py:62-65` |
-| `accept-vxlan-from` without exactly one address | `VTEP {name}: accept-vxlan-from must have exactly one address (C3's nft rule takes one peer), it has {n}: {addresses}` | `render.py:68-71` |
-| `accept-vxlan-from` is not the other VTEP's address | `VTEP {name} accepts VXLAN from {peer}, but the other VTEP ({other}) has address {address}: they must agree` | `render.py:72-74` |
-| not exactly one restricted tenant | `exactly 1 restricted tenant is supported (policy.env has one set of IOT_* keys), the intent has {n}: {names}` | `render.py:81-84` |
-| the restricted tenant is not in the tenant list | `restricted tenant {tenant} is not in tenants/tenant` | `render.py:89` |
-| the restricted tenant has not exactly one host on each VTEP | `tenant {tenant} must have exactly one host on VTEP {vtep} (policy.env has one IOT_PORT per VTEP), it has {n}` | `render.py:92-98` |
-| a `policy.env` value with characters other than `A-Z a-z 0-9 . _ -` | `policy.env {key}: value {value!r} has characters a shell file cannot hold safely` | `render.py:48,119-120` |
-| not exactly one link between a VTEP and a path router | `exactly one link must join {node1} and {node2} to render the route, the intent has {n}` | `render.py:133-143` |
+| not exactly two VTEPs | `exactly 2 VTEPs are supported (policy.env has *_A and *_B keys), the intent has {n}: {names}` | `render.py:68-71` |
+| `accept-vxlan-from` without exactly one address | `VTEP {name}: accept-vxlan-from must have exactly one address (C3's nft rule takes one peer), it has {n}: {addresses}` | `render.py:76-77` |
+| `accept-vxlan-from` is not the other VTEP's address | `VTEP {name} accepts VXLAN from {peer}, but the other VTEP ({other}) has address {address}: they must agree` | `render.py:79-80` |
+| not exactly one restricted tenant | `exactly 1 restricted tenant is supported (policy.env has one set of IOT_* keys), the intent has {n}: {names}` | `render.py:88-90` |
+| the restricted tenant is not in the tenant list | `restricted tenant {tenant} is not in tenants/tenant` | `render.py:95` |
+| the restricted tenant has not exactly one host on each VTEP | `tenant {tenant} must have exactly one host on VTEP {vtep} (policy.env has one IOT_PORT per VTEP), it has {n}` | `render.py:101-103` |
+| a `policy.env` value with characters other than `A-Z a-z 0-9 . _ -` | `policy.env {key}: value {value!r} has characters a shell file cannot hold safely` | `render.py:54,125-126` |
+| not exactly one link between a VTEP and a path router | `exactly one link must join {node1} and {node2} to render the route, the intent has {n}` | `render.py:146-148` |
+| M3: not exactly one OVS bridge, or it does not carry the restricted tenant | `exactly 1 OVS bridge is supported, for the restricted tenant {tenant} (C3's apply.sh builds one bridge), the intent has {n}: {name (tenant t), ...}` | `render.py:170-177` |
 
-The last three were added in the code beyond the draft's list. The one-host rule applies to the restricted tenant only
-(it fills `IOT_PORT_A`/`IOT_PORT_B`), not to every tenant. Unit tests: `c4/tests/test_render_rules.py` (17 cases;
-evidence `c4/evidence/pipeline-render.txt`). "A"/"B" = VTEP names sorted [T1] `render.py:61`. VXLAN `remote` = the other
-VTEP; nft peer = `accept-vxlan-from`. An intent rejected by CHECK is refused again inside RENDER (`render.py:220-234`),
-and an `OUTDIR` outside `c4/build/` is exit 2 (`render.py:188-191,214-217`).
+The last four were added in the code beyond the draft's list (the OVS-bridge rule at M3, because C3's script builds
+exactly one bridge, `ovs-iot`). The one-host rule applies to the restricted tenant only (it fills
+`IOT_PORT_A`/`IOT_PORT_B`), not to every tenant. Unit tests: `c4/tests/test_render_rules.py` (24 cases; evidence
+`c4/evidence/pipeline-render.txt`). "A"/"B" = VTEP names sorted [T1] `render.py:67`. VXLAN `remote` = the other VTEP;
+nft peer = `accept-vxlan-from`. An intent rejected by CHECK is refused again inside RENDER (`render.py:371-386`), and
+an `OUTDIR` outside `c4/build/` is exit 2 (`render.py:338-341,365-368`).
 
 ---
 
 ## 5. PLAN
 
+M3: **built** as `c4/plan.py` (comparison, printing, `plan.json`, lock) and `c4/live.py` (the read-only reads), run by
+`sh c4/run.sh plan` (CHECK, RENDER, PLAN) inside `teras-c4`, started from the host with `bash c4/pipeline.sh plan`.
+On the network bootstrap built: `= 120 resources unchanged`, `Plan: 0 to create, 0 to update, 0 to delete, 0
+unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
+
 ### 5.1 How it compares
 
-1. Read live state (§5.2, read-only).
-2. Normalise: drop counters, stats, flow `duration`/`idle_age`, ifindexes, MACs. nft prints VNIs in hex and `priority 0`
-   as `priority filter` [code] `c3/evidence/way1-rules-vtep-a.txt:3,5`; the same in our image's nftables 1.0.9 [probe 1].
-   Flows: `ovs-ofctl diff-flows` against `ovs-iot.flows`; nft: normalised `nft -s list table` against
-   `nft/<vtep>.c3_underlay.nft`.
-   - [probe 1] `nft -s` drops the counters (`counter drop`, no `packets N bytes M`). `nft -j -s` also works: JSON with
-     the VNIs as decimal (`"set": [1001, 1002, 1003]`), `"prio": 0`, `"policy": "accept"` and `"counter": null`, so a
-     JSON comparison would need no hex or `priority filter` normalisation. Text or JSON is an M3 choice.
-   - [probe 2] `diff-flows` needs a file in `--no-stats` form (one flow per line, no header). A raw `dump-flows` file
-     fails at its first line, `OFPST_FLOW reply (OF1.3) ...`: `ovs-ofctl: ...:1: must specify an action`, exit 1.
-     (With the header removed, a dump with `duration`/`n_packets` still compared equal, so stats are ignored; PLAN keeps
-     `--no-stats` files.) Exit 0 = equal, **exit 2 = different** (not an error), exit 1 = could not compare.
-     `diff-flows A B` marks `-` = only in A, `+` = only in B. With `diff-flows ovs-iot <file>`: `-` = in the switch
-     only (extra flow, `- delete`), `+` = in the file only (missing flow, `+ create`). Output form:
-     `-table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL` (OVS reorders `ct_state` flags
-     and omits `table=0`).
-3. Compare by key:
-   - missing -> `+ create`; different -> `~ update` (a metric change is one `~ update` [decided Q6]).
-   - **Deleted only if owned by name** [decided N5]: VTEP /32 routes (in VTEPs and routers), and the VXLAN interfaces
-     and bridges named in the intent -> `- delete`.
-   - **Extra flows, and extra rules in chain `input` of `c3_underlay`** -> `- delete [C3 area]`, removed by calling C3's
-     script: it runs `replace-flows` (`c3/way2-openflow/apply.sh:77`) and flushes the table (`c3/way1-nftables/apply.sh:18`)
-     [decided N4].
-   - **Extra chain in `c3_underlay`** -> `! unexpected`, never deleted; VERIFY fails until it is removed by hand
-     [decided P1]. (`flush table` probably keeps chains, so C3's script would not remove it; still not checked in our
-     image, §12.)
+1. Take the lock: `fcntl.flock` on `/run/c4-pipeline.lock`, waiting up to 10 s, else `PLAN ERROR: another pipeline run
+   holds /run/c4-pipeline.lock; waited 10 s (exit 2, could not run)` [decided Q27, M3 answer 3] [T1] `plan.py:396-408,439-443`.
+2. Read live state (§5.2, read-only) [T1] `live.py:178-202`.
+3. Normalise: drop counters, stats, flow `duration`/`idle_age`, ifindexes, MACs.
+   - nft: **JSON** (M3, decided M3 answer 2): `nft -j -s list table inet c3_underlay`, without the `metainfo` object and
+     without every `handle` field [T1] `live.py:116-126`, compared with `nft/<vtep>.c3_underlay.json`. [probe 1] JSON
+     has decimal VNIs, `"prio": 0`, `"policy": "accept"` and `"counter": null`, so no hex or `priority filter`
+     normalisation is needed (text `nft -s` would print `{ 0x3e9, 0x3ea, 0x3eb }` and `priority filter`,
+     [code] `c3/evidence/way1-rules-vtep-a.txt:3,5`).
+   - Flows: `ovs-ofctl -O OpenFlow13 diff-flows ovs-iot c4/build/ovs-iot.flows`.
+     [probe 2] `diff-flows` needs a file in `--no-stats` form (one flow per line, no header); C3's
+     `table=...,actions=...` syntax is accepted (M3: shown by `test_render_matches_c3.sh`, exit 0 on both VTEPs).
+     Exit 0 = equal, **exit 2 = different** (not an error), any other exit = could not compare (PLAN exit 2)
+     [T1] `live.py:161-165`. With `diff-flows ovs-iot <file>`: `-` = in the switch only (extra flow, `- delete`),
+     `+` = in the file only (missing flow, `+ create`). OVS prints flows in its own form (`ct_state=+new+trk`, no
+     `table=0`), so plan lines show that form.
+4. Compare by key [T1] `plan.py:72-357`:
+   - missing -> `+ create`; different -> `~ update` (a route metric change on the same gateway is one `~ update`
+     [decided Q6]; a VXLAN `id`/`local`/`remote`/`port` change is one `~ update ... (delete and re-create)`).
+   - **Deleted only if owned by name** [decided N5]: routes to a VTEP /32 in the VTEP and router namespaces
+     -> `- delete`. (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
+   - **C3 area, removed by C3's script** [decided N4]: extra flows -> `- delete flow ... [C3 area]` (`replace-flows`,
+     `c3/way2-openflow/apply.sh:77`); extra rules in chain `input` -> `- delete nft-rule ... [C3 area]` (`flush
+     table`, `c3/way1-nftables/apply.sh:18`); the Way 1 leftover `netdev c3_iot` -> `- delete nft-table ... [C3 area]`
+     (`c3/way2-openflow/apply.sh:15`). A missing rule is `+ create nft-rule`, a changed rule is one `+ create` and
+     one `- delete` (M3: rules have no key but their content), and the same rules in another order is
+     `~ update nft-chain ... rule order differs`. Rules are labelled by their comment.
+   - **Extra chain in `c3_underlay`** -> `! unexpected nft-chain`, never deleted; VERIFY fails until it is removed by hand
+     [decided P1]. M3 step 0 verified that `flush table` keeps such a chain (it empties it), so C3's script would not
+     remove it (§12).
    - **Extra `ovs-iot` ports** -> `! unexpected`, never deleted [decided N4].
-   - **Any other device or object** not in the intent (`badvni`, `rogue`, unknown nft tables, ...) -> `! unexpected`,
-     report only [decided N5].
-4. **Refusals** (exit 1, nothing applied). PLAN prints **every** reason that applies [decided N11]:
-   - `needs rebuild`: the intent changes a namespace, a veth link or an interface name [decided Q3].
+   - **Any other device or object** not in the intent (`badvni`, `rogue`, unknown nft tables, other OVS bridges, other
+     namespaces, non-kernel routes in the other namespaces) -> `! unexpected`, report only [decided N5]. The userspace
+     datapath's tun devices `ovs-netdev` and `ovs-iot` in each VTEP are expected (`constants.py:39`).
+   - M3, decided in the code (reported to DaoPhang, not in the v4 text):
+     - **an extra address** -> `! unexpected`, never deleted (N5 does not list addresses as owned);
+     - **a renamed bridge or VXLAN interface** shows as `+ create` for the new name and `! unexpected` for the old one:
+       PLAN cannot tell a rename from a new device, so the "needs rebuild" refusal for interface names (step 5) is
+       applied only to veths and missing namespaces.
+5. **Refusals** (exit 1, nothing applied, no `plan.json`). PLAN prints the plan, then **every** reason that applies
+   [decided N11, M3 answer 5] [T1] `plan.py:72-100,345-351,458-464`:
+   - `needs rebuild`: a namespace in the intent is missing from the network, or a veth/host interface is missing or has
+     another kind [decided Q3].
    - `not supported by C3's apply.sh; needs a C3 change`: the intent changes `vxlan-dstport`, the OVS bridge name,
-     building-iot's `vxlan-interface`, or the IoT host interface names [decided Q1].
-   - `policy change needs c3-policy-env-override.diff (C3)`: a C3-area change is needed, `C3_POLICY_ENV_SUPPORTED` is
-     `False`, and the rendered `policy.env` values differ from `c3/policy.env`'s [decided N3, P3] (§6.3).
+     building-iot's `vxlan-interface`, or the IoT host names or interface names [decided Q1].
+   - `policy change needs c3-policy-env-override.diff (C3)`: a C3-area change is needed (or `vx-iot` is re-created,
+     N12), `C3_POLICY_ENV_SUPPORTED` is `False`, and the rendered `policy.env` values differ from `c3/policy.env`'s; the
+     message names each differing key with both values [decided N3, P3] (§6.3).
    - `implementation nftables not supported` [decided Q7].
-5. Order: C2 area before C3 area; deletes in reverse order [plan] §5.4.
+6. Order: C2-area lines before C3-area lines, unexpected objects last in each [T1] `plan.py:352`. Deletes in reverse
+   order [plan] §5.4: APPLY's job (M4).
 
-Exit [decided N6]: 0 nothing to do; 3 changes pending or unexpected objects; 1 refused; 2 could not run.
+Exit [decided N6]: 0 nothing to do; 3 changes pending or unexpected objects; 1 refused; 2 could not run (missing build
+file, lock busy, a read failed, a crash).
+
+`c4/build/plan.json` (written only when nothing is refused; a refused run removes an old one) [T1] `plan.py:457-470`:
+`intent`, `commit`, `intent_clean`, `build_sha256` (SHA-256 of every file RENDER wrote), `actions` (op, kind, key, detail,
+area), `unexpected`, `unchanged`, `calls_c3_apply`. `apply --reviewed` (M4) compares with it [decided P2].
 
 ### 5.2 The exact read-only commands PLAN uses
 
-All inside `teras-c4`. OVS commands have `OVS_RUNDIR=/var/run/c3-ovs/<vtep>` in front [code] `apply.sh:49` and
-`--timeout=2` [code] `remove.sh:8`.
+All inside `teras-c4`. `live.py` runs only commands on its read-only list and raises an error for anything else
+[T1] `live.py:23-61`; `--show-commands` prints every command run (listed in `c4/evidence/pipeline-plan.txt`). OVS commands
+have `OVS_RUNDIR=/var/run/c3-ovs/<vtep>` set [code] `apply.sh:49`; `ovs-vsctl` has `--timeout=2` [code] `remove.sh:8`.
+M3: PLAN reads whole tables per namespace and filters in Python, instead of the per-prefix and per-device commands in
+the v4 text.
 
-| What | Command | Area | Desired value from |
-|---|---|---|---|
-| Namespaces | `ip netns list` | (rebuild check) | `c2/setup_underlay.sh:13`, `c2/setup_overlays.sh:25-30` |
-| Links: kind, MTU, master, state, VXLAN id/local/remote/port | `ip -n <ns> -d -j link show` [probe 4]: kind = `linkinfo.info_kind` (`"vxlan"`); VXLAN fields in `linkinfo.info_data`: `id`, `local`, `remote`, `port` (the dstport); `mtu`, `master`, `flags`, `operstate` at the top level. An OVS userspace port (`va-iot0`) has no `master` [probe 6] | C2 (+ unexpected devices) | `c2/setup_underlay.sh:29-39`, `c2/setup_overlays.sh:47-79` |
-| Addresses incl. VTEP `lo` /32 | `ip -n <ns> -j addr show` | C2 | `c2/setup_underlay.sh:35-36,54-55` |
-| VTEP routes (all to the peer /32) | `ip -n vtep-a -j route show 10.62.255.2/32`; `ip -n vtep-b -j route show 10.62.255.1/32` | C2 | `c2/setup_underlay.sh:65-69` |
-| Router routes | `ip -n <r> -j route show 10.62.255.1/32`; `ip -n <r> -j route show 10.62.255.2/32` | C2 | `c2/setup_underlay.sh:58-61` |
-| Forwarding | `ip netns exec <r> sysctl -n net.ipv4.ip_forward` | C2 | `c2/setup_underlay.sh:50-51` |
-| Host interface / address | `ip -n <host> -d -j link show <if>`; `ip -n <host> -j addr show dev <if>` | C2 | `c2/setup_overlays.sh:44-45,54-55` |
-| nft tables present | `ip netns exec <vtep> nft list tables` | C3 (+ unexpected tables) | `c3/way2-openflow/apply.sh:14-15` |
-| nft underlay table (rules and chains) | `ip netns exec <vtep> nft -s list table inet c3_underlay` (or `nft -j -s ...`, [probe 1]) | C3 (+ unexpected chains) | `c4/build/nft/<vtep>.c3_underlay.nft` |
-| OVS daemons | `ovs-appctl -t ovsdb-server version`; `ovs-appctl -t ovs-vswitchd version` | C3 | `apply.sh:52-62` |
-| OVS bridge, fail mode, controller, datapath | `ovs-vsctl --timeout=2 list-br`; `get-fail-mode ovs-iot`; `get-controller ovs-iot`; `get bridge ovs-iot datapath_type` | C3 | `apply.sh:65-66` |
-| OVS ports | `ovs-vsctl --timeout=2 list-ports ovs-iot` | C3 (+ unexpected ports) | `apply.sh:67-70` |
-| Flows | `ovs-ofctl -O OpenFlow13 diff-flows ovs-iot /workspace/c4/build/ovs-iot.flows` (and `--no-stats dump-flows` for the printout); exit 2 = differences [probe 2] | C3 | `c4/build/ovs-iot.flows` |
-| `ovs-iot` up | `ip -n <vtep> -j link show ovs-iot` | C3 | `apply.sh:71` |
-| TX offload | `ip netns exec iot-a ethtool -k iot-a0`; `ip netns exec iot-b ethtool -k iot-b0`; desired line `tx-checksumming: off` (ethtool 6.7 [probe 5]; `st-a0` shows `on`) | C3 | `apply.sh:72-76` [decided Q11] |
+| What | Command (as built) | Where | Area | Desired value from |
+|---|---|---|---|---|
+| Namespaces | `ip netns list` | once | (rebuild check, unexpected namespaces) | `desired-state.json` `namespaces` |
+| Links: kind, MTU, master, up, VXLAN id/local/remote/port | `ip -n <ns> -d -j link show` [probe 4]: kind = `linkinfo.info_kind`; VXLAN fields in `linkinfo.info_data` (`port` = dstport); a veth shows as `veth`, `lo` as `loopback`. Also gives `ovs-iot` up | every namespace | C2 (+ unexpected devices); C3 for the OVS ports' master and `ovs-iot` up | `desired-state.json` `links` |
+| Addresses (IPv4) incl. VTEP `lo` /32 | `ip -n <ns> -4 -j addr show` | every namespace | C2 (+ unexpected addresses) | `desired-state.json` `addresses` |
+| Routes | `ip -n <ns> -j route show` (a host route gets `/32` added) | every namespace | C2: VTEP /32 routes in VTEPs and routers; others: unexpected if not `proto kernel` | `routes` |
+| Forwarding | `ip netns exec <r> sysctl -n net.ipv4.ip_forward` | r1, r2 | C2 | `desired-state.json` `sysctls` |
+| nft tables present | `ip netns exec <vtep> nft -j list tables` | VTEPs | C3 (+ unexpected tables) | `inet c3_underlay` only |
+| nft underlay table | `ip netns exec <vtep> nft -j -s list table inet c3_underlay` | VTEPs | C3 (+ unexpected chains) | `nft/<vtep>.c3_underlay.json` |
+| OVS daemons | `ovs-appctl -t ovsdb-server version`; `ovs-appctl -t ovs-vswitchd version` (`ovsdb-server` down: the `ovs-vsctl` commands are skipped; `ovs-vswitchd` down: `diff-flows` is skipped) | VTEPs | C3 | running |
+| OVS bridge, fail mode, controller, datapath | `ovs-vsctl --timeout=2 list-br`; `get-fail-mode ovs-iot`; `get-controller ovs-iot`; `get bridge ovs-iot datapath_type` | VTEPs | C3 | `desired-state.json` `c3.ovs` |
+| OVS ports | `ovs-vsctl --timeout=2 list-ports ovs-iot` | VTEPs | C3 (+ unexpected ports) | `c3.ovs[].ports` |
+| Flows | `ovs-ofctl -O OpenFlow13 diff-flows ovs-iot c4/build/ovs-iot.flows`; exit 2 = differences [probe 2] | VTEPs | C3 | `ovs-iot.flows` |
+| TX offload | `ip netns exec iot-a ethtool -k iot-a0`; `ip netns exec iot-b ethtool -k iot-b0`; the `tx-checksumming:` line (ethtool 6.7 [probe 5]) | IoT hosts | C3 | `off` [decided Q11] |
 
-Not tracked: the empty `br-iot` under Way 2 [decided Q11]. PLAN never starts a daemon and never runs a write command.
+Not tracked: the empty `br-iot` under Way 2 [decided Q11] (it is in `links` as a bridge, so it must exist and be up, but
+its ports are not checked). PLAN never starts a daemon and never runs a write command: `test_plan_live.sh` takes a
+snapshot of the live state before and after and they are identical.
 
 ### 5.3 Printed plan [decided Q16 format]
 
+Line format [T1] `plan.py:411-420`: `  <sign> <word, 11 wide> <kind> <key>  <detail>   [C3 area]`. Real output
+(`c4/evidence/pipeline-plan.txt`, `c4/evidence/plan-hand-changes.txt`):
+
 ```
-PLAN  intent c1/intent/teras-hub.yaml @ <commit>
-  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 250
-  ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure      [C3 area]
-  - delete      flow vtep-a/ovs-iot table=1 ... tcp,tp_dst=23                  [C3 area]
-  ! unexpected  vxlan r2/rogue (not managed; not deleted)
-  = <N> resources unchanged
-Plan: 0 to create, 2 to update, 1 to delete, 1 unexpected.
+PLAN  intent c4/build/test-plan/swapped.yaml @ 84fd72e
+  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200
+  ...
+  = 116 resources unchanged
+Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
 ```
+
+```
+  - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
+  - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
+  + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]
+  ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)
+```
+
+Then `wrote c4/build/plan.json` and `PLAN: no changes (exit 0).` or `PLAN: changes pending or unexpected objects
+(exit 3).`; or, when refused, `PLAN REFUSED (exit 1): <n> reason(s). Nothing will be applied; no plan.json.` and one
+`  - <reason>` line each.
 
 ---
 
@@ -267,8 +310,8 @@ Plan: 0 to create, 2 to update, 1 to delete, 1 unexpected.
 
 ### 6.3 C3 area: one call
 
-Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3; **not built yet**, M3]. It starts as
-`False` (true today: `POLICY_ENV` appears nowhere in `c3/`) and is flipped in its own commit when C3 merges
+Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3; M3: built, `constants.py:80`, read by PLAN `plan.py:346`]. It is
+`False` (true today: `POLICY_ENV` appears nowhere in `c3/`; `test_render_matches_c3.sh` checks this) and is flipped in its own commit when C3 merges
 `c4/proposals/c3-policy-env-override.diff`.
 
 - `True`:
@@ -279,7 +322,7 @@ Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3
   ```
 
 - `False` [decided N3]: if the rendered `policy.env` values equal `c3/policy.env`'s values (the same value comparison as
-  M2 test, `c4/tests/test_render.sh:38-40,55`), APPLY runs `STATEFUL=$STATEFUL sh c3/way2-openflow/apply.sh` as it is.
+  M2 test, `c4/tests/test_render.sh:55`; in PLAN `plan.py:360-370`), APPLY runs `STATEFUL=$STATEFUL sh c3/way2-openflow/apply.sh` as it is.
   If they differ, PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)`.
 
 `c4/tests/test_render_matches_c3.sh` fails if the setting and C3's `apply.sh` disagree about `POLICY_ENV` (setting
@@ -291,7 +334,7 @@ starts any OVS daemon that is down (`way2:52-62`); sets `datapath_type`, `fail-m
 the IoT ports into `ovs-iot`, sets it up, turns TX offload off, and runs `replace-flows` (`way2:65-77`).
 
 **nft safety relies on `nft -f` atomicity** [decided N2]: a batch is one transaction, so a failed batch changes nothing
-(still not shown in our image, §12).
+(M3: shown in our image by the step 0 probe, §12: a batch whose last line fails applies none of its lines, also for C3's batch shape).
 C4 runs no `nft -c`. (C3's scripts do not run `nft -c` either, `way1:16,36`; suggested to C3, §11.)
 
 ### 6.4 Rollback [decided Q28]
@@ -323,8 +366,11 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 |---|---|---|
 | `c4/tests/test_isolation.sh` | startup cannot reach research (same addresses); until C2 owns such a test | `c4/evidence/isolation.txt` |
 | `c4/tests/test_failover.sh` | R1 down -> traffic still flows over R2 (takes a link down, so not in every VERIFY) | `c4/evidence/failover.txt` |
-| `c4/tests/test_render_matches_c3.sh` | after C3's script runs, live flows and nft rules equal `ovs-iot.flows` and `nft/*.nft`; fails if `C3_POLICY_ENV_SUPPORTED` and C3's `apply.sh` disagree about `POLICY_ENV` | `c4/evidence/render-matches-c3.txt` |
+| `c4/tests/test_render_matches_c3.sh` (M3, built; 5/0) | the live flows and nft rules C3's script wrote in `teras-c4` equal `ovs-iot.flows` (`diff-flows` exit 0) and `nft/<vtep>.c3_underlay.json` (JSON without handles); fails if `C3_POLICY_ENV_SUPPORTED` and C3's `apply.sh` disagree about `POLICY_ENV` | `c4/evidence/render-matches-c3.txt` |
 | `c4/tests/test_render_live.sh` (exists, [T1]) | rendered `routes` equal the live routes (read-only) | `c4/evidence/pipeline-render.txt` |
+| `c4/tests/test_plan_rules.py` (M3, built; 33/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line; each refusal; the read-only command list | `c4/evidence/pipeline-plan.txt` |
+| `c4/tests/test_plan_live.sh` (M3, built; 7/0) | PLAN on `teras-c4`, read-only: real intent 0 changes; paths swapped = 4 route updates; TCP 23 = 2 flow creates and refused (N3); `nftables` refused; lock held = exit 2 after 10 s; no container = exit 2; live state identical before and after | `c4/evidence/pipeline-plan.txt` |
+| `c4/tests/test_plan_drift.sh` (M3, built; 11/0) | the 5 hand changes of plan §5.8 are detected (§8), each undone | `c4/evidence/plan-hand-changes.txt` |
 
 ---
 
@@ -334,13 +380,26 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 `run.sh drift` = CHECK (committed intent) + RENDER + PLAN, never writes. Exit 0 no drift, 3 drift or unexpected objects
 [decided N6].
 
-| Hand change (plan §5.8) | Seen by | Expected line | Fixed by `apply` through |
+| Hand change (plan §5.8) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`) | Fixed by `apply` through (M4) |
 |---|---|---|---|
-| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode` | `~ update ovs-bridge vtep-b/ovs-iot fail-mode standalone -> secure [C3 area]` | C3's script |
-| add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot ... tp_dst=23 [C3 area]` | C3's script (`replace-flows`) |
+| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **10 lines, not one** (M3 finding, below): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 8 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`) |
+| add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]` | C3's script (`replace-flows`) |
 | `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50` | `route show` | `- delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50` | C4 (`route del`) |
-| delete the VTEP peer rule | `nft -s list table` vs `nft/vtep-a.c3_underlay.nft` | `~ update nft vtep-a/inet c3_underlay [C3 area]` | C3's script (flush + rewrite) |
-| add a chain to `c3_underlay` | `nft -s list table` | `! unexpected nft chain vtep-a/inet c3_underlay/<name>` | not fixed: remove by hand (P1) |
+| delete the VTEP peer rule | `nft -j -s list table` vs `nft/vtep-a.c3_underlay.json` | `+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]` (M3: the v4 text had `~ update nft ...`) | C3's script (flush + rewrite) |
+| add a chain to `c3_underlay` | `nft -j -s list table` | `! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)` | not fixed: remove by hand (P1) |
+
+M3: detection only (decided M3 answer 1); "apply fixes it" waits for M4. `c4/tests/test_plan_drift.sh` makes each hand
+change, runs PLAN (exit 3 with exactly the lines above), undoes it with the reverse command and requires an empty PLAN
+again. It is the only thing allowed to change `teras-c4` by hand (CLAUDE.md); a trap runs every pending undo if it stops
+early, and `bash c4/bootstrap.sh` is the fallback if an undo fails.
+
+**M3 finding, fail mode standalone.** Seen in `teras-c4` and also in C3's own evidence
+(`c3/evidence/fail-way2-standalone-flows.txt`): `set-fail-mode ovs-iot standalone` makes OVS replace C3's 8 flows with
+its own `priority=0 actions=NORMAL`, and the reverse command `set-fail-mode ovs-iot secure` removes that flow but does
+**not** bring C3's flows back (the bridge is then secure with no flows: all IoT traffic dropped). So PLAN shows the fail
+mode and the flow table, and after the reverse command still shows the 8 missing flows. The test runs this case last,
+checks exactly that, and restores the network with the bootstrap fallback, after which PLAN is empty. At M4, APPLY fixes
+it in one step: C3's script sets `fail-mode=secure` and runs `replace-flows`.
 
 ---
 
@@ -371,8 +430,8 @@ needed, P2) converges -> 37 tests (or 35 + 2 KNOWN-FAIL), 0 differences.
 1. Apply `c4/proposals/c3-policy-env-override.diff` (drafted, not yet sent). C4 then flips `C3_POLICY_ENV_SUPPORTED`.
 2. Run `nft -c -f` before `nft -f` in `way1-nftables/apply.sh` [decided N2].
 3. In the same `nft -f` batch, use `add table inet c3_underlay` + `delete table inet c3_underlay` + `table inet c3_underlay
-   { ... }` instead of `flush table`, so a hand-added extra chain is removed too [decided P1]. (That `flush table` keeps
-   chains is not yet checked in our image.)
+   { ... }` instead of `flush table`, so a hand-added extra chain is removed too [decided P1]. (M3: `flush table` keeps
+   an extra chain, emptied, in our image, §12 probe 8.)
 4. A print-only mode (print the flow table and nft batch without applying), so C4 can drop its comparison copy [decided N1].
 5. Flow cookies for pipeline-owned flows (`measure/scale.sh` already uses `0xc3` for test flows) [decided Q12].
 
@@ -381,7 +440,7 @@ has the C4 line `bash c4/pipeline.sh <stage>` (container `teras-c4`), added in c
 
 ---
 
-## 12. Tool behaviour: verified by the M0 probes, and what is still not verified
+## 12. Tool behaviour: verified by the M0 and M3 probes, and what is still not verified
 
 Verified in the pipeline image (`teras-hub-runner:1`, `sha256:3cb1e9d9...`) on the live network in `teras-c4`, read-only
 except probe 3. Evidence: `c4/evidence/runner-probes.txt` (commit c30b70b), written by `c4/make_evidence.sh`.
@@ -395,34 +454,49 @@ except probe 3. Evidence: `c4/evidence/runner-probes.txt` (commit c30b70b), writ
 | 5 | `ethtool -k` TX checksum text (ethtool 6.7) | `iot-a0`, `iot-b0`: `tx-checksumming: off` (`tx-checksum-ip-generic: off`, `tx-checksum-sctp: off`). `st-a0`: `tx-checksumming: on`. |
 | 6 | OVS userspace ports and kernel `master` | `va-iot0` (in `ovs-iot`) has no `master`; `va-st0` shows `master br-st`. |
 
-Still not verified (to show at M3 or later, in our image):
+M3 step 0 (DaoPhang's M3 instruction): two more probes, in a **throwaway** namespace `c4-probe` inside `teras-c4` with a
+throwaway table `inet c4_probe` (the real `c3_underlay` tables are never touched), by `c4/tests/probe_nft_batch.sh`.
+Evidence: `c4/evidence/plan-inventory.txt`. Both results **agree** with the design (N2, P1), so neither changes.
 
-- That `nft -f` applies a batch as one transaction (relied on, §6.3; worth showing once).
-- That `flush table` keeps chains (and sets), so an extra chain survives C3's script (§5.1, P1).
+| # | Item | Result |
+|---|---|---|
+| 7 | (a) Is an `nft -f` batch all-or-nothing? (N2) | **Yes.** (a1) `add table`, `add chain`, `add rule`, then a rule in a chain that does not exist: exit 1, and `nft list tables` is empty afterwards (the first three lines were not applied). (a2) the same with `delete table inet c4_probe_missing` as the last line: exit 1, no table. (a3) C3's batch shape (`add table` + `flush table` + `table { chain input {...} }`, `c3/way1-nftables/apply.sh:16-28`) with a failing last line, on a table that already had an "old rule" and an extra chain: exit 1, and the old rule and the extra chain's rule were still there (the flush was not applied). |
+| 8 | (b) Does `flush table` keep a chain the rewrite does not mention? (P1) | **Yes, it keeps the chain and empties it.** The same C3-shaped batch without the failing line: exit 0; chain `input` has the new rule, and chain `extra` is still there with no rules. So C3's script would leave a hand-added chain in place (empty), and PLAN reports it as `! unexpected` (§5.1). Sets were not tested (C3's table has none). |
+
+Also verified at M3:
+
+- `diff-flows` accepts the rendered `ovs-iot.flows` in C3's `table=0,priority=...,actions=...` syntax: exit 0 against the
+  live flows on both VTEPs (`c4/tests/test_render_matches_c3.sh`, `c4/evidence/render-matches-c3.txt`).
+- `ip -n <ns> route show <prefix>` matches the prefix exactly (it does not list routes inside a shorter prefix)
+  (`c4/evidence/plan-inventory.txt`). PLAN does not depend on it: it reads the whole table (§5.2).
+- `ovs-vsctl set-fail-mode ovs-iot standalone` replaces C3's flows with `priority=0 actions=NORMAL`, and `set-fail-mode
+  secure` does not bring them back (§8; `c4/evidence/plan-hand-changes.txt`).
+
+Still not verified:
+
 - That `local`/`remote` can change in place on an UP, live VXLAN interface (probe 3 used a DOWN device). Not needed
   while the design deletes and re-creates.
-- That `diff-flows` accepts the rendered `ovs-iot.flows` in C3's `table=0,priority=...,actions=...` syntax (the probe
-  used `--no-stats` dump files; C3's `replace-flows` reads that syntax, so it is expected to work). Shown by
-  `test_render_matches_c3.sh` (M3).
 
 ---
 
-## 13. The former "T1 to confirm" items, resolved against the code (commit 2115c48)
+## 13. The former "T1 to confirm" items, resolved against the code (commit 2115c48; M3 state at 84fd72e)
 
-No open questions remain. Each item is either **built** (file:line) or **not built yet** (and where it will go).
+No open questions remain. Each item is either **built** (file:line) or **not built yet** (and where it will go). The
+"M3" column gives the state after M3.
 
-| Item | Where | State |
-|---|---|---|
-| RENDER refusals and their wording | `c4/render.py:16-25,59-143,235-239` | **built**: the 8 conditions and exact messages in §4 (the draft's 5, plus "restricted tenant not in tenants/tenant", unsafe `policy.env` value, and "exactly one link"). The one-host rule applies to the restricted tenant only. Tested: `c4/tests/test_render_rules.py` 17/0, `test_render.sh` 13/0 (`c4/evidence/pipeline-render.txt`) |
-| `apply.env` content | `c4/render.py:125-130` | **built**: `IMPLEMENTATION=openflow` and `STATEFUL=1` (the draft had only `STATEFUL=1`) |
-| `routes` file | `c4/render.py:146-161,171-176` | **built**; equal to C2's 8 route lines and to the live routes |
-| desired-state file for addresses, bridges, VXLAN, ports, MTU, `ip_forward` | `c4/render.py` | **not built yet**: only `routes`. M3 (PLAN needs it); name in the draft: `desired-state.json` |
-| comparison templates for `ovs-iot.flows` and `nft/<vtep>.c3_underlay.nft` | `c4/constants.py` | **not built yet** (M3). The nft/OVS **names** they use are there (`constants.py:26-36`) |
-| `C3_POLICY_ENV_SUPPORTED = False` | `c4/constants.py` | **not built yet** (M3; PLAN's §6.4 refusal reads it). `POLICY_ENV` still appears nowhere in `c3/` |
-| `nftables` refused in CHECK (and PLAN) | `c4/check.sh` | **not built yet**. The YANG module accepts `nftables`; RENDER writes it to `apply.env` (`render.py:128`) |
-| stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:44-57`, `c4/pipeline.sh:28-31` | **not built yet**: only `check`, `render` (M3 adds `plan`) |
-| `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:49-52` | **not built yet**: check/render run in a throwaway `docker run --rm --network none` container, which is right for them (no network needed) |
-| APPLY refuses without `COMMIT`/`INTENT_CLEAN=yes` | `c4/run.sh:13-14`; `pipeline.sh:36-42` passes them | **not built yet** (APPLY milestone); the values are passed and printed today |
-| Line numbers cited from the C4 code | whole document | **re-checked**: `bootstrap.sh:11-13,44-55,57-58`, `run.sh:6-7,13-14`, `check.sh:4`, `pipeline.sh:6`, `constants.py:11-39` were still right; `pipeline.sh:34-40,49` -> `36-42,49-52`, `render.py:99/123/142` -> `101/125/146`, `render.py:16-18,62-94` -> as above, `test_render.sh:54` -> `55` |
-| §11 note on `CLAUDE.md` | `CLAUDE.md` "Running things" | **resolved**: C4 line added in commit 7d1eb3f |
-| §12 "not verified" items | `c4/evidence/runner-probes.txt` | **5 of 7 verified** by the M0 probes (§12); `nft -f` atomicity and `flush table` keeping chains are still open |
+| Item | Where | State at 2115c48 | M3 |
+|---|---|---|---|
+| RENDER refusals and their wording | `c4/render.py` | **built**: 8 conditions (the draft's 5, plus "restricted tenant not in tenants/tenant", unsafe `policy.env` value, "exactly one link"); `test_render_rules.py` 17/0 | **built**: 9 conditions (+ "exactly 1 OVS bridge"), `render.py:20-30,65-177,387-390`; `test_render_rules.py` 24/0, `test_render.sh` 13/0 |
+| `apply.env` content | `c4/render.py:131-136` | **built**: `IMPLEMENTATION=openflow` and `STATEFUL=1` | unchanged |
+| `routes` file | `c4/render.py:152-167,312-317` | **built**; equal to C2's 8 route lines and the live routes | unchanged |
+| desired-state file for addresses, bridges, VXLAN, ports, MTU, `ip_forward` | `c4/render.py:186-262` | not built yet | **built**: `desired-state.json` (§4) |
+| comparison files `ovs-iot.flows` and `nft/<vtep>.c3_underlay.*` | `c4/render.py:265-302`, `c4/constants.py:38-80` | not built yet | **built**; the nft file is JSON, `nft/<vtep>.c3_underlay.json` (M3 answer 2); equal to the live C3 area (`test_render_matches_c3.sh` 5/0) |
+| `C3_POLICY_ENV_SUPPORTED = False` | `c4/constants.py:80` | not built yet | **built**; read by PLAN's N3 refusal (`plan.py:346-351`) |
+| `nftables` refused in CHECK (and PLAN) | `c4/check_support.py`, `c4/check.sh:35`; `plan.py:74-77` | not built yet | **built**: CHECK step 3/3 and PLAN (§3, §5.1) |
+| stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:58-61`, `c4/pipeline.sh:31-34` | not built yet | `plan` **built**; the others not built yet (M4 onwards) |
+| `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:52-60` | not built yet | **built** for `plan`; check/render keep the throwaway `docker run --rm --network none` container |
+| PLAN lock | `c4/plan.py:396-408`, `constants.py:89-90` | (not listed) | **built**: flock, 10 s, then exit 2 (M3 answer 3); RENDER does not take it |
+| APPLY refuses without `COMMIT`/`INTENT_CLEAN=yes` | `c4/run.sh:16-17`; `pipeline.sh:39-45` passes them | not built yet | not built yet (M4); PLAN records them in `plan.json` |
+| Line numbers cited from the C4 code | whole document | re-checked at 2115c48 | re-checked at 84fd72e for every line changed at M3 |
+| §11 note on `CLAUDE.md` | `CLAUDE.md` "Running things" | **resolved**: C4 line added in commit 7d1eb3f | M3 also added the line that only `c4/tests/test_plan_drift.sh` may change `teras-c4` by hand (commit 84fd72e) |
+| §12 "not verified" items | `c4/evidence/runner-probes.txt`, `plan-inventory.txt`, `render-matches-c3.txt` | 5 of 7 verified by the M0 probes | 6 of 7: `nft -f` atomicity, `flush table` keeping chains and `diff-flows` on C3's syntax verified at M3; only "VXLAN `local`/`remote` in place on an UP device" is left (not needed) |
