@@ -11,8 +11,8 @@
 #                                               #   pipeline-bad-intent pipeline-render render-matches-c3
 #                                               #   pipeline-plan plan-hand-changes
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
-# plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change) and
-# RE-CREATES it at the end (case 1 is restored by c4/bootstrap.sh), so it runs last.
+# plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change; case 1 is
+# undone with C3's apply.sh, and teras-c4 is re-created only if the bootstrap fallback is needed), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -200,12 +200,11 @@ ev_pipeline_plan() {
 ev_plan_hand_changes() {
     header "C4 M3: PLAN detects the plan 5.8 hand changes (detection only; APPLY fixing them waits for M4)"
     echo "# c4/tests/test_plan_drift.sh is the only thing allowed to change teras-c4 by hand (CLAUDE.md). It undoes each"
-    echo "# change with its reverse command (a trap runs pending undos on failure). Case 1 cannot be undone that way, so it"
-    echo "# runs last and the network is restored with bash c4/bootstrap.sh (this RE-CREATES teras-c4)."
+    echo "# change (a trap runs pending undos on failure). Case 1 cannot be undone with its reverse command, so it runs last"
+    echo "# and is undone with C3's STATEFUL=1 sh c3/way2-openflow/apply.sh; bash c4/bootstrap.sh only if PLAN is not empty then."
     run 'bash c4/tests/test_plan_drift.sh'
     echo
-    echo "## After the test: the end of the bootstrap log, and PLAN on the restored network (expect 0 changes, exit 0)"
-    run 'tail -n 3 c4/build/test-plan-drift-bootstrap.log'
+    echo "## After the test: PLAN on the restored network (expect 0 changes, exit 0)"
     run 'bash c4/pipeline.sh plan'
     run 'git status --short -- c1 c2 c3 c4 ":!c4/evidence"'
 }

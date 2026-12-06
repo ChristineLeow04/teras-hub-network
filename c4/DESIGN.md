@@ -396,7 +396,7 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 | add a chain to `c3_underlay` | `nft -j -s list table` | `! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)` | not fixed: remove by hand (P1) |
 
 M3: detection only (decided M3 answer 1); "apply fixes it" waits for M4. `c4/tests/test_plan_drift.sh` makes each hand
-change, runs PLAN (exit 3 with exactly the lines above), undoes it with the reverse command and requires an empty PLAN
+change, runs PLAN (exit 3 with exactly the lines above), undoes it (cases 2-5: the reverse command; case 1: C3's script, below) and requires an empty PLAN
 again. It is the only thing allowed to change `teras-c4` by hand (CLAUDE.md); a trap runs every pending undo if it stops
 early, and `bash c4/bootstrap.sh` is the fallback if an undo fails.
 
@@ -405,7 +405,8 @@ early, and `bash c4/bootstrap.sh` is the fallback if an undo fails.
 its own `priority=0 actions=NORMAL`, and the reverse command `set-fail-mode ovs-iot secure` removes that flow but does
 **not** bring C3's flows back (the bridge is then secure with no flows: all IoT traffic dropped). So PLAN shows the fail
 mode and the flow table, and after the reverse command still shows the 8 missing flows. The test runs this case last,
-checks exactly that, and restores the network with the bootstrap fallback, after which PLAN is empty. At M4, APPLY fixes
+checks exactly that, then undoes it with C3's own `STATEFUL=1 sh c3/way2-openflow/apply.sh` (DaoPhang's answer; it also
+resets the nft counters) and requires an empty PLAN, else the bootstrap fallback runs. At M4, APPLY fixes
 it in one step: C3's script sets `fail-mode=secure` and runs `replace-flows`.
 
 ---

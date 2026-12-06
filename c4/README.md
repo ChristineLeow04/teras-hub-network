@@ -40,7 +40,7 @@ bash c4/pipeline.sh check            # CHECK the intent (no network needed)
 bash c4/pipeline.sh render           # CHECK, then RENDER into c4/build/
 bash c4/pipeline.sh plan             # CHECK, RENDER, then PLAN against the live network in teras-c4 (read-only)
 INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check    # a bad intent: exit 1
-bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras-c4 first and again at the end)
+bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras-c4 first)
 ```
 
 - `CONTAINER=<name>` uses another container name. `bootstrap.sh` labels the containers it creates
@@ -169,7 +169,8 @@ keeps an extra chain, emptied; in a throwaway namespace only).
 
 Found at M3 (DESIGN.md §8): `ovs-vsctl set-fail-mode ovs-iot standalone` makes OVS replace C3's 8 flows with its own
 `priority=0 actions=NORMAL`, and setting `secure` again does not bring them back. So that hand change shows as 10 plan
-lines (fail mode, 8 missing flows, 1 extra flow), and the test restores the network with `bash c4/bootstrap.sh`.
+lines (fail mode, 8 missing flows, 1 extra flow). The test undoes it with C3's `STATEFUL=1 sh c3/way2-openflow/apply.sh`
+and requires an empty PLAN; `bash c4/bootstrap.sh` is the fallback only if PLAN is not empty then.
 
 ## Evidence
 
