@@ -1,12 +1,14 @@
 #!/bin/sh
 # C4 M1 tests for CHECK (c4/check.sh and c4/run.sh check). Static: no network needed.
 #   1. The real intent and c1/tests/good.yaml pass ("CHECK OK", exit 0).
-#   2. Every c1/tests/bad-*.yaml stops at step 1/2 (YANG) with exit 1, the output contains every
+#   2. Every c1/tests/bad-*.yaml stops at step 1/3 (YANG) with exit 1, the output contains every
 #      "# expect:" text of the file (whitespace squeezed, as c1/tests/run_tests.sh does), and step 2 never runs.
-#   3. Every c1/tests/semantic/bad-*.yaml passes step 1, stops at step 2/2 (semantic) with exit 1,
+#   3. Every c1/tests/semantic/bad-*.yaml passes step 1, stops at step 2/3 (semantic) with exit 1,
 #      and the output names the file's "# expect: [rule-id]".
 #   4. run.sh prints the commit and intent-clean values it was given, and "MISSING" when they are absent.
 #   5. A missing intent file gives exit 2 (could not run), not 1.
+#   6. (M3) The real intent with implementation: nftables passes steps 1-2 and stops at step 3/3 (support)
+#      with [openflow-only] and exit 1. The changed copy is written to /tmp inside the container only.
 # Run it in the pipeline image from the repo root (the repo can be read-only):
 #   docker run --rm --network none -v "${PWD}:/workspace:ro" -w /workspace teras-hub-runner:1 sh c4/tests/test_check.sh
 # Exit code: 0 if every test behaved as expected, 1 otherwise.
@@ -33,8 +35,8 @@ for f in c1/tests/bad-*.yaml; do
     flat=$(norm "$out")
     why=""
     [ "$rc" -eq 1 ] || why="$why exit $rc (expected 1);"
-    case "$out" in *"CHECK FAILED at step 1/2 (YANG)"*) ;; *) why="$why no 'CHECK FAILED at step 1/2 (YANG)';" ;; esac
-    case "$out" in *"CHECK 2/2"*) why="$why step 2 ran after a YANG failure;" ;; esac
+    case "$out" in *"CHECK FAILED at step 1/3 (YANG)"*) ;; *) why="$why no 'CHECK FAILED at step 1/3 (YANG)';" ;; esac
+    case "$out" in *"CHECK 2/3"*) why="$why step 2 ran after a YANG failure;" ;; esac
     pats=$(sed -n 's/^# expect: //p' "$f")
     [ -n "$pats" ] || why="$why the file has no '# expect:' line;"
     while IFS= read -r p; do
@@ -55,7 +57,7 @@ for f in c1/tests/semantic/bad-*.yaml; do
     [ -n "$rule" ] || why="$why the file has no '# expect: [rule-id]' line;"
     [ "$rc" -eq 1 ] || why="$why exit $rc (expected 1);"
     case "$out" in *"VALID: $f"*) ;; *) why="$why step 1 did not pass;" ;; esac
-    case "$out" in *"CHECK FAILED at step 2/2 (semantic)"*) ;; *) why="$why no 'CHECK FAILED at step 2/2 (semantic)';" ;; esac
+    case "$out" in *"CHECK FAILED at step 2/3 (semantic)"*) ;; *) why="$why no 'CHECK FAILED at step 2/3 (semantic)';" ;; esac
     case "$out" in *"$rule"*) ;; *) why="$why rule $rule not named;" ;; esac
     if [ -z "$why" ]; then ok "$f: stopped at semantic step (exit 1) with $rule"; else bad "$f:$why"; show "$out"; fi
 done
@@ -84,6 +86,20 @@ case "$out" in
     *) [ "$rc" -eq 2 ] && ok "intent is a folder: exit 2 (reported by the C1 script)" \
            || { bad "intent is a folder: exit $rc (expected 2)"; show "$out"; } ;;
 esac
+
+# 6. C4's own rule at step 3: implementation nftables is refused (design Q7).
+sed 's/^  implementation: openflow$/  implementation: nftables/' c1/intent/teras-hub.yaml > /tmp/c4-nftables.yaml
+out=$(sh c4/check.sh /tmp/c4-nftables.yaml 2>&1); rc=$?
+why=""
+grep -q '^  implementation: nftables$' /tmp/c4-nftables.yaml || why="$why the copy does not say nftables;"
+[ "$rc" -eq 1 ] || why="$why exit $rc (expected 1);"
+case "$out" in *"SEMANTIC OK"*|*"CHECK 3/3"*) ;; *) why="$why steps 1-2 did not pass;" ;; esac
+case "$out" in *"CHECK FAILED at step 3/3 (support)"*"[openflow-only]"*|*"[openflow-only]"*"CHECK FAILED at step 3/3 (support)"*) ;;
+    *) why="$why no 'CHECK FAILED at step 3/3 (support)' with [openflow-only];" ;; esac
+if [ -z "$why" ]; then ok "implementation nftables: stopped at step 3/3 (support) with [openflow-only] (exit 1)"
+else bad "implementation nftables:$why"; fi
+show "$out"
+rm -f /tmp/c4-nftables.yaml
 
 echo
 echo "SUMMARY: PASS $PASS / FAIL $FAIL"
