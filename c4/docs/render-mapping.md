@@ -243,7 +243,7 @@ Printed as `RENDER REFUSED: <message>. Nothing was written.`, exit 1 (`render.py
 | not exactly one link between a VTEP and a path router | the route's next hop is the router's address on that link | `render.py:148-150` |
 | M3: not exactly one OVS bridge, or it does not carry the restricted tenant | C3's script builds exactly one bridge, `ovs-iot`, for the IoT ports (`way2:65-70`) | `render.py:172-179` |
 
-### 6.2 PLAN refuses: "not supported by C3's apply.sh; needs a C3 change" (decided Q1; built at M3, `plan.py:80-99`)
+### 6.2 PLAN refuses: "not supported by C3's apply.sh; needs a C3 change" (decided Q1; built at M3, `plan.py:111-130`)
 
 | Intent field changed | C3 hard-codes it at |
 |---|---|
@@ -258,15 +258,15 @@ Any change to a namespace (`vtep[].name`, `router[].name`, `host[].name`), a vet
 `host[].vtep`) or an interface name (`link[].end[].interface`, `tenant[].bridge`, `tenant[].vxlan-interface`,
 `host[].interface`, `host[].vtep-port`). Some fields hit both 6.2 and 6.3; PLAN prints every reason (N11).
 
-M3, as built (`plan.py:99-101,121-126`): PLAN compares the intent with the live network, not with the previous intent, so
+M3, as built (`plan.py:130-132,156-163`): PLAN compares the intent with the live network, not with the previous intent, so
 it refuses when a namespace in the intent is missing, or when a veth, host interface or `lo` in the intent is missing or
 has another kind. A **renamed bridge or VXLAN interface** (M3 answer 3) is refused when the planned `+ create` has the
 identity of an unexpected device in the same namespace (VXLAN: the same VNI; bridge: the same non-empty set of member
-ports): `<kind> <ns>/<new> looks like a rename of <old>: needs rebuild (...)` (`plan.py:156-177`). APPLY would fail
+ports): `<kind> <ns>/<new> looks like a rename of <old>: needs rebuild (...)` (`plan.py:200-221`). APPLY would fail
 creating it otherwise (the new VXLAN's VNI clashes with the old one). A new device with another identity is planned as
 `+ create`, and the old one is reported as `! unexpected`.
 
-### 6.4 PLAN refuses: "policy change needs c3-policy-env-override.diff (C3)" (decided N3; built at M3, `plan.py:398-403`)
+### 6.4 PLAN refuses: "policy change needs c3-policy-env-override.diff (C3)" (decided N3; built at M3, `plan.py:471-476`)
 
 Until C3 applies the diff: a C3-area change is needed (or `vx-iot` is re-created, N12) **and** the rendered `policy.env`
 values differ from `c3/policy.env`'s (same value comparison as `c4/tests/test_render.sh:55`). If the values are equal,
@@ -278,7 +278,7 @@ and C3's `apply.sh` disagree about `POLICY_ENV` (P3). Example (TCP 23 added, `c4
 ### 6.5 CHECK and PLAN refuse (decided Q7; built at M3)
 
 `access-policy.implementation: nftables`, until the lecturer answers plan §11 Q3. CHECK step 3/3
-(`c4/check_support.py`) rejects it; PLAN refuses it too (`plan.py:75-78`) for an intent that reaches PLAN without
+(`c4/check_support.py`) rejects it; PLAN refuses it too (`plan.py:106-109`) for an intent that reaches PLAN without
 CHECK. The YANG module still accepts `nftables`; RENDER passes it on as `IMPLEMENTATION=nftables` in `apply.env`.
 
 All refusals exit 1 (decided N6).

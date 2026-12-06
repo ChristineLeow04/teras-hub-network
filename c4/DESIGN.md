@@ -5,19 +5,22 @@ questions. Copied into the repo from the review draft (`../c4-design-draft/c4-de
 the next commit resolved every former "T1 to confirm" item against the C4 code at commit 2115c48 (§13) and added the
 M0 probe results (§12, `c4/evidence/runner-probes.txt`). **M3 (PLAN) update**, against the code at commit 84fd72e:
 CHECK step 3, the M3 RENDER files, PLAN as built (§5), the real DRIFT lines (§8), and the M3 step 0 probes
-(§12, `c4/evidence/plan-inventory.txt`). Each change from the v4 text is marked "M3:".
+(§12, `c4/evidence/plan-inventory.txt`). Each change from the v4 text is marked "M3:". **M4 (APPLY + VERIFY)
+update**, against the code at commit 622361b (DaoPhang's M4 approval and answers 1-6): the write commands in the plan
+(§5), APPLY (§6) and VERIFY (§7) as built, DRIFT cases undone by APPLY (§8), the route replace probe (§12 probe 10).
+Each M4 change is marked "M4:".
 
 Written from `teras-hub-network/`, read-only: branch `c1-c4`, the plan (`docs/plan/C1-C4-Task-Breakdown.md` §5),
 `CLAUDE.md`, `c1/`, `c2/`, `c3/`, `c4/proposals/`, and the C4 code (`c4/run.sh`, `pipeline.sh`, `bootstrap.sh`,
 `check.sh`, `render.py`, `constants.py`, `tests/`). No Docker was run for the draft. The M0 probes (§12) have since
-tested the tool behaviour it relies on; the PLAN/APPLY/VERIFY/DRIFT commands stay **untested** until the pipeline runs
-them.
+tested the tool behaviour it relies on. M3 and M4 ran PLAN, APPLY and VERIFY on the live network (`c4/evidence/`);
+DRIFT (`run.sh drift`) is not built yet.
 
 Tags:
 
 - **[code]**: from the C1/C2/C3 code (file:line given).
 - **[T1]**: from the C4 code built so far (M0-M3; "T1" = the review's Terminal 1 session that wrote it). Line numbers
-  checked at commit 2115c48 (M0-M2) and 84fd72e (M3).
+  checked at commit 2115c48 (M0-M2), 84fd72e (M3) and 622361b (M4).
 - **not built yet**: the design needs this in the C4 code and it is not there yet (§13 lists each one and where it goes).
 - **[probe]**: shown by a real run in `c4/evidence/runner-probes.txt` (M0).
 - **[plan]**: from your plan or `CLAUDE.md`.
@@ -32,15 +35,15 @@ Option C is recorded in [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.
 
 | Item | Design | Tag |
 |---|---|---|
-| Documented command | `bash c4/pipeline.sh <stage>` on the host (Git Bash). It runs the committed-intent guard, then `sh c4/run.sh <stage>` in the container: a throwaway one for check/render, `docker exec teras-c4` for plan/apply/verify/drift. | [decided N8], [T1] `pipeline.sh:31-34,52-66` (check/render: `docker run`; plan: `docker exec`, exit 2 if `teras-c4` is not running; apply/verify/drift: not built yet) |
+| Documented command | `bash c4/pipeline.sh <stage>` on the host (Git Bash). It runs the committed-intent guard, then `sh c4/run.sh <stage>` in the container: a throwaway one for check/render, `docker exec teras-c4` for plan/apply/verify/drift. | [decided N8], [T1] `pipeline.sh:34-37,55-69` (check/render: `docker run`; plan/apply/verify: `docker exec`, exit 2 if `teras-c4` is not running; drift: not built yet) |
 | Image | `teras-hub-runner:1` from `c4/runner/Dockerfile`. No Docker socket mounting. | [plan], [T1] |
 | Network container | `teras-c4` (override `CONTAINER=`), created by `c4/bootstrap.sh` with label `teras-hub.managed-by=c4-bootstrap`; a container without the label is never removed | [decided], [T1] `bootstrap.sh:11-13,44-55` |
 | Container settings | `--privileged --network none`, repo read-only at `/workspace`, only `c4/build/` writable, so no stage can write to `c2/` or `c3/` | [T1] `bootstrap.sh:57-58` |
 | Which network | the 10 namespaces inside `teras-c4`; a teammate's `teras-c2` is never touched | [T1] |
-| Stages of `run.sh` | `check`, `render`, `plan` (built); `apply`, `apply --reviewed`, `verify`, `drift`, `test` (not built yet) | [T1] `run.sh:9-10,30,69-72` |
-| Language, lock | Python; `fcntl.flock` on **`c4/build/.pipeline.lock`** (`c4/lock.py`). M3 (answer 5 and DaoPhang's lock choice, 2026-12-06): every stage that writes `c4/build/` holds it (RENDER, PLAN; APPLY at M4): `run.sh render|plan` runs the whole stage (CHECK + RENDER + PLAN) under it, so nothing changes `c4/build/` between RENDER and PLAN; `render.py`/`plan.py` started on their own take it themselves. Busy: wait up to 10 s, then exit 2 (M3 answer 3). Moved from `/run/c4-pipeline.lock` (Q27), which the throwaway RENDER container cannot see; a flock on the `c4/build/` bind mount is seen across containers (tested: `test_plan_live.sh` case 3) | [decided Q30, Q27], [T1] `lock.py`, `run.sh:43-52`, `constants.py:89-91` |
+| Stages of `run.sh` | `check`, `render`, `plan`, `apply`, `apply --reviewed`, `verify` (built; M4: the last three); `drift`, `test` (not built yet) | [T1] `run.sh:6-17,39,73-105` |
+| Language, lock | Python; `fcntl.flock` on **`c4/build/.pipeline.lock`** (`c4/lock.py`). M3 (answer 5 and DaoPhang's lock choice, 2026-12-06): every stage that writes `c4/build/` holds it (RENDER, PLAN; M4: APPLY and VERIFY too): `run.sh render|plan|apply|verify` runs the whole stage (CHECK + RENDER + PLAN, and APPLY or VERIFY) under it, so nothing changes `c4/build/` between RENDER and PLAN; `render.py`/`plan.py` started on their own take it themselves. Busy: wait up to 10 s, then exit 2 (M3 answer 3). Moved from `/run/c4-pipeline.lock` (Q27), which the throwaway RENDER container cannot see; a flock on the `c4/build/` bind mount is seen across containers (tested: `test_plan_live.sh` case 3) | [decided Q30, Q27], [T1] `lock.py`, `run.sh:55-66`, `constants.py:89-91` |
 | Constants | `c4/constants.py`: VTEP prefix, `ip_forward`, `policy.env` keys and limits, nft/OVS names, TX checksum; M3: C3's flow tables (`C3_FLOWS_STATEFUL`/`C3_FLOWS_STATELESS`), the nft chain, comments and VNI payload, C3's hard-coded values, `C3_POLICY_ENV_SUPPORTED = False`, the lock | [decided Q10, N14, P3], [T1] `constants.py:11-90` |
-| Writes | all network writes in one Python module (a REST layer could go in front later; C5 entry point at M8) | [decided Q29] |
+| Writes | all network writes in one Python module (a REST layer could go in front later; C5 entry point at M8). M4: `c4/apply.py` runs every write; the commands themselves come from PLAN (`plan.json` `writes`, `c3_call`) | [decided Q29], [T1] `apply.py:116-144` |
 | Out of scope now | IPv6 (README says so until the lecturer answers), C5/C6 intent fields, scheduled drift (C5 can call `drift` at M8) | [decided Q31, Q32, Q23] |
 
 ### Exit codes (all stages) [decided N6]
@@ -81,10 +84,12 @@ ADR-008 records the trade-off: every C3-area change resets the nft counters (C5 
 
 ### Committed-intent guard [decided Q13; T1]
 
-`c4/pipeline.sh` (host) passes `COMMIT` and `INTENT_CLEAN` (`yes`/`no`) [T1] `pipeline.sh:39-45,58-65`; `run.sh` prints
-them on every run, `MISSING` when started without the wrapper [T1] `run.sh:55-56`. CHECK, RENDER and PLAN only print
-them (M3: PLAN also records them in `plan.json`). **APPLY refuses** (exit 1) if either is missing, `INTENT_CLEAN` is not `yes`, or `INTENT` is not the default intent
-(the refusal is not built yet; the rule is written down at [T1] `run.sh:16-17` and in ADR-004, to be reviewed at M8).
+`c4/pipeline.sh` (host) passes `COMMIT` and `INTENT_CLEAN` (`yes`/`no`) [T1] `pipeline.sh:42-48,61-67`; `run.sh` prints
+them on every run, `MISSING` when started without the wrapper [T1] `run.sh:69-70`. CHECK, RENDER and PLAN only print
+them (M3: PLAN also records them in `plan.json`). **APPLY refuses** (exit 1) if either is missing, `INTENT_CLEAN` is not `yes`, or `INTENT` is not the default intent.
+M4: built, `apply.py:47-59`; `run.sh:90` runs it before CHECK (`python3 c4/apply.py --guard-only`), and `apply.py`
+checks it again when started on its own; every reason is printed. Tested: `test_apply_rules.py` (each condition, and all
+three at once) and `test_apply_live.sh` §3 (refused before CHECK on `INTENT_CLEAN=no`, no `COMMIT`, a test `INTENT`).
 `INTENT=<test file>` skips the guard for the other stages.
 
 ---
@@ -101,7 +106,7 @@ them (M3: PLAN also records them in `plan.json`). **APPLY refuses** (exit 1) if 
   intent that reaches PLAN without CHECK). The YANG module still accepts `nftables`; RENDER passes the value on as
   `IMPLEMENTATION=` in `apply.env` [T1] `render.py:133-138`. Tested: `c4/tests/test_check.sh` test 6.
 - No `ip`, `nft` or `ovs-*` command; no network, no credentials [T1] `check.sh:4`.
-- Demo: `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` [T1] `pipeline.sh:6`.
+- Demo: `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` [T1] `pipeline.sh:9`.
 
 ---
 
@@ -117,7 +122,7 @@ Turns the intent into the desired state. Writes only `c4/build/` [plan].
 | `desired-state.json` (M3, built) | one JSON document: `namespaces`; `links` (every interface PLAN checks: `lo`, veths, bridges, VXLAN with `{id, local, remote, port}`, VTEP ports, host interfaces, each with kind, MTU, master, in its namespace; the restricted tenant's ports and VXLAN have master `null` under openflow); `addresses` (incl. `127.0.0.1/8` on every `lo` and the VTEP /32); `sysctls` (`net.ipv4.ip_forward=1` on the path routers); `c3` (implementation, C3's hard-coded values, per-VTEP OVS bridge/fail mode/datapath/controller/ports, TX checksum, the names of the two comparison files) | PLAN (APPLY at M4) | [decided Q17], [T1] `render.py:188-264` |
 | `ovs-iot.flows` (M3, built) | the flow table C3's script writes (`c3/way2-openflow/apply.sh:21-43`), from `C3_FLOWS_STATEFUL` or `C3_FLOWS_STATELESS` in `constants.py` and the TCP ports in `policy.env` | **PLAN only (comparison)** | [decided N1], [T1] `render.py:267-276` |
 | `nft/<vtep>.c3_underlay.json` (`vtep-a`, `vtep-b`; M3, built) | the `inet c3_underlay` table C3's script writes (`c3/way1-nftables/apply.sh:19-28`), **as `nft -j -s list table` prints it, without `handle` fields** (M3: JSON, decided M3 answer 2; the v4 text had `.nft` text files) | **PLAN only (comparison)** | [decided N1], [T1] `render.py:279-305` |
-| `plan.json` | written by `plan` (not RENDER), only when PLAN refuses nothing | `apply --reviewed` | [decided P2], [T1] `plan.py:505-518` |
+| `plan.json` | written by `plan` (not RENDER), only when PLAN refuses nothing | `apply --reviewed` | [decided P2], [T1] `plan.py:620-641` |
 
 **Comparison-only files** [decided N1]: APPLY never writes from `ovs-iot.flows` or `nft/*.json`; C3's script writes the C3
 area. `c4/tests/test_render_matches_c3.sh` (M3, built) shows that the live flows and nft rules that C3's script wrote
@@ -154,7 +159,8 @@ an `OUTDIR` outside `c4/build/` is exit 2 (`render.py:341-344,384-387`).
 M3: **built** as `c4/plan.py` (comparison, printing, `plan.json`, lock) and `c4/live.py` (the read-only reads), run by
 `sh c4/run.sh plan` (CHECK, RENDER, PLAN) inside `teras-c4`, started from the host with `bash c4/pipeline.sh plan`.
 On the network bootstrap built: `= 120 resources unchanged`, `Plan: 0 to create, 0 to update, 0 to delete, 0
-unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
+unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`). M4: each C2-area change also carries its exact write commands
+and a step of the write order, and the plan names the one call of C3's script when one is needed (§5.1 step 7, §6).
 
 ### 5.1 How it compares
 
@@ -175,7 +181,7 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
      [T1] `live.py:161-165`. With `diff-flows ovs-iot <file>`: `-` = in the switch only (extra flow, `- delete`),
      `+` = in the file only (missing flow, `+ create`). OVS prints flows in its own form (`ct_state=+new+trk`, no
      `table=0`), so plan lines show that form.
-4. Compare by key [T1] `plan.py:73-405`:
+4. Compare by key [T1] `plan.py:104-480`:
    - missing -> `+ create`; different -> `~ update` (a route metric change on the same gateway is one `~ update`
      [decided Q6]; a VXLAN `id`/`local`/`remote`/`port` change is one `~ update ... (delete and re-create)`).
    - **Deleted only if owned by name** [decided N5]: routes to a VTEP /32 in the VTEP and router namespaces
@@ -200,28 +206,36 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
      namespaces, non-kernel routes in the other namespaces) -> `! unexpected`, report only [decided N5]. The userspace
      datapath's tun devices `ovs-netdev` and `ovs-iot` in each VTEP are expected (`constants.py:39`).
 5. **Refusals** (exit 1, nothing applied, no `plan.json`). PLAN prints the plan, then **every** reason that applies
-   [decided N11, M3 answer 5] [T1] `plan.py:73-101,398-403,508-512`:
+   [decided N11, M3 answer 5] [T1] `plan.py:104-132,471-476,615-619`:
    - `needs rebuild`: a namespace in the intent is missing from the network, or a veth/host interface is missing or has
      another kind [decided Q3]; or (M3, decided M3 answer 3) a planned create looks like a rename of an unexpected
      device: `<kind> <ns>/<new> looks like a rename of <old>: needs rebuild (...)`. Identity: a VXLAN interface by its
      VNI, a bridge by its member ports (the same non-empty set). Creating it would fail (a VXLAN with the old VNI clashes
      with the old device), so PLAN refuses; the plan still shows the `+ create` and the `! unexpected` lines
-     [T1] `plan.py:156-177`.
+     [T1] `plan.py:200-221`.
    - `not supported by C3's apply.sh; needs a C3 change`: the intent changes `vxlan-dstport`, the OVS bridge name,
      building-iot's `vxlan-interface`, or the IoT host names or interface names [decided Q1].
    - `policy change needs c3-policy-env-override.diff (C3)`: a C3-area change is needed (or `vx-iot` is re-created,
      N12), `C3_POLICY_ENV_SUPPORTED` is `False`, and the rendered `policy.env` values differ from `c3/policy.env`'s; the
      message names each differing key with both values [decided N3, P3] (§6.3).
    - `implementation nftables not supported` [decided Q7].
-6. Order: C2-area lines before C3-area lines, unexpected objects last in each [T1] `plan.py:404`. Deletes in reverse
-   order [plan] §5.4: APPLY's job (M4).
+6. Order: C2-area lines before C3-area lines, unexpected objects last in each [T1] `plan.py:479`. M4: this is the
+   print order only; APPLY's write order is the step each command gets (§6.1).
+7. M4 (DaoPhang's M4 answer 1): **write commands**. Each C2-area change gets its exact argv lists (§6.2) and a step
+   (`constants.APPLY_STEPS`, §6.1) [T1] `plan.py:83-101` (helpers) and the compare functions; C3-area changes get none
+   (one call of C3's script covers them, §6.3) and unexpected objects get none (never touched). PLAN prints each command
+   under its line (`      $ ...`) and, when needed, `  C3 area: one call of C3's script, after every C2 command`.
+   A route delete gets no command when a `route replace` for the same destination writes the same metric, because that
+   replace already removes it (§6.2, §12 probe 10; the paths-swapped plan needs this).
 
 Exit [decided N6]: 0 nothing to do; 3 changes pending or unexpected objects; 1 refused; 2 could not run (missing build
 file, lock busy, a read failed, a crash).
 
-`c4/build/plan.json` (written only when nothing is refused; a refused run removes an old one) [T1] `plan.py:505-518`:
+`c4/build/plan.json` (written only when nothing is refused; a refused run removes an old one) [T1] `plan.py:620-641`:
 `intent`, `commit`, `intent_clean`, `build_sha256` (SHA-256 of every file RENDER wrote), `actions` (op, kind, key, detail,
-area), `unexpected`, `unchanged`, `calls_c3_apply`. `apply --reviewed` (M4) compares with it [decided P2].
+area; M4: `commands`, `step`), `unexpected`, `unchanged`, `calls_c3_apply`; M4: `writes` (every C2 command in write
+order, each with its action) and `c3_call` (`{"env": {"STATEFUL": ...}, "argv": ["sh", "c3/way2-openflow/apply.sh"]}`
+or `null`). `apply --reviewed` compares with it (M4: built, §6.1) [decided P2].
 
 ### 5.2 The exact read-only commands PLAN uses
 
@@ -252,8 +266,8 @@ snapshot of the live state before and after and they are identical.
 
 ### 5.3 Printed plan [decided Q16 format]
 
-Line format [T1] `plan.py:448-460`: `  <sign> <word, 11 wide> <kind> <key>  <detail>   [C3 area]`. Real output
-(`c4/evidence/pipeline-plan.txt`, `c4/evidence/plan-hand-changes.txt`):
+Line format [T1] `plan.py:556-574`: `  <sign> <word, 11 wide> <kind> <key>  <detail>   [C3 area]`; M4: each command
+under it as `      $ <command>`. Real output (`c4/evidence/pipeline-plan.txt`, `c4/evidence/plan-hand-changes.txt`):
 
 Paths swapped (r2 primary), from `test_plan_live.sh`, which runs `plan.py` directly on an intent rendered into
 `c4/build/test-plan/swapped/` without `COMMIT`, so the header says "test build" (M3 answer 7; `plan.json` records
@@ -261,13 +275,20 @@ Paths swapped (r2 primary), from `test_plan_live.sh`, which runs `plan.py` direc
 
 ```
 PLAN  test build c4/build/test-plan/swapped/ (no COMMIT/INTENT from c4/pipeline.sh)
-  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100
-  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200
-  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100
-  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200
+  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100 (no route del: the route replace of metric 200 replaces it (same destination and metric))
+      $ ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 100
+  ~ update      route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200 (no route del: the route replace of metric 100 replaces it (same destination and metric))
+      $ ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.2 metric 200
+  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100 (no route del: the route replace of metric 200 replaces it (same destination and metric))
+      $ ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 100
+  ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200 (no route del: the route replace of metric 100 replaces it (same destination and metric))
+      $ ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.5 metric 200
   = 116 resources unchanged
 Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
 ```
+
+M4: the r2 metric change of the demo (`c4/evidence/pipeline-metric-change.txt`) is the plain case: the old metric is
+not written by another replace, so each update is `route replace` with the new metric, then `route del` of the old one.
 
 Hand changes, from `test_plan_drift.sh` (one line each):
 
@@ -286,7 +307,10 @@ Then `wrote c4/build/plan.json` and `PLAN: no changes (exit 0).` or `PLAN: chang
 
 ## 6. APPLY
 
-**Meets "apply" and, with PLAN, "running twice changes nothing".**
+**Meets "apply" and, with PLAN, "running twice changes nothing".** M4: **built** as `c4/apply.py`, run by
+`sh c4/run.sh apply [--reviewed]` (guard, CHECK, RENDER, APPLY) inside `teras-c4`, started from the host with
+`bash c4/pipeline.sh apply [--reviewed]`. Evidence: `c4/evidence/pipeline-apply.txt`, `pipeline-metric-change.txt`,
+`plan-hand-changes.txt`.
 
 ### 6.1 Rules
 
@@ -294,50 +318,97 @@ Then `wrote c4/build/plan.json` and `PLAN: no changes (exit 0).` or `PLAN: chang
   - `apply`: runs CHECK, RENDER and PLAN itself from the committed intent, prints the plan and applies it. No saved plan
     needed. Bootstrap and the second-run demo use this form.
   - `apply --reviewed`: the same, then compares the new plan with the saved `c4/build/plan.json` (from an earlier
-    `plan`); if they differ it refuses (exit 1: "network changed since PLAN, run plan again"). After a successful run it
-    deletes `plan.json`, so a reviewed plan is applied only once.
+    `plan`); if they differ it refuses (exit 1: "network or intent changed since PLAN, run plan again", with each
+    difference). M4: the comparison covers every key of `plan.json` (actions with their commands, `writes`,
+    `c3_call`, unexpected objects, `build_sha256`, `commit`, the unchanged count) [T1] `apply.py:62-92`. No saved
+    plan: refused (exit 1).
 - No provenance file [decided N9]. The write step reads only `c4/build/`.
-- Guard (§2) and lock first.
-- Empty plan -> "nothing to apply", no write command, exit 0.
-- Order: C2-area actions, then one call of C3's script if there is any C3-area action.
-- Re-creating `vx-iot` (e.g. new VNI) also schedules C3's script, so it goes back into `ovs-iot` [decided N12]. The §6.3
-  rule applies to that call too.
+- Guard (§2), then the lock (`run.sh` holds it for the whole stage, so the plan APPLY runs is the plan it made).
+- M4 (DaoPhang's M4 answer 1): APPLY plans again with PLAN's own code (`plan.make_plan`) and runs **exactly**
+  `plan.json`'s `writes`, then `c3_call`. It derives nothing (`test_apply_rules.py`: given an edited record it runs
+  the edited command) [T1] `apply.py:116-144`.
+- Empty plan -> `APPLY: nothing to apply (no write command run).`, exit 0.
+- **Write order** (M4, decided in the M4 approval) [T1] `constants.py:101-111`: PLAN gives each C2 command a step, and
+  `writes` is sorted by step (stable: the printed order within a step):
+
+  | Step | What | Why |
+  |---|---|---|
+  | 1 | `sysctl` (forwarding) | |
+  | 2 | bridge creates | before the VXLANs and ports that join them |
+  | 3 | VXLAN creates and re-creates (`link del` then the create commands, one action) | |
+  | 4 | link updates: MTU, master, up | |
+  | 5 | address creates | before the routes that use them |
+  | 6 | owned address deletes | only after the new addresses are in place |
+  | 7 | route creates | |
+  | 8 | route updates: add the new route first, then delete the old one [decided Q6] | |
+  | 9 | route deletes | |
+  | then | C3's script, once | after every C2 command |
+
+  (The approved proposal had VXLAN deletes as their own early step; built as part of each re-create, right before its
+  create, at step 3, after bridge creates, because a re-created VXLAN needs its bridge.)
+- C3's script runs once, after the C2 commands, if there is any C3-area action; re-creating `vx-iot` (e.g. new VNI)
+  also schedules it, so `vx-iot` goes back into `ovs-iot` [decided N12]. The §6.3 rule applies to that call too.
 - Unexpected objects: APPLY carries out the planned actions, prints the unexpected objects, and **exits 3**; VERIFY then
-  fails on them through its final PLAN [decided N7].
+  fails on them through its final PLAN [decided N7]. They are never touched (drift case 5, §8).
 - Stops at the first failed command, prints what was applied, what failed and what was not applied. No automatic
-  rollback [decided Q21].
+  rollback [decided Q21] [T1] `apply.py:147-162`. Real output with the fake runner failing at command 2
+  (`c4/evidence/pipeline-apply.txt` §1):
+
+  ```
+  APPLY FAILED (exit 1) at command 2 of 4: + create address research-a/rs-a0  10.62.10.11/24
+    command: ip -n research-a addr replace 10.62.10.11/24 dev rs-a0
+    exit: 2
+    stderr: RTNETLINK answers: File exists
+  Applied (1):
+    ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1
+  Not applied (2):
+    ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1
+    STATEFUL=1 sh c3/way2-openflow/apply.sh
+  No rollback (design Q21). Fix the cause and run apply again: it plans from the live state, so it carries on from here.
+  ```
+- M4: at the end APPLY removes `plan.json` (both forms, whenever it got past PLAN: a reviewed plan is applied once),
+  writes its whole output to `c4/build/apply.log`, and ends with `next: bash c4/pipeline.sh verify` (DaoPhang's M4
+  answer 4) [T1] `apply.py:190-247`.
 - `ovs-iot` is never in standalone: C3's script creates it with `fail-mode=secure` in one transaction and adds ports before
   flows, so for that moment IoT traffic is dropped, not let through [code] `apply.sh:65-77`.
 
 ### 6.2 C2 area: the commands C4 runs
 
+M4: as built; PLAN writes them into `plan.json` [T1] `plan.py:83-101,135-197,223-311`.
+
 | Action | Command (inside `teras-c4`) | Same as |
 |---|---|---|
-| route metric change (one `~ update`) | add new first, then delete old [decided Q6]: `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 250`, then `ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 200` | `c2/setup_underlay.sh:63-69` |
+| route metric change (one `~ update`) | add new first, then delete old [decided Q6]: `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 250`, then `ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 200` (M4: run for real in the demo, `pipeline-metric-change.txt`) | `c2/setup_underlay.sh:63-69` |
 | route create / delete (owned: VTEP /32 routes) | `ip -n <ns> route replace <dst> via <gw> [metric <m>]` / `ip -n <ns> route del <dst> via <gw> [metric <m>]` | `c2/setup_underlay.sh:58-69` |
-| address | `ip -n <ns> addr replace <a>/<len> dev <if>` / `ip -n <ns> addr del ...` | `c2/setup_underlay.sh:35-36,54-55`; `c2/setup_overlays.sh:44-45` |
+| M4: route del that is not needed | `route replace` keys on destination and metric, not on the gateway [probe 10]: it replaces whatever route that destination has with that metric. So an old route (of an update or a delete) whose metric another `route replace` of the same destination writes gets **no** `route del` (it would fail: `No such process`), and its line says `(no route del: the route replace of metric M replaces it (same destination and metric))`. Paths swapped (§5.3) is the case that needs it | - |
+| address | `ip -n <ns> addr replace <a>/<len> dev <if>` / `ip -n <ns> addr del <a>/<len> dev <if>` (M4: owned address deletes, M3 answer 2) | `c2/setup_underlay.sh:35-36,54-55`; `c2/setup_overlays.sh:44-45` |
 | forwarding | `ip netns exec <r> sysctl -qw net.ipv4.ip_forward=1` | `c2/setup_underlay.sh:50-51` |
-| tenant bridge (named in the intent) | `ip -n <vtep> link add <br> type bridge`; `ip -n <vtep> link set <br> up` / `ip -n <vtep> link del <br>` | `c2/setup_overlays.sh:47-52` |
-| VXLAN create (named in the intent) | `ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789`, then MTU, master, up | `c2/setup_overlays.sh:63-79` |
-| VXLAN id/local/remote change | delete and re-create; `vx-iot` also schedules C3's script. [probe 3] on a throwaway **DOWN** device in namespace `c4-probe`: `id` cannot change in place (`Error: Cannot change VNI.`, exit 2), nor can `dstport` (`Error: Cannot change port.`, exit 2; a dstport change is refused by PLAN anyway, §5.1); `local` and `remote` did change in place (exit 0). Not tested on an UP device or a live tenant interface, so the design keeps delete and re-create for all three | - |
-| MTU, master, up | `ip -n <ns> link set <if> mtu 1450 master <br>`; `ip -n <ns> link set <if> up` (IoT ports: no `master`) | `c2/setup_overlays.sh:54-61,75-79` |
+| tenant bridge (named in the intent) | `ip -n <vtep> link add <br> type bridge`; (`link set <br> mtu <m>` if the intent sets one); `ip -n <vtep> link set <br> up` | `c2/setup_overlays.sh:47-52` |
+| VXLAN create (named in the intent) | `ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789`, then `ip -n vtep-a link set vx-st mtu 1450 master br-st`, then `ip -n vtep-a link set vx-st up`. M4: `vx-iot` gets no `master` (it is an OVS port: C3's script adds it to `ovs-iot`, N12) | `c2/setup_overlays.sh:63-79` |
+| VXLAN id/local/remote change | `ip -n <vtep> link del <vx>`, then the create commands; `vx-iot` also schedules C3's script. [probe 3] on a throwaway **DOWN** device in namespace `c4-probe`: `id` cannot change in place (`Error: Cannot change VNI.`, exit 2), nor can `dstport` (`Error: Cannot change port.`, exit 2; a dstport change is refused by PLAN anyway, §5.1); `local` and `remote` did change in place (exit 0). Not tested on an UP device or a live tenant interface, so the design keeps delete and re-create for all three | - |
+| MTU, master, up | `ip -n <ns> link set <if> mtu 1450`; `ip -n <ns> link set <if> master <br>` (`nomaster` when the intent has none); `ip -n <ns> link set <if> up`. The IoT ports' master is C3's (no command: C3's script moves them into `ovs-iot`) | `c2/setup_overlays.sh:54-61,75-79` |
 
 ### 6.3 C3 area: one call
 
-Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3; M3: built, `constants.py:80`, read by PLAN `plan.py:398`]. It is
+Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3; built, `constants.py:80`, read by PLAN `plan.py:471`]. It is
 `False` (true today: `POLICY_ENV` appears nowhere in `c3/`; `test_render_matches_c3.sh` checks this) and is flipped in its own commit when C3 merges
 `c4/proposals/c3-policy-env-override.diff`.
+
+M4: PLAN writes the call into `plan.json` as `c3_call` [T1] `plan.py:483-493`, with `STATEFUL` read from
+`c4/build/apply.env` as a value (in a clean `env -i sh`, `plan.py:520-530`; APPLY never sources it into its own shell).
+No `STATEFUL` in `apply.env`: refused. APPLY runs it from the repo root.
 
 - `True`:
 
   ```sh
-  . /workspace/c4/build/apply.env                     # IMPLEMENTATION=openflow, STATEFUL=1
   POLICY_ENV=/workspace/c4/build/policy.env STATEFUL=$STATEFUL sh c3/way2-openflow/apply.sh
   ```
 
 - `False` [decided N3]: if the rendered `policy.env` values equal `c3/policy.env`'s values (the same value comparison as
-  M2 test, `c4/tests/test_render.sh:55`; in PLAN `plan.py:412-422`), APPLY runs `STATEFUL=$STATEFUL sh c3/way2-openflow/apply.sh` as it is.
-  If they differ, PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)`.
+  M2 test, `c4/tests/test_render.sh:55`; in PLAN `plan.py:520-530`), APPLY runs `STATEFUL=$STATEFUL sh c3/way2-openflow/apply.sh` as it is.
+  If they differ, PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)`. M4: APPLY checks the values
+  again right before the call [T1] `apply.py:101-113`; if they differ then, it does not run C3's script and stops
+  (exit 1, `not run: ...`; `test_apply_rules.py`).
 
 `c4/tests/test_render_matches_c3.sh` fails if the setting and C3's `apply.sh` disagree about `POLICY_ENV` (setting
 `True` but `apply.sh` does not read `POLICY_ENV`, or the other way round) [decided P3].
@@ -345,7 +416,9 @@ Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3
 What C3's script does every time [code]: re-runs Way 1, which flushes and rewrites `inet c3_underlay` in one `nft -f`
 batch (**resets the counters**; C5 must know) and creates then deletes `netdev c3_iot` (`way2:14-15`, `way1:16-56`);
 starts any OVS daemon that is down (`way2:52-62`); sets `datapath_type`, `fail-mode=secure`, removes the controller, moves
-the IoT ports into `ovs-iot`, sets it up, turns TX offload off, and runs `replace-flows` (`way2:65-77`).
+the IoT ports into `ovs-iot`, sets it up, turns TX offload off, and runs `replace-flows` (`way2:65-77`). M4: so an
+`apply` with nothing to do must not call it; `test_apply_live.sh` shows the nft rule handles unchanged after two
+such applies (the script would give the rules new handles and reset their counters).
 
 **nft safety relies on `nft -f` atomicity** [decided N2]: a batch is one transaction, so a failed batch changes nothing
 (M3: shown in our image by the step 0 probe, §12: a batch whose last line fails applies none of its lines, also for C3's batch shape).
@@ -354,7 +427,28 @@ C4 runs no `nft -c`. (C3's scripts do not run `nft -c` either, `way1:16,36`; sug
 ### 6.4 Rollback [decided Q28]
 
 `git revert <commit>` then `bash c4/pipeline.sh apply` converges back. After a failure halfway, re-run (converges); test
-once.
+once. M4 (DaoPhang's M4 answer 2): tested for real by `c4/demo_metric_change.sh`: commit 1 sets r2's metric to 250 and is
+applied; commit 2 is `git revert` of commit 1, and one `apply` brings the routes back to 200; VERIFY passes after each
+(`c4/evidence/pipeline-metric-change.txt`).
+
+### 6.5 Tests (M4)
+
+| Test | What | Result | Evidence |
+|---|---|---|---|
+| `c4/tests/test_apply_rules.py` (no network, **fake runner**, M4 answer 5) | the guard; exactly `plan.json`'s commands in order, then C3's script once; stop at the first failure (at command 1, 2, and at C3's script) with the applied / failed / not applied lists; the policy check before C3's script; `--reviewed` equal / another plan / a build file changed / another commit | 19/0 | `pipeline-apply.txt` §1 |
+| `c4/tests/test_plan_rules.py` (M4 cases) | the write commands for every kind of action, the write order, `vx-iot` without `master`, the route del that is not needed (wrong gateway, paths swapped), the C3 call and `STATEFUL` | 55/0 in all | `pipeline-plan.txt` §2 |
+| `c4/tests/probe_route_replace.sh` (throwaway privileged container, not `teras-c4`) | what `route replace` replaces (§12 probe 10) | A-D as expected | `pipeline-apply.txt` §2 |
+| `c4/tests/test_apply_live.sh` (writes nothing to the network) | the second run changes nothing (two applies: nothing to apply, C3's script not called, nft handles unchanged, counters not reset); `--reviewed` without a saved plan, with the same plan, with a stale one; the guard; live state identical before and after | 11/0 | `pipeline-apply.txt` §3 |
+| `c4/demo_metric_change.sh` (two real commits) | r2 200 -> 250: two `~ update`, `apply --reviewed`, VERIFY, second apply no changes; then `git revert`, `apply`, VERIFY, second apply no changes | see the evidence | `pipeline-metric-change.txt` |
+| `c4/tests/test_plan_drift.sh` | each of the 5 hand changes undone by one `apply`, then PLAN empty and VERIFY (§8) | 15/0 | `plan-hand-changes.txt` |
+
+**Still missing** (DaoPhang's M4 answer 5): a **live** failure test. Stop-at-the-first-failure is tested only with the
+fake runner; making a write command fail on the real network needs either a test hook in APPLY or a hand change
+outside `test_plan_drift.sh`, and both are against the current rules.
+
+Not run on the live network at M4 (only in the rules tests): the bridge, VXLAN, address, link and sysctl commands. They
+are the same commands as C2's scripts, but no M4 test changes those objects live: the live tests change routes (the
+demo, drift case 3) and the C3 area (drift cases 1, 2, 4).
 
 ---
 
@@ -362,11 +456,19 @@ once.
 
 Order [decided Q19]: tests first, **PLAN last**, so leftovers fail VERIFY. Exit 0 pass, 1 fail.
 
+M4: **built** as `c4/verify.py`, its own stage (DaoPhang's M4 answer 4): `bash c4/pipeline.sh verify` runs
+`sh c4/run.sh verify` in `teras-c4` under the pipeline lock (`test_policy.sh` briefly adds test devices, and no other
+stage may write meanwhile): CHECK, RENDER, then the 7 checks below. Each check prints its command, the command's output,
+and `PASS`, `FAIL` or `KNOWN-FAIL` with the numbers it read; then a summary. KNOWN-FAIL counts as passed. Exit 2 if it
+could not run. VERIFY's PLAN writes no `plan.json` (`plan.make_plan`), so it never replaces a plan saved for
+`apply --reviewed` [T1] `verify.py:120-130`. On the network bootstrap built: 6 PASS + 1 KNOWN-FAIL, exit 0, about 27 s
+(`c4/evidence/pipeline-verify.txt`).
+
 | # | Check | Command | Pass when | Tag |
 |---|---|---|---|---|
-| 1 | Policy | `sh c3/tests/test_policy.sh` (with `POLICY_ENV=/workspace/c4/build/policy.env` when `C3_POLICY_ENV_SUPPORTED` is `True`) | `PASS: 7`, `FAIL: 0` | [code] `test_policy.sh:67-70` |
+| 1 | Policy | `sh c3/tests/test_policy.sh` (with `POLICY_ENV=/workspace/c4/build/policy.env` when `C3_POLICY_ENV_SUPPORTED` is `True`) | `PASS: 7`, `FAIL: 0`, exit 0 | [code] `test_policy.sh:67-70` |
 | 2 | Topology | `sh c2/tests/test_topology.sh` | 30 PASS, or 28 PASS with exactly `vtep-a: va-iot0 belongs to br-iot` and `vtep-b: vb-iot0 belongs to br-iot` failing, shown as **KNOWN-FAIL** with a pointer to `c4/proposals/c2-iot-bridge-parameter.diff`. Any other failure fails. | [decided Q18] |
-| 3 | Underlay health | `sh c2/tests/check_underlay_health.sh` | 4 `[HEALTHY]` | [code] |
+| 3 | Underlay health | `sh c2/tests/check_underlay_health.sh` | 4 `[HEALTHY]`, exit 0 | [code] |
 | 4 | Fail mode, both VTEPs | `OVS_RUNDIR=/var/run/c3-ovs/<vtep> ovs-vsctl --timeout=2 get-fail-mode ovs-iot` | `secure` | [plan] |
 | 5 | No controller, both VTEPs | `... ovs-vsctl --timeout=2 get-controller ovs-iot` | empty | ADR-003 |
 | 6 | OVS running, both VTEPs | `... ovs-appctl -t ovs-vswitchd version` | answers | [plan] |
@@ -382,9 +484,10 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 | `c4/tests/test_failover.sh` | R1 down -> traffic still flows over R2 (takes a link down, so not in every VERIFY) | `c4/evidence/failover.txt` |
 | `c4/tests/test_render_matches_c3.sh` (M3, built; 5/0) | the live flows and nft rules C3's script wrote in `teras-c4` equal `ovs-iot.flows` (`diff-flows` exit 0) and `nft/<vtep>.c3_underlay.json` (JSON without handles); fails if `C3_POLICY_ENV_SUPPORTED` and C3's `apply.sh` disagree about `POLICY_ENV` | `c4/evidence/render-matches-c3.txt` |
 | `c4/tests/test_render_live.sh` (exists, [T1]) | rendered `routes` equal the live routes (read-only) | `c4/evidence/pipeline-render.txt` |
-| `c4/tests/test_plan_rules.py` (M3, built; 37/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line (incl. owned addresses and a changed nft rule's create/delete pair); each refusal (incl. a VXLAN or bridge rename); the read-only command list | `c4/evidence/pipeline-plan.txt` |
+| `c4/tests/test_plan_rules.py` (M3-M4, built; 55/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line (incl. owned addresses, the VTEP /32 on `lo`, and a changed nft rule's create/delete pair); each refusal (incl. a VXLAN or bridge rename); M4: the write commands, their order, the C3 call (§6.5); the read-only command list | `c4/evidence/pipeline-plan.txt` |
 | `c4/tests/test_plan_live.sh` (M3, built; 8/0) | PLAN on `teras-c4`, read-only: real intent 0 changes; paths swapped = 4 route updates; TCP 23 = 2 flow creates and refused (N3); `nftables` refused; lock held in `teras-c4` = PLAN and `pipeline.sh render` (throwaway container) each exit 2 after 10 s; no container = exit 2; live state identical before and after | `c4/evidence/pipeline-plan.txt` |
-| `c4/tests/test_plan_drift.sh` (M3, built; 11/0) | the 5 hand changes of plan §5.8 are detected (§8), each undone (case 1 with C3's script) | `c4/evidence/plan-hand-changes.txt` |
+| `c4/tests/test_plan_drift.sh` (M3-M4, built; 15/0) | the 5 hand changes of plan §5.8 are detected (§8); M4: each undone by one `apply`, then PLAN empty and VERIFY | `c4/evidence/plan-hand-changes.txt` |
+| `c4/tests/test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `c4/demo_metric_change.sh` (M4) | APPLY (§6.5) | `pipeline-apply.txt`, `pipeline-metric-change.txt` |
 
 ---
 
@@ -394,18 +497,23 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 `run.sh drift` = CHECK (committed intent) + RENDER + PLAN, never writes. Exit 0 no drift, 3 drift or unexpected objects
 [decided N6].
 
-| Hand change (plan §5.8) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`) | Fixed by `apply` through (M4) |
+| Hand change (plan §5.8) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`) | Fixed by one `apply` through (M4: real, same test) |
 |---|---|---|---|
-| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **10 lines, not one** (M3 finding, below): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 8 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`) |
-| add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]` | C3's script (`replace-flows`) |
-| `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50` | `route show` | `- delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50` | C4 (`route del`) |
-| delete the VTEP peer rule | `nft -j -s list table` vs `nft/vtep-a.c3_underlay.json` | `+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]` (M3: the v4 text had `~ update nft ...`) | C3's script (flush + rewrite) |
-| add a chain to `c3_underlay` | `nft -j -s list table` | `! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)` | not fixed: remove by hand (P1) |
+| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **10 lines, not one** (M3 finding, below): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 8 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
+| add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]` | C3's script (`replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
+| `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50` | `route show` | `- delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50` | C4 (`route del`): M4, one apply, 1 C2 command, C3's script not called, PLAN empty |
+| delete the VTEP peer rule | `nft -j -s list table` vs `nft/vtep-a.c3_underlay.json` | `+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]` (M3: the v4 text had `~ update nft ...`) | C3's script (flush + rewrite): M4, one apply, 0 C2 commands, PLAN empty |
+| add a chain to `c3_underlay` | `nft -j -s list table` | `! unexpected nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)` | not fixed: remove by hand (P1). M4: apply ran nothing (`nothing to apply`) and exited 3; PLAN stayed non-empty, so the test's fallback, the reverse command `nft delete chain`, removed it |
 
-M3: detection only (decided M3 answer 1); "apply fixes it" waits for M4. `c4/tests/test_plan_drift.sh` makes each hand
-change, runs PLAN (exit 3 with exactly the lines above), undoes it (cases 2-5: the reverse command; case 1: C3's script, below) and requires an empty PLAN
-again. It is the only thing allowed to change `teras-c4` by hand (CLAUDE.md); a trap runs every pending undo if it stops
-early, and `bash c4/bootstrap.sh` is the fallback if an undo fails.
+M4 (DaoPhang's M4 answer 6): `c4/tests/test_plan_drift.sh` makes each hand change, runs PLAN (exit 3 with exactly the
+lines above), then undoes it with **one** `bash c4/pipeline.sh apply`; PLAN must then be empty and `bash c4/pipeline.sh
+verify` must pass. The change's reverse command, then `bash c4/bootstrap.sh`, are fallbacks, used only if PLAN is not
+empty after the apply. It records what each apply ran (`c4/evidence/plan-hand-changes.txt`): cases 1, 2 and 4 needed
+C3's script and no C2 command; case 3 needed one C2-area command (`ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10
+metric 50`) and not C3's script; case 5 needed neither and cannot be fixed by `apply` (P1), so its reverse command ran,
+as the test expects. VERIFY passed after every case. It is the only thing allowed to change `teras-c4` by hand
+(CLAUDE.md); a trap runs every pending reverse command if it stops early. (M3: detection only; each case was undone by
+its reverse command, case 1 by C3's script.)
 
 **M3 finding, fail mode standalone.** Seen in `teras-c4` and also in C3's own evidence
 (`c3/evidence/fail-way2-standalone-flows.txt`): `set-fail-mode ovs-iot standalone` makes OVS replace C3's 8 flows with
@@ -413,8 +521,8 @@ its own `priority=0 actions=NORMAL`, and the reverse command `set-fail-mode ovs-
 **not** bring C3's flows back (the bridge is then secure with no flows: all IoT traffic dropped). So PLAN shows the fail
 mode and the flow table, and after the reverse command still shows the 8 missing flows. The test runs this case last,
 checks exactly that, then undoes it with C3's own `STATEFUL=1 sh c3/way2-openflow/apply.sh` (DaoPhang's answer; it also
-resets the nft counters) and requires an empty PLAN, else the bootstrap fallback runs. At M4, APPLY fixes
-it in one step: C3's script sets `fail-mode=secure` and runs `replace-flows`.
+resets the nft counters) and requires an empty PLAN, else the bootstrap fallback runs. M4: one `apply` fixes it: PLAN
+names C3's script as the only write, which sets `fail-mode=secure` and runs `replace-flows`; PLAN is empty afterwards.
 
 ---
 
@@ -431,9 +539,9 @@ needed, P2) converges -> 37 tests (or 35 + 2 KNOWN-FAIL), 0 differences.
 
 | Brief requirement | Stage(s) | How | Evidence [plan] §5.12 | Demo |
 |---|---|---|---|---|
-| check -> plan -> apply -> verify | all | §3-§7 | `c4/evidence/pipeline-apply.txt` | `bash c4/pipeline.sh plan`, then `bash c4/pipeline.sh apply --reviewed` |
-| Running twice changes nothing | PLAN + APPLY | second plain `apply` re-plans: empty -> no write, C3's script not called, so nft counters and flow `duration` keep growing | `c4/evidence/pipeline-second-run.txt` | `bash c4/pipeline.sh apply` twice |
-| Hand changes detected | DRIFT | §8 | `c4/evidence/pipeline-drift.txt` | hand change, then `bash c4/pipeline.sh drift` |
+| check -> plan -> apply -> verify | all | §3-§7 | M4: `c4/evidence/pipeline-metric-change.txt` (a real change: r2 200 -> 250 and its `git revert`), `pipeline-apply.txt`, `pipeline-verify.txt` | `bash c4/pipeline.sh plan`, then `bash c4/pipeline.sh apply --reviewed`, then `bash c4/pipeline.sh verify` |
+| Running twice changes nothing | PLAN + APPLY | second plain `apply` re-plans: empty -> no write, C3's script not called, so the nft rule handles stay the same and the counters keep growing (M4: OVS flow `duration` proves nothing here, because C3's `replace-flows` keeps unchanged flows) | M4: `c4/evidence/pipeline-apply.txt` §3, `pipeline-metric-change.txt` §3 and §5 | `bash c4/pipeline.sh apply` twice |
+| Hand changes detected | DRIFT | §8 (M4: detected by PLAN and fixed by one `apply`; the `drift` stage is not built yet) | `c4/evidence/plan-hand-changes.txt` (`pipeline-drift.txt` once `drift` is built) | hand change, then `bash c4/pipeline.sh plan` (later `drift`), then `apply` |
 | Bad intent rejected | CHECK | §3; PLAN's live read identical before and after | `c4/evidence/pipeline-bad-intent.txt` | `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` |
 | Rebuild from the repository | REBUILD | §9 | `c4/evidence/pipeline-rebuild.txt` | fresh clone, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply` |
 | C4 ADRs | - | ADR-004: where the pipeline runs and how it starts (incl. the guard); ADR-008: Option C | `docs/adr/` | [decided N10] |
@@ -455,7 +563,7 @@ has the C4 line `bash c4/pipeline.sh <stage>` (container `teras-c4`), added in c
 
 ---
 
-## 12. Tool behaviour: verified by the M0 and M3 probes, and what is still not verified
+## 12. Tool behaviour: verified by the M0, M3 and M4 probes, and what is still not verified
 
 Verified in the pipeline image (`teras-hub-runner:1`, `sha256:3cb1e9d9...`) on the live network in `teras-c4`, read-only
 except probe 3. Evidence: `c4/evidence/runner-probes.txt` (commit c30b70b), written by `c4/make_evidence.sh`.
@@ -479,6 +587,15 @@ Evidence: `c4/evidence/plan-inventory.txt`. Both results **agree** with the desi
 | 8 | (b) Does `flush table` keep a chain the rewrite does not mention? (P1) | **Yes, it keeps the chain and empties it.** The same C3-shaped batch without the failing line: exit 0; chain `input` has the new rule, and chain `extra` is still there with no rules. So C3's script would leave a hand-added chain in place (empty), and PLAN reports it as `! unexpected` (§5.1). Sets were not tested (C3's table has none). |
 | 9 | One allowed VNI (M3 answer 6): how does `nft -j -s` list C3's `@th,96,24 != { 1001 }`? | As the **plain value** `1001` (text: `!= 0x3e9`), not `{"set": [1001]}`. RENDER wrote a set, so the comparison would have failed; fixed in `render_nft` (a plain value for one VNI). With three VNIs, and with them given out of order (`1003 1001 1002`), nft lists `{"set": [1001, 1002, 1003]}`, sorted, as RENDER writes it. `c4/tests/probe_nft_single_vni.sh` (throwaway namespace `c4-probe`, C3's batch shape, compared with `render_nft`): EQUAL in all three cases after the fix. Evidence: `plan-inventory.txt` section 5. |
 
+M4: one more probe (10), by `c4/tests/probe_route_replace.sh`, in a throwaway namespace inside a **throwaway privileged
+container** (`docker run --rm --privileged --network none`), so `teras-c4` is not touched. Evidence:
+`c4/evidence/pipeline-apply.txt` §2. It changed PLAN (§6.2): found while writing this section, the paths-swapped plan
+would have stopped APPLY at a `route del` of a route the previous `route replace` had already replaced.
+
+| # | Item | Result |
+|---|---|---|
+| 10 | What does `ip route replace` replace? | The key is **destination + metric**, not the gateway. (A) `replace D via NEW` (no metric) when `D via OLD` exists: one route, via NEW; `route del D via OLD` then fails, `RTNETLINK answers: No such process` (exit 2). (B) `replace D via GW metric 250` when `D via GW metric 200` exists: two routes (200 and 250); `del ... metric 200` leaves 250 (design Q6). (C) `replace D via NEW metric 100` when `D via OLD metric 100` exists: one route, via NEW. (D) paths swapped, with PLAN's exact commands (`replace via r2 metric 100`, `replace via r1 metric 200`, no del): the end state is right; a del of an old route fails. |
+
 Also verified at M3:
 
 - `diff-flows` accepts the rendered `ovs-iot.flows` in C3's `table=0,priority=...,actions=...` syntax: exit 0 against the
@@ -488,17 +605,24 @@ Also verified at M3:
 - `ovs-vsctl set-fail-mode ovs-iot standalone` replaces C3's flows with `priority=0 actions=NORMAL`, and `set-fail-mode
   secure` does not bring them back (§8; `c4/evidence/plan-hand-changes.txt`).
 
+Also verified at M4:
+
+- C3's script, called by APPLY, restores everything the five hand changes break except an extra chain (P1), and an
+  `apply` with nothing to do leaves the nft rule handles unchanged (`plan-hand-changes.txt`, `pipeline-apply.txt`).
+
 Still not verified:
 
 - That `local`/`remote` can change in place on an UP, live VXLAN interface (probe 3 used a DOWN device). Not needed
   while the design deletes and re-creates.
+- M4: a write command failing on the live network (only the fake runner, §6.5), and the bridge, VXLAN, address, link and
+  sysctl write commands on the live network (§6.5).
 
 ---
 
-## 13. The former "T1 to confirm" items, resolved against the code (commit 2115c48; M3 state at 84fd72e)
+## 13. The former "T1 to confirm" items, resolved against the code (commit 2115c48; M3 state at 84fd72e; M4 at 622361b)
 
 No open questions remain. Each item is either **built** (file:line) or **not built yet** (and where it will go). The
-"M3" column gives the state after M3.
+"M3" column gives the state after M3, with "M4:" where M4 changed it.
 
 | Item | Where | State at 2115c48 | M3 |
 |---|---|---|---|
@@ -507,12 +631,12 @@ No open questions remain. Each item is either **built** (file:line) or **not bui
 | `routes` file | `c4/render.py:154-169,315-320` | **built**; equal to C2's 8 route lines and the live routes | unchanged |
 | desired-state file for addresses, bridges, VXLAN, ports, MTU, `ip_forward` | `c4/render.py:188-264` | not built yet | **built**: `desired-state.json` (§4) |
 | comparison files `ovs-iot.flows` and `nft/<vtep>.c3_underlay.*` | `c4/render.py:267-305`, `c4/constants.py:38-80` | not built yet | **built**; the nft file is JSON, `nft/<vtep>.c3_underlay.json` (M3 answer 2); equal to the live C3 area (`test_render_matches_c3.sh` 5/0) |
-| `C3_POLICY_ENV_SUPPORTED = False` | `c4/constants.py:80` | not built yet | **built**; read by PLAN's N3 refusal (`plan.py:398-403`) |
-| `nftables` refused in CHECK (and PLAN) | `c4/check_support.py`, `c4/check.sh:35`; `plan.py:75-78` | not built yet | **built**: CHECK step 3/3 and PLAN (§3, §5.1) |
-| stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:69-72`, `c4/pipeline.sh:31-34` | not built yet | `plan` **built**; the others not built yet (M4 onwards) |
-| `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:52-60` | not built yet | **built** for `plan`; check/render keep the throwaway `docker run --rm --network none` container |
-| pipeline lock | `c4/lock.py`, `run.sh:43-52`, `constants.py:89-91` | (not listed) | **built**: flock on `c4/build/.pipeline.lock`, 10 s, then exit 2 (M3 answers 3, 5); RENDER and PLAN hold it |
-| APPLY refuses without `COMMIT`/`INTENT_CLEAN=yes` | `c4/run.sh:16-17`; `pipeline.sh:39-45` passes them | not built yet | not built yet (M4); PLAN records them in `plan.json` |
-| Line numbers cited from the C4 code | whole document | re-checked at 2115c48 | re-checked at 84fd72e for every line changed at M3 |
+| `C3_POLICY_ENV_SUPPORTED = False` | `c4/constants.py:80` | not built yet | **built**; read by PLAN's N3 refusal (`plan.py:471-476`) |
+| `nftables` refused in CHECK (and PLAN) | `c4/check_support.py`, `c4/check.sh:35`; `plan.py:106-109` | not built yet | **built**: CHECK step 3/3 and PLAN (§3, §5.1) |
+| stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:73-105`, `c4/pipeline.sh:34-37` | not built yet | `plan` **built**; M4: `apply`, `apply --reviewed`, `verify` **built** (`apply.py`, `verify.py`); `drift`, `test` not built yet |
+| `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:55-63` | not built yet | **built** for `plan` (M4: and `apply`, `verify`); check/render keep the throwaway `docker run --rm --network none` container |
+| pipeline lock | `c4/lock.py`, `run.sh:55-66`, `constants.py:89-91` | (not listed) | **built**: flock on `c4/build/.pipeline.lock`, 10 s, then exit 2 (M3 answers 3, 5); RENDER and PLAN hold it; M4: APPLY and VERIFY too |
+| APPLY refuses without `COMMIT`/`INTENT_CLEAN=yes` | `c4/run.sh:23-25,90`; `pipeline.sh:42-48` passes them | not built yet | PLAN records them in `plan.json`; M4: **built**, `apply.py:47-59`, also refuses a test `INTENT` (§2) |
+| Line numbers cited from the C4 code | whole document | re-checked at 2115c48 | re-checked at 84fd72e for every line changed at M3; M4: re-checked at 622361b (`plan.py`, `run.sh`, `pipeline.sh` moved) |
 | §11 note on `CLAUDE.md` | `CLAUDE.md` "Running things" | **resolved**: C4 line added in commit 7d1eb3f | M3 also added the line that only `c4/tests/test_plan_drift.sh` may change `teras-c4` by hand (commit 84fd72e) |
 | §12 "not verified" items | `c4/evidence/runner-probes.txt`, `plan-inventory.txt`, `render-matches-c3.txt` | 5 of 7 verified by the M0 probes | 6 of 7: `nft -f` atomicity, `flush table` keeping chains and `diff-flows` on C3's syntax verified at M3; only "VXLAN `local`/`remote` in place on an UP device" is left (not needed) |
