@@ -1,60 +1,73 @@
 #!/usr/bin/env bash
-# C4 M3 test: PLAN detects each hand change of plan section 5.8 (c4/DESIGN.md section 8). Cases 2-5 show up as
-# exactly one plan line; case 1 (fail mode standalone) cannot, because OVS also replaces the flow table (below).
-# Host side (Git Bash, or any bash with Docker), with the network container running (c4/bootstrap.sh):
+# C4 M3/M4 test: PLAN detects each hand change of plan section 5.8 (c4/DESIGN.md section 8), and ONE
+# "bash c4/pipeline.sh apply" undoes it (DaoPhang's M4 answer 6); then PLAN must be empty and VERIFY must pass.
+# Host side (Git Bash, or any bash with Docker), with the network container running (c4/bootstrap.sh) and c1/intent +
+# c1/yang committed (APPLY's guard):
 #   bash c4/tests/test_plan_drift.sh            (CONTAINER=<name> for another container)
 #
 # THIS IS THE ONLY SCRIPT ALLOWED TO CHANGE teras-c4 BY HAND (CLAUDE.md), and it undoes every change:
-#   - each change is undone right after PLAN has looked at it, with its reverse command;
-#   - a trap runs every undo still pending if the script stops early (failure, Ctrl-C, kill);
-#   - if an undo fails, or PLAN is not empty again after an undo, the script runs "bash c4/bootstrap.sh"
-#     (re-creates teras-c4 from the repo) as the fallback, and stops.
-# Detection only: the reverse command (or the fallback) restores the network. "apply fixes it" waits for M4.
+#   - each change is undone by one "bash c4/pipeline.sh apply" right after PLAN has looked at it;
+#   - FALLBACKS, used only if PLAN is not empty after that apply: first the change's reverse command, then (if PLAN is
+#     still not empty, or a reverse command fails) "bash c4/bootstrap.sh" (re-creates teras-c4 from the repo), and stop;
+#   - a trap runs every reverse command still pending if the script stops early (failure, Ctrl-C, kill).
 #
 # Before the first change, "bash c4/pipeline.sh plan" must give 0 changes (exit 0), else nothing is changed (exit 2).
-# Cases 2-5: run the hand change, run PLAN (python3 c4/plan.py c4/build, read-only), expect exit 3 and exactly the
-# one expected line, undo it, run PLAN again and expect 0 changes (exit 0).
-# Case 1 runs last: OVS replaces C3's flows when the fail mode changes, so PLAN shows 10 lines. The reverse command
-# (set-fail-mode secure) leaves C3's 8 flows missing, so the undo is C3's own "STATEFUL=1 sh c3/way2-openflow/apply.sh"
-# (it also rewrites the nft table, so the nft counters reset); then PLAN must be empty, else the bootstrap fallback.
+# For each case: the hand change; PLAN (python3 c4/plan.py c4/build, read-only) must exit 3 with exactly the expected
+# plan lines; "bash c4/pipeline.sh apply"; PLAN must be empty (exit 0); "bash c4/pipeline.sh verify" must pass.
+# The script records, per case, what the apply ran: C2-area commands only, C3's script, or nothing; and whether a
+# fallback was needed. Expected (design 5.1, 6.1):
+#   2. telnet flow added       -> C3's script (replace-flows removes the extra flow)
+#   3. extra route metric 50   -> C2-area command only (ip route del ... metric 50)
+#   4. peer rule deleted       -> C3's script (rewrites inet c3_underlay)
+#   5. extra nft chain         -> nothing: an unexpected object is never deleted (design P1), so APPLY exits 3 and PLAN
+#                                 stays non-empty; the reverse command (fallback) removes the chain. Expected.
+#   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
+# Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 export MSYS_NO_PATHCONV=1
 C=${CONTAINER:-teras-c4}
-C3_RESTORE="STATEFUL=1 sh c3/way2-openflow/apply.sh"   # case 1 undo: C3's own command (c4/bootstrap.sh step 3)
+C3_RESTORE="STATEFUL=1 sh c3/way2-openflow/apply.sh"   # case 1 reverse command: C3's own (c4/bootstrap.sh step 3)
+EMPTY='Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.'
 PASS=0
 FAIL=0
-PENDING=()                 # undo commands not yet run
-FALLBACK=no
+PENDING=()                 # reverse commands not yet run
+FALLBACK=no                # yes = run bootstrap.sh at the end
+ROWS=()                    # summary rows
 ok()   { PASS=$((PASS + 1)); echo "PASS $1"; }
 bad()  { FAIL=$((FAIL + 1)); echo "FAIL $1"; }
 show() { printf '%s\n' "$1" | sed 's/^/    | /'; }
 in_c() { echo "    \$ $1"; docker exec -w /workspace "$C" sh -c "$1" 2>&1 | sed 's/^/    | /'; return "${PIPESTATUS[0]}"; }
 plan_now() { docker exec -w /workspace "$C" sh -c "PYTHONDONTWRITEBYTECODE=1 python3 c4/plan.py c4/build" 2>&1; }
+plan_empty() { local out rc; out=$(plan_now); rc=$?; [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -qF "$EMPTY"; }
 
-run_undo() {  # run_undo <command>: undo one change; on failure ask for the bootstrap fallback
+run_reverse() {  # run_reverse <command>: the fallback; on failure ask for bootstrap
     if ! in_c "$1"; then
-        echo "UNDO FAILED: $1"
+        echo "REVERSE COMMAND FAILED: $1"
         FALLBACK=yes
     fi
 }
-finish() {  # trap: undo whatever is still pending, then the fallback if needed
+finish() {  # trap: run whatever reverse command is still pending, then bootstrap if needed
     local i
     for (( i=${#PENDING[@]}-1; i>=0; i-- )); do
-        echo "trap: undoing a pending change"
-        run_undo "${PENDING[$i]}"
+        echo "trap: running a pending reverse command"
+        run_reverse "${PENDING[$i]}"
     done
     PENDING=()
     if [ "$FALLBACK" = yes ]; then
-        echo "FALLBACK: an undo failed or PLAN was not empty after it; re-creating $C with bash c4/bootstrap.sh"
-        CONTAINER="$C" bash c4/bootstrap.sh 2>&1 | tail -n 3 | sed 's/^/    | /'
+        echo "FALLBACK: re-creating $C with bash c4/bootstrap.sh"
+        CONTAINER="$C" bash c4/bootstrap.sh > c4/build/test-plan-drift-bootstrap.log 2>&1
+        tail -n 1 c4/build/test-plan-drift-bootstrap.log | sed 's/^/    | /'
     fi
 }
 trap finish EXIT
 trap 'echo "interrupted"; exit 1' INT TERM
 
-docker exec "$C" true 2>/dev/null || { echo "ERROR: container $C is not running (bash c4/bootstrap.sh)"; exit 2; }
+docker exec "$C" true 2>/dev/null || { echo "ERROR: container $C is not running (bash c4/bootstrap.sh)"; trap - EXIT; exit 2; }
+if [ -n "$(git status --porcelain -- c1/intent c1/yang)" ]; then
+    echo "ERROR: c1/intent or c1/yang has uncommitted changes: APPLY would refuse; nothing was changed."; trap - EXIT; exit 2
+fi
 echo "Start: bash c4/pipeline.sh plan must give 0 changes (CHECK + RENDER of the real intent into c4/build/, then PLAN)"
 out=$(bash c4/pipeline.sh plan 2>&1); rc=$?
 if [ "$rc" -ne 0 ]; then
@@ -63,67 +76,100 @@ if [ "$rc" -ne 0 ]; then
 fi
 show "$(printf '%s\n' "$out" | tail -n 4)"
 
-hand_change() {  # hand_change <name> <change command> <undo command> <expected plan line>
-    local name=$1 change=$2 undo=$3 want=$4 out rc got n
+hand_change() {  # hand_change <name> <change command> <reverse command> <expected plan lines> <expected apply: C2|C3|none>
+    local name=$1 change=$2 reverse=$3 want=$4 expect=$5 out rc got ran c2n c3 aout arc fixed fb verify
     echo
     echo "## $name"
     echo "  hand change:"
     if ! in_c "$change"; then
         bad "$name: the hand change failed"
-        PENDING+=("$undo"); run_undo "$undo"; PENDING=()
-        out=$(plan_now); [ $? -eq 0 ] || FALLBACK=yes
+        run_reverse "$reverse"
+        plan_empty || FALLBACK=yes
+        ROWS+=("$name|hand change failed|-|-|-|-")
         return
     fi
-    PENDING+=("$undo")
+    PENDING+=("$reverse")
     echo "  PLAN (read-only):"
     out=$(plan_now); rc=$?
     show "$out"
     got=$(printf '%s\n' "$out" | grep '^  [-+~!] ')
-    n=$(printf '%s\n' "$got" | grep -c .)
-    if [ "$rc" -eq 3 ] && [ "$n" -eq 1 ] && [ "$got" = "$want" ]; then
-        ok "$name: exactly one plan line, exit 3: $(printf '%s' "$got" | sed 's/^ *//')"
+    if [ "$rc" -eq 3 ] && [ "$got" = "$want" ]; then
+        ok "$name: PLAN shows exactly the expected line(s), exit 3"
     else
-        bad "$name: exit $rc, $n plan line(s); expected exit 3 and exactly:"; show "$want"
+        bad "$name: PLAN exit $rc; expected exit 3 and exactly:"; show "$want"
     fi
-    echo "  undo:"
-    run_undo "$undo"
-    PENDING=()
-    out=$(plan_now); rc=$?
-    if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.'; then
-        ok "$name: after the undo, PLAN is empty again (exit 0)"
+
+    echo "  undo: one apply"
+    echo "    \$ bash c4/pipeline.sh apply"
+    aout=$(bash c4/pipeline.sh apply 2>&1); arc=$?
+    show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
+    c2n=$(printf '%s\n' "$aout" | grep -E '^  \+ ip ' | grep -c .)
+    c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] sh c3/way2-openflow/apply.sh$' && echo yes || echo no)
+    if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; else ran="none"; fi
+    echo "  apply exit $arc; ran: $c2n C2-area command(s), C3's script: $c3"
+    fixed=no; fb=no
+    if plan_empty; then fixed=yes; fi
+    if [ "$fixed" = yes ]; then
+        PENDING=()
+        if [ "$arc" -eq 0 ] && [ "$ran" = "$expect" ]; then
+            ok "$name: one apply undid it (exit 0, ran: $ran as expected); PLAN is empty again"
+        else
+            bad "$name: PLAN is empty, but apply exit $arc ran: $ran (expected exit 0, ran: $expect)"
+        fi
     else
-        bad "$name: after the undo, PLAN is not empty (exit $rc)"; show "$out"
-        FALLBACK=yes
+        if [ "$expect" = none ] && [ "$arc" -eq 3 ] && [ "$ran" = none ] \
+           && printf '%s\n' "$aout" | grep -qF "APPLY: nothing to apply"; then
+            ok "$name: apply ran nothing and exited 3, as designed (an unexpected object is never deleted, P1)"
+        else
+            bad "$name: after apply (exit $arc, ran: $ran) PLAN is not empty"
+        fi
+        echo "  fallback: the reverse command"
+        fb=yes
+        run_reverse "$reverse"
+        PENDING=()
+        if plan_empty; then
+            echo "    PLAN empty after the reverse command (exit 0)"
+        else
+            bad "$name: PLAN still not empty after the reverse command: bootstrap fallback"
+            show "$(plan_now)"
+            FALLBACK=yes
+        fi
     fi
+    verify="-"
+    if [ "$FALLBACK" = no ]; then
+        echo "    \$ bash c4/pipeline.sh verify"
+        out=$(bash c4/pipeline.sh verify 2>&1); rc=$?
+        show "$(printf '%s\n' "$out" | sed -n '/^VERIFY summary:/,$p')"
+        if [ "$rc" -eq 0 ]; then verify=pass; ok "$name: VERIFY passes (exit 0)"; else verify="FAIL($rc)"; bad "$name: VERIFY exit $rc"; fi
+    fi
+    ROWS+=("$name|$arc|$c2n|$c3|$fixed|$fb|$verify")
 }
 
 hand_change "2. a telnet flow added on vtep-a" \
     'OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 add-flow ovs-iot "table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=23,actions=ct(commit),NORMAL"' \
     'OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 del-flows --strict ovs-iot "table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=23"' \
-    '  - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]'
+    '  - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]' \
+    C3
 [ "$FALLBACK" = no ] && hand_change "3. a route to vtep-b via r2 with metric 50 on vtep-a" \
     'ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50' \
-    'ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50 && ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 200' \
-    '  - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50'
+    'ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50' \
+    '  - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50' \
+    C2
 [ "$FALLBACK" = no ] && hand_change "4. the VTEP peer rule deleted on vtep-a" \
     'h=$(ip netns exec vtep-a nft -a list chain inet c3_underlay input | sed -n "s/.*comment \"c3: VXLAN from unknown VTEP\" # handle \([0-9]*\)$/\1/p") && [ -n "$h" ] && ip netns exec vtep-a nft delete rule inet c3_underlay input handle "$h"' \
     'ip netns exec vtep-a nft insert rule inet c3_underlay input udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "\"c3: VXLAN from unknown VTEP\""' \
-    '  + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]'
+    '  + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]' \
+    C3
 [ "$FALLBACK" = no ] && hand_change "5. an extra chain added to c3_underlay on vtep-a" \
     'ip netns exec vtep-a nft add chain inet c3_underlay extra' \
     'ip netns exec vtep-a nft delete chain inet c3_underlay extra' \
-    '  ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)'
+    '  ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)' \
+    none
 
-echo
-echo "Live C3 table on vtep-a after cases 2-5 (the re-inserted peer rule's counter starts from 0 again):"
-in_c 'ip netns exec vtep-a nft list table inet c3_underlay'
-[ "$FALLBACK" = no ] || bad "an undo failed or did not restore the network: bootstrap fallback runs at exit"
-
-# Case 1 runs last, because its reverse command cannot restore the network. Seen in teras-c4 on 2026-12-06 (and in
-# c3/evidence/fail-way2-standalone-flows.txt): "set-fail-mode standalone" makes OVS replace C3's 8 flows with its
-# own "priority=0 actions=NORMAL", and "set-fail-mode secure" removes that flow but does not bring C3's flows back.
-# So PLAN shows the fail mode AND the flow table, and after the reverse command it still shows the 8 missing flows.
-# So the undo is C3's own script; PLAN must then be empty, else the bootstrap fallback runs.
+# Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
+# "set-fail-mode standalone" makes OVS replace C3's 8 flows with its own "priority=0 actions=NORMAL", so PLAN shows the
+# fail mode AND the flow table (10 lines). Its reverse command (the fallback) is C3's own script, because
+# "set-fail-mode secure" does not bring C3's flows back (M3).
 CASE1_PLAN='  ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
@@ -134,54 +180,28 @@ CASE1_PLAN='  ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> s
   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=0 actions=drop   [C3 area]'
-if [ "$FALLBACK" = no ]; then
-    echo
-    echo "## 1. fail mode standalone on vtep-b (runs last: its reverse command cannot restore C3's flows)"
-    echo "  hand change:"
-    undo1="$C3_RESTORE"                          # DaoPhang's answer: C3's own script is the undo for case 1
-    PENDING+=("$undo1")
-    if in_c 'OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone'; then
-        echo "  PLAN (read-only):"
-        out=$(plan_now); rc=$?
-        show "$out"
-        got=$(printf '%s\n' "$out" | grep '^  [-+~!] ')
-        if [ "$rc" -eq 3 ] && [ "$got" = "$CASE1_PLAN" ]; then
-            ok "1. fail mode standalone: the fail-mode line, plus C3's 8 flows missing and OVS's NORMAL flow extra (exit 3)"
-        else
-            bad "1. fail mode standalone: exit $rc; expected exit 3 and exactly:"; show "$CASE1_PLAN"
-        fi
-    else
-        bad "1. fail mode standalone: the hand change failed"
-    fi
-    echo "  the reverse command alone (shows why it is not the undo):"
-    if in_c 'OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot secure'; then
-        out=$(plan_now); rc=$?
-        show "$out"
-        left=$(printf '%s\n' "$out" | grep -c '^  + create      flow vtep-b/ovs-iot ')
-        if [ "$rc" -eq 3 ] && [ "$left" -eq 8 ] && [ "$(printf '%s\n' "$out" | grep -c '^  [-+~!] ')" -eq 8 ]; then
-            ok "1. after set-fail-mode secure: the fail mode is back, C3's 8 flows are still missing (as seen before)"
-        else
-            bad "1. after set-fail-mode secure: exit $rc, $left missing flows (expected 3 and 8)"
-        fi
-    else
-        bad "1. set-fail-mode secure failed"
-    fi
-    echo "  undo: C3's own script (sets fail-mode secure and replaces the flows; rewrites the nft table, so its counters reset)"
-    run_undo "$undo1"
-    PENDING=()
-    out=$(plan_now); rc=$?
-    show "$out"
-    if [ "$FALLBACK" = no ] && [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.'; then
-        ok "1. after C3's script, PLAN is empty again (exit 0)"
-    else
-        bad "1. after C3's script, PLAN is not empty (exit $rc): bootstrap fallback"
-        FALLBACK=yes
-    fi
-fi
+[ "$FALLBACK" = no ] && hand_change "1. fail mode standalone on vtep-b (runs last)" \
+    'OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone' \
+    "$C3_RESTORE" \
+    "$CASE1_PLAN" \
+    C3
+
+echo
+echo "Live C3 table on vtep-a at the end (C3's script rewrote it in cases 2, 4 and 1, so its counters restarted):"
+in_c 'ip netns exec vtep-a nft list table inet c3_underlay'
+
+echo
+echo "What each apply needed (DaoPhang's M4 answer 6):"
+printf '  %-52s | %-10s | %-12s | %-12s | %-15s | %-17s | %s\n' "case" "apply exit" "C2 commands" "C3's script" "PLAN empty after" "reverse fallback" "VERIFY"
+for r in "${ROWS[@]}"; do
+    IFS='|' read -r n a c2 c3 f fb v <<< "$r"
+    printf '  %-52s | %-10s | %-12s | %-12s | %-15s | %-17s | %s\n' "$n" "$a" "$c2" "$c3" "$f" "$fb" "$v"
+done
+
 if [ "$FALLBACK" = yes ]; then
     trap - EXIT
     echo
-    echo "FALLBACK: an undo failed or PLAN was not empty after it; re-creating $C with bash c4/bootstrap.sh"
+    echo "FALLBACK: PLAN was not empty after the reverse command, or one failed; re-creating $C with bash c4/bootstrap.sh"
     echo "    \$ CONTAINER=$C bash c4/bootstrap.sh"
     if CONTAINER="$C" bash c4/bootstrap.sh > c4/build/test-plan-drift-bootstrap.log 2>&1; then
         tail -n 1 c4/build/test-plan-drift-bootstrap.log | sed 's/^/    | /'
