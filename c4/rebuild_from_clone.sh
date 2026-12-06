@@ -41,6 +41,10 @@ if docker container inspect "$RB" >/dev/null 2>&1; then
     echo "ERROR: a container named $RB already exists; remove it first (nothing done)"; exit 2
 fi
 BASE=$(mktemp -d) || exit 2
+# Git Bash: "/tmp/..." means AppData\Local\Temp to bash, but with MSYS_NO_PATHCONV=1 (set below, as the README's tools
+# need) Git for Windows reads it as C:\tmp\... (seen 2026-12-06: the first run cloned into C:\tmp). The mixed form
+# C:/Users/.../Temp/... means the same folder to bash, git and docker.
+if command -v cygpath >/dev/null 2>&1; then BASE=$(cygpath -m "$BASE"); fi
 CLONE="$BASE/teras rebuild/teras-hub-network"
 mkdir -p "$BASE/teras rebuild"
 
@@ -83,6 +87,7 @@ rebuild() {
     if [ "$(git -C "$CLONE" rev-parse HEAD 2>/dev/null)" != "$local_head" ]; then
         REASONS+=("the clone is not at $local_head")
     fi
+    [ -f "$CLONE/c4/README.md" ] || REASONS+=("bash does not see the clone at $CLONE")
     run 'git -C "$CLONE" status --short --ignored'
     echo
     echo "## 2. The README section followed (from the clone)"
