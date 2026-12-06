@@ -346,9 +346,28 @@ def wrong_gw(live):                                                # r1's route 
 p = run(wrong_gw)
 expect("route via a wrong gateway, same metric: create, and the delete has no command", p,
        ["+ create route r1 10.62.255.1/32 via 10.62.0.1",
-        "- delete route r1 10.62.255.1/32 via 10.62.0.99  (replaced by the route replace above: same destination and metric)"])
+        "- delete route r1 10.62.255.1/32 via 10.62.0.99  (no route del: the route replace with no metric replaces it "
+        "(same destination and metric))"])
 expect_writes("commands: that route replace replaces the old route (destination + metric), so no route del", p,
               ["ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1"])
+d = copy.deepcopy(INTENT)                                         # paths swapped: r1 backup 200, r2 primary 100
+d["underlay"]["path"][0]["metric"] = 200
+d["underlay"]["path"][1]["metric"] = 100
+p = run(data=d)
+expect("paths swapped: 4 updates; no route del, because each old metric is written by the other replace", p,
+       ["~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100 (no route del: the route replace of "
+        "metric 200 replaces it (same destination and metric))",
+        "~ update route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200 (no route del: the route replace of "
+        "metric 100 replaces it (same destination and metric))",
+        "~ update route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100 (no route del: the route replace of "
+        "metric 200 replaces it (same destination and metric))",
+        "~ update route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200 (no route del: the route replace of "
+        "metric 100 replaces it (same destination and metric))"])
+expect_writes("commands: paths swapped = only the 4 route replaces (probe_route_replace.sh D: a del would fail)", p,
+              ["ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 100",
+               "ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.2 metric 200",
+               "ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 100",
+               "ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.5 metric 200"])
 expect_writes("commands: extra route metric 50 = route del", run(metric50),
               ["ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50"])
 

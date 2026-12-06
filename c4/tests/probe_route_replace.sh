@@ -7,13 +7,16 @@
 #      metric is another key), so a metric change is "replace with the new metric, then del the old one" (design Q6;
 #      the same behaviour c2/setup_underlay.sh:63-69 relies on to install metric 100 and 200 side by side).
 #   C. the same as A with a metric: "replace DST via NEW metric 100" replaces "DST via OLD metric 100".
+#   D. paths swapped (r1 100 -> 200, r2 200 -> 100), with exactly the commands PLAN gives for it: the two replaces
+#      only ("replace via r2 metric 100", then "replace via r1 metric 200"); each replace removes the other path's old
+#      route, so the end state is right with no "route del", and a del of an old route would fail.
 # Runs in a THROWAWAY namespace inside a THROWAWAY container (not teras-c4), from the host:
 #   MSYS_NO_PATHCONV=1 docker run --rm --privileged --network none -v "$(pwd -W):/workspace:ro" -w /workspace \
 #       teras-hub-runner:1 sh c4/tests/probe_route_replace.sh
 # Every command is printed ("+ ...") with its exit code. Exit 0 if A, B and C behave as described, else 1.
 set -u
 NS=c4-probe
-cmd() { echo "+ $*"; "$@"; echo "  (exit=$?)"; }
+cmd() { echo "+ $*"; "$@" 2>&1; echo "  (exit=$?)"; }
 routes() { echo "+ ip -n $NS route show $1"; ip -n "$NS" route show "$1" | sed 's/^/  | /'; }
 rc=0
 check() {  # check <name> <expected route list, one per line> <destination>
@@ -48,6 +51,18 @@ cmd ip -n "$NS" route add 10.62.255.7/32 via 10.99.0.2 metric 100
 cmd ip -n "$NS" route replace 10.62.255.7/32 via 10.99.0.3 metric 100
 routes 10.62.255.7/32
 check C "10.62.255.7 via 10.99.0.3 dev d0 metric 100" 10.62.255.7/32
+
+echo; echo "## D. paths swapped: PLAN's two route replaces, no route del"
+cmd ip -n "$NS" route add 10.62.255.6/32 via 10.99.0.2 metric 100
+cmd ip -n "$NS" route add 10.62.255.6/32 via 10.99.0.3 metric 200
+routes 10.62.255.6/32
+cmd ip -n "$NS" route replace 10.62.255.6/32 via 10.99.0.3 metric 100
+cmd ip -n "$NS" route replace 10.62.255.6/32 via 10.99.0.2 metric 200
+routes 10.62.255.6/32
+check D "10.62.255.6 via 10.99.0.3 dev d0 metric 100
+10.62.255.6 via 10.99.0.2 dev d0 metric 200" 10.62.255.6/32
+echo "  (the next command is expected to fail: the old route via 10.99.0.2 metric 100 is already gone)"
+cmd ip -n "$NS" route del 10.62.255.6/32 via 10.99.0.2 metric 100
 
 echo; echo "## Clean up"
 cmd ip netns del "$NS"

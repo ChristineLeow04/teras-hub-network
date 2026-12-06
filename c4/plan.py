@@ -265,29 +265,38 @@ def compare_routes(plan, desired, routes, live):
                     w.remove(r)
                     h.remove(r)
                     plan.ok()
-            put = set()                                  # metrics a "route replace" below writes for this dst
-            for r in list(w):                            # same gateway, other metric: one update
+            updates = []                                 # same gateway, other metric: one update (design Q6)
+            for r in list(w):
                 same_gw = [x for x in h if x["gateway"] == r["gateway"]]
                 if same_gw:
                     old = same_gw[0]
                     h.remove(old)
                     w.remove(r)
-                    put.add(r["metric"])
-                    plan.add("update", "route", f"{ns} {dst} via {r['gateway']}",
-                             f"metric {old['metric']} -> {r['metric']}",
-                             commands=[_ip(ns, "route", "replace", *_route_args(r)),     # new first (design Q6)
-                                       _ip(ns, "route", "del", *_route_args(old))],
-                             step=K.APPLY_STEPS["route-update"])
+                    updates.append((old, r))
+            # "route replace" keys on destination and metric, not on the gateway (probe_route_replace.sh A, C): a
+            # replace of metric M replaces whatever route this destination has with metric M. So a live route whose
+            # metric one of the replaces below writes is already gone by the time a "route del" would run (it would
+            # fail: no such route). Such a route gets no del command; every other old route is deleted.
+            put = {r["metric"] for r in w} | {r["metric"] for _old, r in updates}
+            def replaced(m):
+                return (f"the route replace {'with no metric' if m is None else f'of metric {m}'} replaces it "
+                        f"(same destination and metric)")
+            for old, r in updates:
+                cmds = [_ip(ns, "route", "replace", *_route_args(r))]               # new first (design Q6)
+                detail = f"metric {old['metric']} -> {r['metric']}"
+                if old["metric"] in put:
+                    detail += " (no route del: " + replaced(old["metric"]) + ")"
+                else:
+                    cmds.append(_ip(ns, "route", "del", *_route_args(old)))       # then the old one
+                plan.add("update", "route", f"{ns} {dst} via {r['gateway']}", detail, commands=cmds,
+                         step=K.APPLY_STEPS["route-update"])
             for r in w:
-                put.add(r["metric"])
                 plan.add("create", "route", f"{ns} {_route_text(r)}",
                          commands=[_ip(ns, "route", "replace", *_route_args(r))], step=K.APPLY_STEPS["route-create"])
             for r in h:
                 if r["metric"] in put:
-                    # "route replace" keys on destination and metric, not on the gateway: the create or update
-                    # above already replaces this route, so a "route del" would fail (no such route).
                     plan.add("delete", "route", f"{ns} {_route_text(r)}",
-                             "(replaced by the route replace above: same destination and metric)",
+                             "(no route del: " + replaced(r["metric"]) + ")",
                              step=K.APPLY_STEPS["route-delete"])
                 else:
                     plan.add("delete", "route", f"{ns} {_route_text(r)}",
