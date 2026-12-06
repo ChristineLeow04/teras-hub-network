@@ -150,6 +150,30 @@ def compare_links(plan, desired, live):
         for name, have in sorted(live["links"][ns].items()):
             if (ns, name) not in wanted and (ns, name) not in allowed:
                 plan.add("unexpected", have["kind"], f"{ns}/{name}", "(not managed; not deleted)")
+    refuse_renames(plan, desired, live, wanted | allowed)
+
+
+def refuse_renames(plan, desired, live, known):
+    """A planned create whose identity matches an unexpected device looks like a rename (DaoPhang's M3 answer 3):
+    APPLY would fail creating it (a VXLAN with the same VNI clashes with the old one), so PLAN refuses.
+    Identity: VXLAN = its VNI; bridge = its member ports (the same non-empty set of interfaces)."""
+    for x in desired["links"]:
+        ns, name = x["ns"], x["name"]
+        if ns not in live["namespaces"] or name in live["links"][ns] or x["kind"] not in ("vxlan", "bridge"):
+            continue                                     # not a planned create
+        members = {y["name"] for y in desired["links"] if y["ns"] == ns and y["master"] == name}
+        for old, have in sorted(live["links"][ns].items()):
+            if (ns, old) in known or have["kind"] != x["kind"]:
+                continue
+            if x["kind"] == "vxlan":
+                same = have["vxlan"] is not None and have["vxlan"].get("id") == x["vxlan"]["id"]
+                why = f"same VNI {x['vxlan']['id']}"
+            else:
+                old_members = {n for n, d in live["links"][ns].items() if d["master"] == old}
+                same = bool(members) and old_members == members
+                why = "same member ports " + ", ".join(sorted(members))
+            if same:
+                plan.refuse(f"{x['kind']} {ns}/{name} looks like a rename of {old}: needs rebuild ({why}; design Q3)")
 
 
 def compare_addresses(plan, desired, live):

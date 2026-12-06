@@ -153,7 +153,8 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
   is not in the intent (extra devices, addresses on other interfaces, chains, OVS ports, tables, namespaces) is
   `! unexpected`: reported,
   never deleted.
-- Refusals (exit 1): `needs rebuild` (a namespace, veth or host interface is missing or of another kind); `not
+- Refusals (exit 1): `needs rebuild` (a namespace, veth or host interface is missing or of another kind, or a
+  planned bridge or VXLAN create looks like a rename of an unexpected device: same member ports or same VNI); `not
   supported by C3's apply.sh; needs a C3 change` (vxlan-dstport, OVS bridge name, IoT VXLAN interface or host names);
   `policy change needs c3-policy-env-override.diff (C3)` (a C3-area change while C3's script still reads only
   `c3/policy.env` and the rendered values differ); `implementation nftables not supported`. PLAN prints the plan, then

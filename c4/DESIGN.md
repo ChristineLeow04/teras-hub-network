@@ -195,14 +195,14 @@ unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`).
    - **Any other device or object** not in the intent (`badvni`, `rogue`, unknown nft tables, other OVS bridges, other
      namespaces, non-kernel routes in the other namespaces) -> `! unexpected`, report only [decided N5]. The userspace
      datapath's tun devices `ovs-netdev` and `ovs-iot` in each VTEP are expected (`constants.py:39`).
-   - M3, decided in the code (reported to DaoPhang, not in the v4 text; extra addresses: now owned, above):
-     - **a renamed bridge or VXLAN interface** shows as `+ create` for the new name and `! unexpected` for the old one:
-       PLAN cannot tell a rename from a new device, so the "needs rebuild" refusal for interface names (step 5) is
-       applied only to veths and missing namespaces.
 5. **Refusals** (exit 1, nothing applied, no `plan.json`). PLAN prints the plan, then **every** reason that applies
    [decided N11, M3 answer 5] [T1] `plan.py:72-100,345-351,458-464`:
    - `needs rebuild`: a namespace in the intent is missing from the network, or a veth/host interface is missing or has
-     another kind [decided Q3].
+     another kind [decided Q3]; or (M3, decided M3 answer 3) a planned create looks like a rename of an unexpected
+     device: `<kind> <ns>/<new> looks like a rename of <old>: needs rebuild (...)`. Identity: a VXLAN interface by its
+     VNI, a bridge by its member ports (the same non-empty set). Creating it would fail (a VXLAN with the old VNI clashes
+     with the old device), so PLAN refuses; the plan still shows the `+ create` and the `! unexpected` lines
+     [T1] `plan.py:156-177`.
    - `not supported by C3's apply.sh; needs a C3 change`: the intent changes `vxlan-dstport`, the OVS bridge name,
      building-iot's `vxlan-interface`, or the IoT host names or interface names [decided Q1].
    - `policy change needs c3-policy-env-override.diff (C3)`: a C3-area change is needed (or `vx-iot` is re-created,

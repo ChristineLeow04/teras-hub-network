@@ -257,8 +257,11 @@ Any change to a namespace (`vtep[].name`, `router[].name`, `host[].name`), a vet
 
 M3, as built (`plan.py:98-100,120-126`): PLAN compares the intent with the live network, not with the previous intent, so
 it refuses when a namespace in the intent is missing, or when a veth, host interface or `lo` in the intent is missing or
-has another kind. A **renamed bridge or VXLAN interface** is not refused: PLAN plans `+ create` for the new name and
-reports the old one as `! unexpected` (it cannot tell a rename from a new device). Reported to DaoPhang as an open point.
+has another kind. A **renamed bridge or VXLAN interface** (M3 answer 3) is refused when the planned `+ create` has the
+identity of an unexpected device in the same namespace (VXLAN: the same VNI; bridge: the same non-empty set of member
+ports): `<kind> <ns>/<new> looks like a rename of <old>: needs rebuild (...)` (`plan.py:156-177`). APPLY would fail
+creating it otherwise (the new VXLAN's VNI clashes with the old one). A new device with another identity is planned as
+`+ create`, and the old one is reported as `! unexpected`.
 
 ### 6.4 PLAN refuses: "policy change needs c3-policy-env-override.diff (C3)" (decided N3; built at M3, `plan.py:346-351`)
 

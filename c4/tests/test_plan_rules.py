@@ -278,6 +278,34 @@ expect("addresses: missing = create; extra on a named interface = delete; on lo 
 def ipfwd(live): live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
 expect("ip_forward 0 on r2", run(ipfwd), ["~ update sysctl r2 net.ipv4.ip_forward  0 -> 1"])
 
+# M3 answer 3: a planned create that has the identity of an unexpected device looks like a rename: refused.
+def vx_renamed(live):
+    live["links"]["vtep-a"]["vx-old"] = live["links"]["vtep-a"].pop("vx-st")
+expect("VXLAN renamed (same VNI as an unexpected device): refused", run(vx_renamed),
+       ["+ create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450",
+        "! unexpected vxlan vtep-a/vx-old  (not managed; not deleted)"],
+       refusals=["vxlan vtep-a/vx-st looks like a rename of vx-old: needs rebuild (same VNI 1001"])
+
+def br_renamed(live):
+    links = live["links"]["vtep-b"]
+    links["br-old"] = links.pop("br-rs")
+    for d in links.values():
+        if d["master"] == "br-rs":
+            d["master"] = "br-old"
+expect("bridge renamed (same member ports as an unexpected bridge): refused", run(br_renamed),
+       ["+ create bridge vtep-b/br-rs",
+        "~ update link vtep-b/vb-rs0  master br-old -> br-rs",
+        "~ update link vtep-b/vx-rs  master br-old -> br-rs",
+        "! unexpected bridge vtep-b/br-old  (not managed; not deleted)"],
+       refusals=["bridge vtep-b/br-rs looks like a rename of br-old: needs rebuild (same member ports vb-rs0, vx-rs"])
+
+def vx_other_vni(live):
+    old = live["links"]["vtep-a"].pop("vx-st")
+    live["links"]["vtep-a"]["vx-new"] = dict(old, master=None, vxlan=dict(old["vxlan"], id=4242))
+expect("VXLAN missing and an unexpected VXLAN with another VNI: no rename, not refused", run(vx_other_vni),
+       ["+ create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450",
+        "! unexpected vxlan vtep-a/vx-new  (not managed; not deleted)"])
+
 # 9. live.py: nft JSON is compared without metainfo and handles.
 raw = [{"metainfo": {"version": "1.0.9"}}] + [
     {k: dict(body, handle=i + 1)} for i, o in enumerate(BASE[2]["vtep-a"]) for k, body in o.items()]
