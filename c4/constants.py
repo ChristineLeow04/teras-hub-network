@@ -4,7 +4,7 @@ The intent (c1/intent/teras-hub.yaml) is the single source of truth for everythi
 values below are fixed by how C2's and C3's scripts build the network, so they live here, in one
 place, with the line they come from. If C2 or C3 change one, change it here too.
 (Design review 2026-12-06: "non-intent values go in one constants file in c4/".)
-Which of them should move into the intent and the YANG module is an open question (design draft Q10).
+Design Q10 (decided): they stay here, with no schema change for now (c4/DESIGN.md, docs/render-mapping.md section 4).
 """
 
 # --- C2 (c2/setup_underlay.sh, c2/setup_overlays.sh) ---------------------------------------

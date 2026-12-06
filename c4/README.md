@@ -1,7 +1,10 @@
 # Teras Hub — C4 A safe change pipeline
 
 Owner: DaoPhang. Plan: [docs/plan/C1-C4-Task-Breakdown.md](../docs/plan/C1-C4-Task-Breakdown.md) (section 5).
-Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started).
+Design: [DESIGN.md](DESIGN.md) (v4, final; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
+diagram in [docs/diagram.md](docs/diagram.md)).
+Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started),
+[ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area).
 
 Every change to the network goes CHECK -> RENDER -> PLAN -> APPLY -> VERIFY, starting from the intent in
 `c1/intent/teras-hub.yaml`. C4 reads the intent and the YANG module from `c1/`; it never keeps its own copy.
@@ -11,6 +14,7 @@ Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER). PLAN
 
 | Path | What | Status |
 |---|---|---|
+| `DESIGN.md`, `docs/` | the C4 design (v4) and its RENDER mapping and diagram | design |
 | `runner/Dockerfile` | the pipeline image `teras-hub-runner:1`: every tool C2, C3 and C1 need, pinned | M0 |
 | `bootstrap.sh` | host: build the image, (re)create the network container `teras-c4`, build the network (C2) and apply C3 Way 2 | M0 |
 | `pipeline.sh` | host wrapper: committed-intent guard, then `run.sh <stage>` in a throwaway container | M0 |
@@ -96,8 +100,10 @@ Rules RENDER enforces itself (design review 2026-12-06), refusing with exit 1 an
   the other VTEP's address. C3 writes the peer as the other VTEP's `*_IP`, so this check makes that equal to the intent.
 - Exactly one link must join each VTEP and each path router. Routers that are not on a path get no routes.
 
-Not rendered yet (M3): the VXLAN and bridge settings, and the OVS flows. For the flows, the plan is to propose options
-and prefer asking C3 for a print-only mode of `way2-openflow/apply.sh` over copying their flow logic.
+Not rendered yet (M3): the desired state of the other C2-area objects (addresses, bridges, VXLAN, ports, MTU,
+`ip_forward`) and the comparison-only `ovs-iot.flows` and `nft/<vtep>.c3_underlay.nft`. PLAN only compares with these
+two; C3's `way2-openflow/apply.sh` still writes the flows and nft rules (ADR-008). If C3 adds a print-only mode, C4
+switches to it and drops its copy (DESIGN.md §4).
 
 How RENDER is tested against what C2 and C3 use today (read from their files, never changed):
 
