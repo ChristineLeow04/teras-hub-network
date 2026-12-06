@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 13:05:16 UTC
+2026-12-06 15:00:54 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 1d18f30 demo: revert r2 metric 250 (git revert 345dae6)
+commit 25db0be C4 docs for M6: DESIGN (DRIFT built, drift cases 6-10 and case 5's designed result, line refs re-checked), README DRIFT section, ADR-004 guard note, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -24,7 +24,7 @@ teras-c4 exists and carries teras-hub.managed-by=c4-bootstrap: removing it to re
 + docker rm -f teras-c4
 teras-c4
 + docker run -dit --pull never --name teras-c4 --label teras-hub.managed-by=c4-bootstrap --privileged --network none -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network:/workspace:ro -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network/c4/build:/workspace/c4/build -w /workspace teras-hub-runner:1 sh
-d99a49bd6d7c8c1298c4ef571d2ffc36595dbf94c4382253ab81d78ba2b18e2f
+9fcf357f0b75c9d2abc690cb2b8e355372e2e9f28209483ae8ad2ddfc4d0be71
 == 3. Build the network (C2), then the access policy (C3 Way 2)
 + docker exec teras-c4 sh -c sh c2/setup_underlay.sh && sh c2/setup_overlays.sh
 =================================
@@ -49,11 +49,11 @@ All three overlays configured.
 =================================
 + docker exec teras-c4 sh -c STATEFUL=1 sh c3/way2-openflow/apply.sh
 Starting ovsdb-server in vtep-a...
-2026-12-06T13:05:21Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+2026-12-06T15:00:59Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
 Starting ovs-vswitchd in vtep-a...
 Applying OpenFlow policy on vtep-a...
 Starting ovsdb-server in vtep-b...
-2026-12-06T13:05:21Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+2026-12-06T15:00:59Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
 Starting ovs-vswitchd in vtep-b...
 Applying OpenFlow policy on vtep-b...
 Way 2 applied. Show flows with:

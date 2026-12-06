@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 13:06:34 UTC
+2026-12-06 15:02:07 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 1d18f30 demo: revert r2 metric 250 (git revert 345dae6)
+commit 25db0be C4 docs for M6: DESIGN (DRIFT built, drift cases 6-10 and case 5's designed result, line refs re-checked), README DRIFT section, ADR-004 guard note, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
