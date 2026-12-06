@@ -44,7 +44,10 @@ ev_runner_smoke() {
     echo
     echo "## 2. The container: label, no network, repo read-only except c4/build, tools already installed"
     run 'docker container inspect -f "name={{.Name}} image={{.Config.Image}} network={{.HostConfig.NetworkMode}} privileged={{.HostConfig.Privileged}} label={{index .Config.Labels \"teras-hub.managed-by\"}}" "$C"'
-    run 'docker exec "$C" sh -c "for d in c1 c2 c3 c4 c4/build; do if test -w \$d; then echo \"\$d: writable\"; else echo \"\$d: read-only\"; fi; done"'
+    # The mount flags, read from the kernel (writes nothing). BusyBox "test -w" cannot show this: for root it
+    # always answers "writable", even on a read-only mount (seen 2026-12-06).
+    run 'docker container inspect -f "{{range .Mounts}}{{.Destination}} rw={{.RW}}{{println}}{{end}}" "$C"'
+    run 'docker exec "$C" sh -c "grep \" /workspace\" /proc/mounts | cut -d\" \" -f2,4 | cut -d, -f1"'
     run 'docker exec "$C" sh -c "apk info -v 2>/dev/null | grep -E \"^(iproute2|iputils|tcpdump|bash|nftables|openvswitch|ethtool|iperf3|coreutils|netcat-openbsd|python3|py3-yaml|libyang)-[0-9]\" | sort"'
     echo
     echo "## 3. C2 checks (expect 10 namespaces; 28/30 with Way 2: the two va-iot0/vb-iot0-in-br-iot checks; 4 links HEALTHY)"
