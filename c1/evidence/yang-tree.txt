@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-05 08:23:27 UTC
+2026-12-06 09:03:14 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit bb7c178 C1 README: M3/M4 done, rules table, # errors note, fixed libyang 3 finding, make_evidence.sh
+commit 8644287 C1 M5 semantic rules: paths-separate, link-same-subnet, interface-unique, link ends in underlay-not-in-tenant; C5/C6 field proposal
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
@@ -17,22 +17,38 @@ teras-hub-runner:1 sha256:952c07514907f50db01bf9af4c4bb782fed1d0f943c2d189fd9546
 $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
 module: teras-hub-intent
   +--rw underlay
+  |  +--rw vxlan-dstport?   inet:port-number
   |  +--rw vtep* [name]
   |  |  +--rw name                 short-name
   |  |  +--rw address              group-ipv4
   |  |  +--rw accept-vxlan-from*   -> ../../vtep/address
+  |  +--rw router* [name]
+  |  |  +--rw name    short-name
+  |  +--rw link* [name]
+  |  |  +--rw name    short-name
+  |  |  +--rw end* [node]
+  |  |     +--rw node             union
+  |  |     +--rw interface        if-name
+  |  |     +--rw address          group-ipv4
+  |  |     +--rw prefix-length    uint8
   |  +--rw path* [name]
-  |     +--rw name      short-name
+  |     +--rw name      -> ../../router/name
   |     +--rw role      enumeration
   |     +--rw metric    uint32
   +--rw tenants
   |  +--rw tenant* [name]
-  |     +--rw name    short-name
-  |     +--rw vni     vni
+  |     +--rw name               short-name
+  |     +--rw vni                vni
+  |     +--rw bridge             if-name
+  |     +--rw vxlan-interface    if-name
+  |     +--rw mtu?               uint16
   |     +--rw host* [name]
   |        +--rw name             short-name
   |        +--rw address          group-ipv4
   |        +--rw prefix-length?   uint8
+  |        +--rw vtep             -> /underlay/vtep/name
+  |        +--rw interface        if-name
+  |        +--rw vtep-port        if-name
   +--rw access-policy
   |  +--rw implementation?      enumeration
   |  +--rw stateful?            boolean
@@ -45,6 +61,7 @@ module: teras-hub-intent
   |        +--rw port        inet:port-number
   +--rw ovs
      +--rw bridge* [name]
-        +--rw name         short-name
+        +--rw name         if-name
+        +--rw tenant       -> /tenants/tenant/name
         +--rw fail-mode?   enumeration
 (exit=0)

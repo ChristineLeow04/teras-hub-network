@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-05 08:24:22 UTC
+2026-12-06 09:04:54 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit bb7c178 C1 README: M3/M4 done, rules table, # errors note, fixed libyang 3 finding, make_evidence.sh
+commit 8644287 C1 M5 semantic rules: paths-separate, link-same-subnet, interface-unique, link ends in underlay-not-in-tenant; C5/C6 field proposal
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
@@ -29,18 +29,41 @@ PASS c1/tests/semantic/bad-host-different-networks.yaml: YANG-valid (validate.py
 PASS c1/tests/semantic/bad-host-network-address.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
     | [host-subnet] tenants/tenant[building-iot]/host[iot-b] 10.62.30.0/24 uses the network address of 10.62.30.0/24
     | SEMANTIC FAIL: c1/tests/semantic/bad-host-network-address.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-interface-duplicate.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [interface-unique] only
+    | [interface-unique] interface name vx-st is used 2 times on node vtep-a: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
+    | [interface-unique] interface name vx-st is used 2 times on node vtep-b: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
+    | SEMANTIC FAIL: c1/tests/semantic/bad-interface-duplicate.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-link-different-subnets.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [link-same-subnet] only
+    | [link-same-subnet] underlay/link[vtep-b-r1]/end[vtep-b] 10.62.0.18/30 is in network 10.62.0.16/30, but end[r1] 10.62.0.5/30 is in network 10.62.0.4/30: both ends of a link must be in one network (same network address and prefix length)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-link-different-subnets.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-link-in-tenant.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [underlay-not-in-tenant] only
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[r2] (node r2, interface r2-b) address 10.62.30.13 is inside tenants/tenant[building-iot] network 10.62.30.0/24 (from host[iot-a] 10.62.30.11/24)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[vtep-b] (node vtep-b, interface b-r2) address 10.62.30.14 is inside tenants/tenant[building-iot] network 10.62.30.0/24 (from host[iot-a] 10.62.30.11/24)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-link-in-tenant.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-paths-shared.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [paths-separate] only
+    | [paths-separate] underlay/path[r2]: no underlay/link has exactly the two ends vtep-b and r2, so path r2 has no direct link of its own to underlay/vtep[vtep-b]
+    | [paths-separate] underlay/link[vtep-b-r2] joins routers r2 and r1, which are both paths (underlay/path): traffic on one path could cross the other
+    | SEMANTIC FAIL: c1/tests/semantic/bad-paths-shared.yaml (2 problem(s))
 PASS c1/tests/semantic/bad-peering-asymmetric.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [peering-symmetric] only
     | [peering-symmetric] underlay/vtep[vtep-c] accepts VXLAN from 10.62.255.1 (vtep-a), but underlay/vtep[vtep-a]/accept-vxlan-from does not contain 10.62.255.3 (vtep-c)
     | SEMANTIC FAIL: c1/tests/semantic/bad-peering-asymmetric.yaml (1 problem(s))
 PASS c1/tests/semantic/bad-underlay-in-tenant.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [underlay-not-in-tenant] only
     | [underlay-not-in-tenant] underlay/vtep[vtep-a] address 10.62.255.1 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
     | [underlay-not-in-tenant] underlay/vtep[vtep-b] address 10.62.255.2 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
-    | SEMANTIC FAIL: c1/tests/semantic/bad-underlay-in-tenant.yaml (2 problem(s))
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r1]/end[vtep-a] (node vtep-a, interface a-r1) address 10.62.0.1 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r1]/end[r1] (node r1, interface r1-a) address 10.62.0.2 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r1]/end[r1] (node r1, interface r1-b) address 10.62.0.5 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r1]/end[vtep-b] (node vtep-b, interface b-r1) address 10.62.0.6 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r2]/end[vtep-a] (node vtep-a, interface a-r2) address 10.62.0.9 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r2]/end[r2] (node r2, interface r2-a) address 10.62.0.10 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[r2] (node r2, interface r2-b) address 10.62.0.13 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[vtep-b] (node vtep-b, interface b-r2) address 10.62.0.14 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-underlay-in-tenant.yaml (10 problem(s))
 PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
     | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
     | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
 
-SUMMARY: PASS 7 / FAIL 0
+SUMMARY: PASS 11 / FAIL 0
 (exit=0)
 
 ## 2. Course container with libyang 3 (reference only)
@@ -58,16 +81,39 @@ PASS c1/tests/semantic/bad-host-different-networks.yaml: YANG-valid (validate.py
 PASS c1/tests/semantic/bad-host-network-address.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
     | [host-subnet] tenants/tenant[building-iot]/host[iot-b] 10.62.30.0/24 uses the network address of 10.62.30.0/24
     | SEMANTIC FAIL: c1/tests/semantic/bad-host-network-address.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-interface-duplicate.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [interface-unique] only
+    | [interface-unique] interface name vx-st is used 2 times on node vtep-a: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
+    | [interface-unique] interface name vx-st is used 2 times on node vtep-b: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
+    | SEMANTIC FAIL: c1/tests/semantic/bad-interface-duplicate.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-link-different-subnets.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [link-same-subnet] only
+    | [link-same-subnet] underlay/link[vtep-b-r1]/end[vtep-b] 10.62.0.18/30 is in network 10.62.0.16/30, but end[r1] 10.62.0.5/30 is in network 10.62.0.4/30: both ends of a link must be in one network (same network address and prefix length)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-link-different-subnets.yaml (1 problem(s))
+PASS c1/tests/semantic/bad-link-in-tenant.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [underlay-not-in-tenant] only
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[r2] (node r2, interface r2-b) address 10.62.30.13 is inside tenants/tenant[building-iot] network 10.62.30.0/24 (from host[iot-a] 10.62.30.11/24)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[vtep-b] (node vtep-b, interface b-r2) address 10.62.30.14 is inside tenants/tenant[building-iot] network 10.62.30.0/24 (from host[iot-a] 10.62.30.11/24)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-link-in-tenant.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-paths-shared.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [paths-separate] only
+    | [paths-separate] underlay/path[r2]: no underlay/link has exactly the two ends vtep-b and r2, so path r2 has no direct link of its own to underlay/vtep[vtep-b]
+    | [paths-separate] underlay/link[vtep-b-r2] joins routers r2 and r1, which are both paths (underlay/path): traffic on one path could cross the other
+    | SEMANTIC FAIL: c1/tests/semantic/bad-paths-shared.yaml (2 problem(s))
 PASS c1/tests/semantic/bad-peering-asymmetric.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [peering-symmetric] only
     | [peering-symmetric] underlay/vtep[vtep-c] accepts VXLAN from 10.62.255.1 (vtep-a), but underlay/vtep[vtep-a]/accept-vxlan-from does not contain 10.62.255.3 (vtep-c)
     | SEMANTIC FAIL: c1/tests/semantic/bad-peering-asymmetric.yaml (1 problem(s))
 PASS c1/tests/semantic/bad-underlay-in-tenant.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [underlay-not-in-tenant] only
     | [underlay-not-in-tenant] underlay/vtep[vtep-a] address 10.62.255.1 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
     | [underlay-not-in-tenant] underlay/vtep[vtep-b] address 10.62.255.2 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
-    | SEMANTIC FAIL: c1/tests/semantic/bad-underlay-in-tenant.yaml (2 problem(s))
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r1]/end[vtep-a] (node vtep-a, interface a-r1) address 10.62.0.1 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r1]/end[r1] (node r1, interface r1-a) address 10.62.0.2 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r1]/end[r1] (node r1, interface r1-b) address 10.62.0.5 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r1]/end[vtep-b] (node vtep-b, interface b-r1) address 10.62.0.6 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r2]/end[vtep-a] (node vtep-a, interface a-r2) address 10.62.0.9 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-a-r2]/end[r2] (node r2, interface r2-a) address 10.62.0.10 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[r2] (node r2, interface r2-b) address 10.62.0.13 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | [underlay-not-in-tenant] underlay/link[vtep-b-r2]/end[vtep-b] (node vtep-b, interface b-r2) address 10.62.0.14 is inside tenants/tenant[startup] network 10.62.0.0/16 (from host[startup-a] 10.62.10.11/16)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-underlay-in-tenant.yaml (10 problem(s))
 PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
     | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
     | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
 
-SUMMARY: PASS 7 / FAIL 0
+SUMMARY: PASS 11 / FAIL 0
 (exit=0)

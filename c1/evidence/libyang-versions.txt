@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-05 08:23:44 UTC
+2026-12-06 09:03:36 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit bb7c178 C1 README: M3/M4 done, rules table, # errors note, fixed libyang 3 finding, make_evidence.sh
+commit 8644287 C1 M5 semantic rules: paths-separate, link-same-subnet, interface-unique, link ends in underlay-not-in-tenant; C5/C6 field proposal
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
