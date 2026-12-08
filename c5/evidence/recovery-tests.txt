@@ -1,0 +1,3 @@
+1. Single missing R1 route — Include the one-route PLAN, VERIFY OK, and 5 packets transmitted, 5 received, 0% packet loss.
+2. Healthy rerun — Include both 2 / 2 readings, 0% packet loss, and C5: No repair requested.
+3. Two missing routes — Include Plan: 2 to create and C5: Plan is outside the allowed repair. Automatic repair stopped.
