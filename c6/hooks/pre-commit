@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+pattern='^[[:space:]]*(API_TOKEN|API_KEY|PASSWORD)[[:space:]]*=[[:space:]]*[^[:space:]]+|-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----'
+
+git grep --cached -I -l -E -e "$pattern"
+result=$?
+
+case "$result" in
+    0)
+        echo "C6: Commit blocked. Possible credential found in the files above."
+        exit 1
+        ;;
+    1)
+        echo "C6: No matching credential patterns found."
+        exit 0
+        ;;
+    *)
+        echo "C6: Credential check failed. Commit blocked."
+        exit 1
+        ;;
+esac
