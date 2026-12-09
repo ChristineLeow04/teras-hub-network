@@ -7,7 +7,7 @@
 # Safe to re-run: --may-exist, and "ovs-ofctl replace-flows" only changes flows that differ.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/../policy.env"
+. "${POLICY_ENV:-$HERE/../policy.env}"
 SCHEMA=/usr/share/openvswitch/vswitch.ovsschema
 
 # 1. Underlay rules from Way 1, then remove Way 1's IoT guard (Way 2 replaces it).
