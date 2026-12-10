@@ -13,7 +13,8 @@ The network is emulated with Linux network namespaces inside Docker.
 
 ## Address block
 
-We use `10.62.0.0/16`, the block of **TODO: name (student ID TODO)**, the group member with the lowest student ID.
+We use `10.62.0.0/16` and `fd00:4962::/32` (IPv6, planned), the blocks of **TODO: name** (matric number ending in 4962),
+the group member with the lowest student ID.
 
 ## Team and parts
 

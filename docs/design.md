@@ -4,7 +4,7 @@
 |---|---|
 | Course | WIC2005 Mini-Project |
 | Client | Teras Hub, co-working building, Cyberjaya |
-| Address blocks | `10.62.0.0/16` (in use), `fd00:NNNN::/32` (planned, section 9) |
+| Address blocks | `10.62.0.0/16` (in use), `fd00:4962::/32` (planned, section 11) |
 | Status | C1 to C6 built; integration and merge in progress |
 | Decision records | [docs/adr/](adr/) |
 
@@ -181,7 +181,7 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 | ≥2 measurements, displayed | C5: link health, packet loss | Done |
 | One automatic fix with limits | C5: one bounded R1 route repair | Done |
 | Threat list with damage, ≥1 protection shown | C6 + C3 threats, credential check | Done |
-| Address blocks `10.NN.0.0/16` **and** `fd00:NNNN::/32` | IPv4 done; IPv6 dual-stack | **Planned** (section 11) |
+| Address blocks `10.NN.0.0/16` **and** `fd00:NNNN::/32` (ours: `10.62.0.0/16`, `fd00:4962::/32`) | IPv4 done; IPv6 dual-stack | **Planned** (section 11) |
 | ≥6 ADRs, one per part | 9 ADRs (below) | Done |
 
 ## 10. Decision records
@@ -204,18 +204,18 @@ ADR-006 is not used.
 
 ### IPv6 dual-stack in every part
 
-`NNNN` = last 4 digits of the lowest student ID in the group. Same shape as IPv4:
+Our IPv6 block is `fd00:4962::/32` (4962 = lowest matric number in the group). Same shape as IPv4:
 
 | Object | IPv4 | IPv6 (planned) |
 |---|---|---|
-| VTEP loopbacks | `10.62.255.1`, `.2` | `fd00:NNNN:ff::1`, `::2` /128 |
-| Underlay links | `10.62.0.0/30` … `.12/30` | `fd00:NNNN:0:1::/64` … `:0:4::/64` |
-| startup and research (shared) | `10.62.10.11`, `.12` | `fd00:NNNN:10::11`, `::12` /64 |
-| building-iot | `10.62.30.11`, `.12` | `fd00:NNNN:30::11`, `::12` /64 |
+| VTEP loopbacks | `10.62.255.1`, `.2` | `fd00:4962:ff::1`, `::2` /128 |
+| Underlay links | `10.62.0.0/30` … `.12/30` | `fd00:4962:0:1::/64` … `:0:4::/64` |
+| startup and research (shared) | `10.62.10.11`, `.12` | `fd00:4962:10::11`, `::12` /64 |
+| building-iot | `10.62.30.11`, `.12` | `fd00:4962:30::11`, `::12` /64 |
 
 | Part | Change |
 |---|---|
-| C1 | IPv6 types in YANG; every address inside `fd00:NNNN::/32` |
+| C1 | IPv6 types in YANG; every address inside `fd00:4962::/32` |
 | C2 | IPv6 addresses and routes (same metrics); IPv6 connectivity and isolation tests |
 | C3 | IoT allows ICMPv6 and TCP 554 over IPv6 only; nft `ip6` rules; tests and attacks over IPv6 |
 | C4 | Every stage handles IPv6 addresses and routes |
