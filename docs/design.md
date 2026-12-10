@@ -68,8 +68,47 @@ flowchart TB
 4. **Fail closed.** `ovs-iot` must stay `fail-mode secure` with no controller; VERIFY and DRIFT check this.
 5. **Bounded automatic fixes.** C5 repairs at most once per run and stops if the plan contains any other change.
 
-## Open items
+## Next work (aim: as complete as possible)
 
-- C4 API (M8), so every apply goes through an API (after Week 9).
-- IPv6 (`fd00::/32` range in the brief) is not used yet. To confirm with the lecturer.
-- Merge order: PR #7 → PR #6 → `c1-c4` → PR #5.
+### 1. IPv6 dual-stack in every part
+
+The brief gives two blocks: `10.62.0.0/16` and `fd00:NNNN::/32` (NNNN = last 4 digits of the lowest student ID).
+Today the network is IPv4 only (C4 design Q31 put IPv6 out of scope; this reverses that). Plan, same shape as IPv4:
+
+| Object | IPv4 (now) | IPv6 (planned) |
+|---|---|---|
+| VTEP loopbacks | `10.62.255.1/32`, `.2/32` | `fd00:NNNN:ff::1/128`, `::2/128` |
+| Underlay links (4) | `10.62.0.0/30` … `.12/30` | `fd00:NNNN:0:1::/64` … `:4::/64` |
+| startup and research (shared) | `10.62.10.11/.12` | `fd00:NNNN:10::11`, `::12` (same in both) |
+| building-iot | `10.62.30.11/.12` | `fd00:NNNN:30::11`, `::12` |
+
+| Part | Change |
+|---|---|
+| C1 | IPv6 types in YANG, check every address is inside `fd00:NNNN::/32`, IPv6 in the intent |
+| C2 | IPv6 addresses and routes (R1 metric 100, R2 metric 200), IPv6 tests incl. tenant isolation |
+| C3 | IoT allows ICMPv6 (neighbour discovery) and TCP 554 over IPv6 only; nft `ip6` rules; re-run tests and attacks over IPv6 |
+| C4 | RENDER, PLAN, APPLY, VERIFY and DRIFT handle IPv6 addresses and routes |
+| C5 | Packet loss measured over IPv4 and IPv6 |
+| C6 | New threat: IPv6 bypass (traffic that avoids IPv4-only rules), with a test that proves it is blocked |
+
+A new ADR records the decision (options: IPv4 only, tenants only, full dual-stack).
+
+### 2. C4 API (M8), in the style of the Week 7 lab
+
+A small REST API in `teras-c4` that runs the existing pipeline, so no change is made by hand:
+
+| Method and path | Does |
+|---|---|
+| `POST /api/v1/auth/token` | Login; Bearer token; roles `netops` (write) and `viewer` (read only) |
+| `GET /api/v1/plan` | Show what would change (dry run) |
+| `POST /api/v1/apply` | Apply; `Idempotency-Key` so a repeated request runs once |
+| `GET /api/v1/verify` | Run all tests |
+| `GET /api/v1/drift` | Report hand changes |
+
+- C5's automatic fix calls the API instead of the script.
+- No password or token in Git (C6 check); credentials come from environment variables.
+- Week 9 (NETCONF / RESTCONF) may change the transport; to confirm with the lecturer.
+
+### 3. Merge order
+
+PR #7 → PR #6 → `c1-c4` → PR #5 → this branch.
