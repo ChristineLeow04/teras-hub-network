@@ -96,9 +96,9 @@ mutate telnet '
 d["access-policy"]["restricted-tenant"][0]["allow"].append({"name": "telnet", "protocol": "tcp", "port": 23})'
 out=$(plan_of telnet); rc=$?
 flows=$(printf '%s\n' "$out" | grep -c '^  + create      flow vtep-[ab]/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 ')
-if [ "$rc" -eq 1 ] && [ "$flows" -eq 2 ] && [ ! -e "$T/telnet/plan.json" ] && \
-   printf '%s\n' "$out" | grep -q 'policy change needs c3-policy-env-override.diff (C3)'; then
-    ok "TCP 23 added: 2 flows to create, refused (policy change needs the C3 diff), exit 1, no plan.json"
+if [ "$rc" -eq 3 ] && [ "$flows" -eq 2 ] && [ -e "$T/telnet/plan.json" ] && \
+   printf '%s\n' "$out" | grep -qF 'POLICY_ENV=/workspace/c4/build/policy.env'; then
+    ok "TCP 23 added: 2 flows to create, PLAN generated successfully, exit 3"
 else
     bad "TCP 23 added: exit $rc, $flows flow lines, plan.json $( [ -e "$T/telnet/plan.json" ] && echo present || echo absent)"
 fi

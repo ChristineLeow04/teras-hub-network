@@ -156,10 +156,10 @@ d["access-policy"]["allowed-vni"] = [1005, 1002, 1003]
 p = run(data=d, c3_policy=dict(BASE[5]))
 want = ["~ update vxlan vtep-a/vx-st  id 1001 -> 1005 (delete and re-create)",
         "~ update vxlan vtep-b/vx-st  id 1001 -> 1005 (delete and re-create)"]
-# The nft VNI set changes too (C3 area), and the rendered ALLOWED_VNIS differs from c3/policy.env: refused (N3).
-report(lines(p)[:2] == want and any("policy change needs c3-policy-env-override.diff" in r for r in p.refusals)
-       and any("ALLOWED_VNIS" in r for r in p.refusals),
-       "VNI 1001 -> 1005", "; ".join(lines(p)) + " | refused: " + " || ".join(p.refusals))
+# C3 supports POLICY_ENV, so the VNI change can now be planned.
+report(lines(p)[:2] == want and not p.refusals and p.c3_call is not None,
+       "VNI 1001 -> 1005: supported",
+       "; ".join(lines(p)) + " | refusals: " + " || ".join(p.refusals))
 
 # 6. Policy change while C3's apply.sh cannot read POLICY_ENV (N3, P3).
 d = copy.deepcopy(INTENT)
@@ -168,6 +168,7 @@ ADD23 = "table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),
 def missing23(live):
     for v in ("vtep-a", "vtep-b"):
         live["ovs"][v]["flow_diff"] = [("+", ADD23)]
+K.C3_POLICY_ENV_SUPPORTED = False
 p = run(missing23, data=d)
 expect("TCP 23 added: refused", p,
        [f"+ create flow vtep-a/ovs-iot  {ADD23}   [C3 area]", f"+ create flow vtep-b/ovs-iot  {ADD23}   [C3 area]"],
@@ -176,7 +177,6 @@ report("IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554')" in p.ref
        "TCP 23 refusal names the key", p.refusals[0] if p.refusals else "no refusal")
 K.C3_POLICY_ENV_SUPPORTED = True
 p = run(missing23, data=d)
-K.C3_POLICY_ENV_SUPPORTED = False
 report(not p.refusals and len(p.changes()) == 2, "TCP 23 with C3_POLICY_ENV_SUPPORTED True: not refused",
        "; ".join(lines(p)) or "no changes")
 
@@ -186,10 +186,12 @@ expect("C3-area change, policy equal: not refused", run(standalone),
 
 # Re-creating vx-iot schedules C3's script too (N12): with a differing policy, refused.
 def vxiot_remote(live): live["links"]["vtep-a"]["vx-iot"]["vxlan"]["remote"] = "10.62.255.9"
+K.C3_POLICY_ENV_SUPPORTED = False
 p = run(vxiot_remote, c3_policy=dict(BASE[5], IOT_ALLOWED_TCP_PORTS="80"))
-expect("vx-iot re-created, policy differs: refused (N12)", p,
+expect("vx-iot re-created, policy differs: refused without POLICY_ENV support (N12)", p,
        ["~ update vxlan vtep-a/vx-iot  remote 10.62.255.9 -> 10.62.255.2 (delete and re-create)"],
        refusals=["policy change needs c3-policy-env-override.diff (C3)"])
+K.C3_POLICY_ENV_SUPPORTED = True
 
 # 7. Fields C3 hard-codes, nftables, and every reason printed at once (N11).
 d = copy.deepcopy(INTENT)
@@ -287,7 +289,7 @@ def expect_writes(name, plan, want_writes, want_call=None):
     report(ok, name, " | ".join(got) + f" || C3 call: {call_text(plan)}"
            + (" || refused: " + " || ".join(plan.refusals) if plan.refusals else ""))
 
-C3_CALL = "STATEFUL=1 sh c3/way2-openflow/apply.sh"
+C3_CALL = "STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh"
 expect_writes("commands: live equals intent = no command, no C3 call", run(), [])
 
 d = copy.deepcopy(INTENT)
@@ -374,7 +376,7 @@ expect_writes("commands: extra route metric 50 = route del", run(metric50),
 expect_writes("commands: C3-area change only = no C2 command, one call of C3's script with STATEFUL from apply.env",
               run(telnet), [], C3_CALL)
 expect_writes("commands: STATEFUL=0 in apply.env is passed as it is", run(telnet, apply_env={"IMPLEMENTATION": "openflow",
-              "STATEFUL": "0"}), [], "STATEFUL=0 sh c3/way2-openflow/apply.sh")
+              "STATEFUL": "0"}), [], "STATEFUL=0 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh")
 p = run(telnet, apply_env={"IMPLEMENTATION": "openflow"})
 report(any("apply.env has no STATEFUL" in r for r in p.refusals), "commands: no STATEFUL in apply.env: refused",
        " || ".join(p.refusals) or "not refused")

@@ -74,10 +74,10 @@ C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:35-43)
     ("priority=0,actions=drop",),
 )
 
-# Does C3's way2-openflow/apply.sh read POLICY_ENV (c4/proposals/c3-policy-env-override.diff)? False while
-# POLICY_ENV appears nowhere in c3/. Flip it in its own commit when C3 merges the diff (design P3).
-# c4/tests/test_render_matches_c3.sh fails if this and C3's apply.sh disagree.
-C3_POLICY_ENV_SUPPORTED = False
+# C3 supports POLICY_ENV following the integration of
+# c3-policy-env-override.diff.
+# C4 can now pass the rendered policy.env to C3.
+C3_POLICY_ENV_SUPPORTED = True
 
 # --- C2: values no intent field names --------------------------------------------------------
 LOOPBACK = "lo"                          # "ip -n <ns> link set lo up" (setup_underlay.sh:17, setup_overlays.sh:29)
