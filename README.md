@@ -13,7 +13,7 @@ The network is emulated with Linux network namespaces inside Docker.
 
 ## Address block
 
-We use `10.62.0.0/16` and `fd00:4962::/32` (IPv6, planned), the blocks of **TODO: name** (matric number ending in 4962),
+We use `10.62.0.0/16` and `fd00:4962::/32` (IPv6, planned), the blocks of **Angel Lim Chuo Koon** (matric number ending in 4962),
 the group member with the lowest student ID.
 
 ## Team and parts
@@ -68,10 +68,28 @@ Bad intent is rejected at CHECK, before anything reaches the network. Details: [
 
 ## Group agreement
 
-- Meetings: **TODO** (day, time, online or in person)
-- Communication: **TODO** (e.g. WhatsApp group)
-- Disagreements: **TODO** (e.g. discuss with evidence; if still not agreed, majority vote; if tied, ask the lecturer)
-- Git: each member works on a branch for their part and opens a pull request; **TODO: name** reviews and merges to `main`.
+Agreed by all four members.
+
+**Meetings**
+- Weekly check-in after the Friday class (in person), about 30 minutes: what each part finished, what is
+  blocked, and what is next.
+- Extra online meeting (Google Meet) when a deadline is near or a part is blocked.
+- Anyone who cannot attend posts their update in the group chat before the meeting.
+
+**Communication**
+- WhatsApp group for daily updates and quick questions; reply within 24 hours.
+- Decisions that affect another part are written in the pull request or an ADR, not only in chat.
+
+**Disagreements**
+1. Each side explains its view with evidence: a test, a measurement or a source.
+2. If still not agreed, the owner of the affected part decides and records it in an ADR.
+3. If the choice affects several parts, the group votes; on a tie, we ask the lecturer.
+
+**Git and merging**
+- Each member works on a branch for their own part and opens a pull request to `main`.
+- huiminn7 reviews and merges, one pull request at a time, and runs the full tests after each merge.
+- Nobody pushes directly to `main` or changes another member's part without telling them.
+- Passwords and tokens never go into the repository (C6 credential check).
 
 ## AI use
 
