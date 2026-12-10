@@ -1,114 +1,249 @@
-# Teras Hub — One-Page Design
+# Teras Hub Programmable Network: Group Design
 
-Group design for the WIC2005 mini-project. Address block `10.62.0.0/16`.
-Each part's full design is in its own folder (`c1/` to `c6/`); decisions are in [docs/adr/](adr/).
+| | |
+|---|---|
+| Course | WIC2005 Mini-Project |
+| Client | Teras Hub, co-working building, Cyberjaya |
+| Address blocks | `10.62.0.0/16` (in use), `fd00:NNNN::/32` (planned, section 9) |
+| Status | C1 to C6 built; integration and merge in progress |
+| Decision records | [docs/adr/](adr/) |
 
-## Diagram
+---
+
+## 1. Problem
+
+Teras Hub has three tenants on one building network:
+
+| Tenant | Who | Need |
+|---|---|---|
+| startup | Software start-up | Own private network |
+| research | University research group | Own private network, **same IP addresses as startup** |
+| building-iot | Building systems (CCTV) | **No tenant may reach it**; only camera traffic inside |
+
+The network must keep working if one path fails, and every change must be safe, checked and repeatable.
+
+## 2. Design goals
+
+1. **One source of truth.** The desired network lives in one intent file in Git. Nothing is changed by hand.
+2. **Bad intent never reaches the network.** It is rejected by a schema before any change.
+3. **Isolation.** Each tenant has its own overlay; shared addresses do not clash.
+4. **Resilience.** A primary and a backup path; one bounded automatic fix.
+5. **Security.** Only known VTEPs and VNIs are accepted; the IoT network fails closed.
+6. **Repeatable.** Running a change twice changes nothing; the whole network rebuilds from the repository.
+
+## 3. Architecture
 
 ```mermaid
 flowchart TB
     subgraph REPO["Git repository: single source of truth"]
-        INTENT["C1 Intent<br/>c1/intent/teras-hub.yaml"]
-        YANG["C1 Schema<br/>teras-hub-intent.yang<br/>+ semantic_check.py"]
+        INTENT["C1 intent<br/>c1/intent/teras-hub.yaml"]
+        SCHEMA["C1 schema<br/>YANG model + 7 semantic rules"]
     end
 
-    subgraph PIPE["C4 Safe change pipeline (bash c4/pipeline.sh, container teras-c4)"]
+    subgraph PIPE["C4 safe change pipeline, container teras-c4"]
         direction LR
-        CHECK["CHECK<br/>YANG + semantic rules<br/>bad intent stops here"] --> RENDER["RENDER<br/>c4/build/"] --> PLAN["PLAN<br/>live vs build<br/>read-only"] --> APPLY["APPLY<br/>only what differs"] --> VERIFY["VERIFY<br/>C2 + C3 tests,<br/>OVS checks, PLAN = 0"]
-        DRIFT["DRIFT<br/>hand changes,<br/>report only"]
+        CHECK["CHECK<br/>reject bad intent"] --> RENDER["RENDER<br/>build files"] --> PLAN["PLAN<br/>live vs build,<br/>read-only"] --> APPLY["APPLY<br/>only what differs"] --> VERIFY["VERIFY<br/>all tests,<br/>PLAN = 0"]
+        DRIFT["DRIFT<br/>report hand changes"]
     end
 
-    subgraph NET["Live network (C2): 10 Linux namespaces"]
-        direction LR
-        VA["vtep-a<br/>10.62.255.1"]
-        VB["vtep-b<br/>10.62.255.2"]
-        R1["r1<br/>primary, metric 100"]
-        R2["r2<br/>backup, metric 200"]
-        VA --- R1 --- VB
-        VA --- R2 --- VB
-        TEN["VXLAN tenants (UDP 4789, MTU 1450)<br/>startup VNI 1001 | research VNI 1002 (same IPs 10.62.10.11/.12)<br/>building-iot VNI 1003 (10.62.30.11/.12)"]
+    subgraph NET["C2 network"]
+        UNDER["Underlay<br/>vtep-a, vtep-b, r1, r2"]
+        OVER["Overlays<br/>VXLAN 1001, 1002, 1003"]
     end
 
-    subgraph SEC["C3 Access control (Way 2 chosen)"]
-        NFT["nftables inet c3_underlay<br/>VXLAN only from the other VTEP<br/>only VNI 1001-1003"]
-        OVS["OVS ovs-iot (OpenFlow 1.3)<br/>fail-mode secure, stateful<br/>IoT: only ARP, ICMP, TCP 554"]
+    subgraph AC["C3 access control"]
+        NFT["nftables<br/>VTEP peers and VNIs"]
+        OVS["OpenFlow ovs-iot<br/>IoT policy, stateful"]
     end
 
-    C5["C5 Monitoring<br/>link health R1/R2 + packet loss<br/>auto-fix: restore missing R1 route<br/>through C4, max 1 repair"]
-    C6["C6 Security<br/>threat list (attacker, mistake, leak)<br/>pre-commit credential check"]
+    MON["C5 monitoring<br/>link health, packet loss,<br/>one bounded repair"]
+    SEC["C6 security<br/>threat list,<br/>credential check"]
 
     INTENT --> CHECK
-    YANG --> CHECK
-    APPLY -- "C2 area: routes, bridges, VXLAN" --> NET
-    APPLY -- "C3 area: one call of c3/way2-openflow/apply.sh" --> SEC
-    SEC -. "enforced on the VTEPs" .-> NET
+    SCHEMA --> CHECK
+    APPLY -- "C2 area" --> NET
+    APPLY -- "C3 area: c3 apply.sh" --> AC
+    AC -. "enforced on VTEPs" .-> NET
     NET -. "live state" .-> PLAN
     NET -. "live state" .-> DRIFT
-    NET -. "measures" .-> C5
-    C5 -- "repair request" --> PLAN
-    C6 -. "protects" .-> REPO
+    NET -. "measured by" .-> MON
+    MON -- "repair request" --> PLAN
+    SEC -. "protects" .-> REPO
 ```
 
-## How the parts work together
-
-| Part | Job | Owner | Key decision |
+| Part | Role in the design | Owner | Folder |
 |---|---|---|---|
-| C1 Intent with a schema | The desired network lives in one YAML file; our own YANG model and 7 semantic rules reject bad intent | DaoPhang | [ADR-001](adr/ADR-001-c1-schema-approach.md), [ADR-007](adr/ADR-007-c1-underlay-links-model.md) |
-| C2 Underlay and tenants | Routed underlay with a backup path (R1 primary, R2 backup); one VXLAN overlay per tenant; startup and research share addresses | ChristineLeow04 | [ADR-002](adr/ADR-002-underlay-and-tenant-overlays.md) |
-| C3 One job, two ways | Access control built with nftables (Way 1) and OpenFlow (Way 2), measured; Way 2 stateful chosen | huiminn7 | [ADR-003](adr/ADR-003-c3-access-control.md) |
-| C4 Safe change pipeline | check → plan → apply → verify from committed intent; idempotent; drift detection | DaoPhang | [ADR-004](adr/ADR-004-c4-where-the-pipeline-runs.md), [ADR-008](adr/ADR-008-c4-who-writes-the-c3-area.md), [ADR-009](adr/ADR-009-c4-drift-is-report-only.md) |
-| C5 Monitoring and one automatic fix | Two measurements (link health, packet loss); one bounded repair through C4 | angelim15 | [ADR-005](adr/ADR-005-c5-route-recovery.md) |
-| C6 Security | Threat list with impact; credential check before every commit | angelim15 | [ADR-010](adr/ADR-010-c6-credential-check.md) |
+| C1 Intent with a schema | Defines the desired network and rejects bad intent | DaoPhang | [c1/](../c1/) |
+| C2 Underlay and tenants | Builds the routed underlay and one overlay per tenant | ChristineLeow04 | [c2/](../c2/) |
+| C3 One job, two ways | Access control, built with nftables and with OpenFlow | huiminn7 | [c3/](../c3/) |
+| C4 Safe change pipeline | The only way changes reach the network | DaoPhang | [c4/](../c4/) |
+| C5 Monitoring and one fix | Measures health; repairs one fault through C4 | angelim15 | [c5/](../c5/) |
+| C6 Security | Threat analysis and a protection | angelim15 | [c6/](../c6/) |
 
-## Rules that hold the design together
+## 4. Network (C2)
 
-1. **One source of truth.** Every change starts as a commit to `c1/intent/teras-hub.yaml`. Nothing is changed by hand.
-2. **Bad intent never reaches the network.** CHECK runs YANG and semantic rules before RENDER.
-3. **One writer per area.** C4 writes the C2 area. C3's `apply.sh` is the only writer of the C3 area.
-4. **Fail closed.** `ovs-iot` must stay `fail-mode secure` with no controller; VERIFY and DRIFT check this.
-5. **Bounded automatic fixes.** C5 repairs at most once per run and stops if the plan contains any other change.
+```mermaid
+flowchart LR
+    subgraph A["vtep-a, lo 10.62.255.1"]
+        SA["startup-a<br/>10.62.10.11"]
+        RA["research-a<br/>10.62.10.11"]
+        IA["iot-a<br/>10.62.30.11"]
+    end
+    subgraph B["vtep-b, lo 10.62.255.2"]
+        SB["startup-b<br/>10.62.10.12"]
+        RB["research-b<br/>10.62.10.12"]
+        IB["iot-b<br/>10.62.30.12"]
+    end
+    R1(("r1<br/>primary<br/>metric 100"))
+    R2(("r2<br/>backup<br/>metric 200"))
+    A -- "10.62.0.0/30" --- R1 -- "10.62.0.4/30" --- B
+    A -- "10.62.0.8/30" --- R2 -- "10.62.0.12/30" --- B
+```
 
-## Next work (aim: as complete as possible)
+| Tenant | VNI | Bridge | Hosts | Notes |
+|---|---|---|---|---|
+| startup | 1001 | `br-st` | `10.62.10.11`, `.12` /24 | |
+| research | 1002 | `br-rs` | `10.62.10.11`, `.12` /24 | Same addresses as startup; separate VNI keeps them apart |
+| building-iot | 1003 | `br-iot` / `ovs-iot` | `10.62.30.11`, `.12` /24 | Moved into OVS when C3 Way 2 is applied |
 
-### 1. IPv6 dual-stack in every part
+- VXLAN on UDP 4789, MTU 1450, between the VTEP loopbacks.
+- Both routes are installed at once; the lower metric (r1) is used. If the r1 route is removed, traffic uses r2.
+  Detecting a failed r1 link is C5's job (section 7).
+- Emulated with Linux network namespaces in one privileged Docker container.
 
-The brief gives two blocks: `10.62.0.0/16` and `fd00:NNNN::/32` (NNNN = last 4 digits of the lowest student ID).
-Today the network is IPv4 only (C4 design Q31 put IPv6 out of scope; this reverses that). Plan, same shape as IPv4:
+## 5. Access control (C3)
 
-| Object | IPv4 (now) | IPv6 (planned) |
+| Rule | Where | Way 1 (nftables) | Way 2 (OpenFlow, chosen) |
+|---|---|---|---|
+| VXLAN only from the other VTEP | each VTEP | nft `inet c3_underlay` | same nft table |
+| Only VNI 1001, 1002, 1003 | each VTEP | nft `inet c3_underlay` | same nft table |
+| IoT: only ARP, ICMP, TCP 554 | IoT ports | nft rules at port ingress | OVS `ovs-iot` flows with connection tracking |
+
+| Measurement | Way 1 | Way 2 |
 |---|---|---|
-| VTEP loopbacks | `10.62.255.1/32`, `.2/32` | `fd00:NNNN:ff::1/128`, `::2/128` |
-| Underlay links (4) | `10.62.0.0/30` … `.12/30` | `fd00:NNNN:0:1::/64` … `:4::/64` |
-| startup and research (shared) | `10.62.10.11/.12` | `fd00:NNNN:10::11`, `::12` (same in both) |
-| building-iot | `10.62.30.11/.12` | `fd00:NNNN:30::11`, `::12` |
+| Policy test | 7/7 | 7/7 |
+| Ping delay (avg of 50) | 0.17 ms | 2.36 ms |
+| Throughput (iperf3) | 23.6 Gbit/s | 0.65 Gbit/s |
+| New rule takes effect (median) | 21 ms | 16 ms |
+| Source-port-554 attack | gets through | **blocked** (stateful) |
+
+**Choice: Way 2, stateful, fail-mode secure.** Only it blocks the source-port-554 attack. Its lower speed comes
+mostly from the userspace OVS datapath on Docker Desktop. If OVS fails, the IoT network is closed, not open.
+Details: [ADR-003](adr/ADR-003-c3-access-control.md).
+
+## 6. Change pipeline (C1 and C4)
+
+| Stage | Does | Stops when |
+|---|---|---|
+| CHECK | Validates the intent with the YANG model and 7 semantic rules | intent is invalid (network untouched) |
+| RENDER | Turns the intent into build files in `c4/build/` | |
+| PLAN | Compares build files with the live network, read-only | a change cannot be applied safely |
+| APPLY | Changes only what PLAN found; only from committed intent | a command fails |
+| VERIFY | Runs C2 and C3 tests, OVS checks, then PLAN must show 0 changes | any test fails |
+| DRIFT | Reports changes made by hand; never writes | |
+
+- **One writer per area.** C4 writes the C2 area (routes, addresses, bridges, VXLAN). For the C3 area it calls
+  `c3/way2-openflow/apply.sh` once, so the security policy has one copy that writes
+  ([ADR-008](adr/ADR-008-c4-who-writes-the-c3-area.md)).
+- **Drift is reported, not auto-corrected**; one apply fixes it ([ADR-009](adr/ADR-009-c4-drift-is-report-only.md)).
+
+## 7. Monitoring and automatic fix (C5)
+
+- **Measurements:** healthy links on r1 and r2 (out of 2 each), and packet loss between startup hosts.
+- **Automatic fix:** if an r1 route is missing, request the repair through the C4 pipeline, then VERIFY.
+- **Limits:** at most one repair per run; stops if the plan contains any other change; no repair when healthy.
+- Details: [ADR-005](adr/ADR-005-c5-route-recovery.md).
+
+## 8. Security (C6)
+
+| Threat | Type | Damage | Protection |
+|---|---|---|---|
+| A tenant reaches the IoT network | Attacker | CCTV viewed, building devices reached | C3 policy, C2 isolation tests |
+| Fake VTEP injects VXLAN into VNI 1003 | Attacker | Joins the IoT network from the underlay | C3 nft VTEP-peer rule |
+| IoT switch set to fail-mode standalone | Mistake | Policy ignored, IoT network open | YANG rejects it; VERIFY and DRIFT check it |
+| Password or token committed to Git | Leaked credential | Anyone with repo access can use it | C6 pre-commit check ([ADR-010](adr/ADR-010-c6-credential-check.md)) |
+
+## 9. How the design meets the brief
+
+| Brief requirement | Met by | Status |
+|---|---|---|
+| Desired state in files, checked by our own YANG model | C1 intent + YANG, 31/31 schema and 11/11 semantic tests | Done |
+| Building network with a backup path | C2: r1 primary, r2 backup | Done |
+| Each tenant in its own overlay, shared addresses | C2: VNI 1001/1002/1003, startup and research share IPs | Done |
+| Test that tenants cannot reach each other | C2 topology test, 30/30 | Done |
+| One job built two ways, measured, one recommended | C3: nftables vs OpenFlow, ADR-003 | Done |
+| check → plan → apply → verify | C4 pipeline | Done |
+| Apply **through an API** | C4 API (M8) | **Planned** (section 11) |
+| Running twice changes nothing | C4: second apply = nothing to apply | Done |
+| Hand changes detected | C4 DRIFT: 14 kinds of hand change | Done |
+| Bad intent rejected | C1 CHECK | Done |
+| Rebuild from the repository | `c4/bootstrap.sh`, tested from a fresh clone | Done |
+| ≥2 measurements, displayed | C5: link health, packet loss | Done |
+| One automatic fix with limits | C5: one bounded R1 route repair | Done |
+| Threat list with damage, ≥1 protection shown | C6 + C3 threats, credential check | Done |
+| Address blocks `10.NN.0.0/16` **and** `fd00:NNNN::/32` | IPv4 done; IPv6 dual-stack | **Planned** (section 11) |
+| ≥6 ADRs, one per part | 9 ADRs (below) | Done |
+
+## 10. Decision records
+
+| ADR | Part | Decision |
+|---|---|---|
+| [001](adr/ADR-001-c1-schema-approach.md) | C1 | Our own YANG module, checked with libyang in the pipeline image |
+| [002](adr/ADR-002-underlay-and-tenant-overlays.md) | C2 | Routed underlay with isolated VXLAN tenant overlays |
+| [003](adr/ADR-003-c3-access-control.md) | C3 | Access control with OpenFlow, stateful, fail-mode secure |
+| [004](adr/ADR-004-c4-where-the-pipeline-runs.md) | C4 | Pipeline runs in its own container, started from the host |
+| [005](adr/ADR-005-c5-route-recovery.md) | C5 | Restore a missing R1 route through C4, at most once |
+| [007](adr/ADR-007-c1-underlay-links-model.md) | C1 | Model links in the intent, derive routes |
+| [008](adr/ADR-008-c4-who-writes-the-c3-area.md) | C4 | C4 writes the C2 area; C3's script writes the C3 area |
+| [009](adr/ADR-009-c4-drift-is-report-only.md) | C4 | Drift is reported, not auto-corrected |
+| [010](adr/ADR-010-c6-credential-check.md) | C6 | Check for credentials before every commit |
+
+ADR-006 is not used.
+
+## 11. Next work
+
+### IPv6 dual-stack in every part
+
+`NNNN` = last 4 digits of the lowest student ID in the group. Same shape as IPv4:
+
+| Object | IPv4 | IPv6 (planned) |
+|---|---|---|
+| VTEP loopbacks | `10.62.255.1`, `.2` | `fd00:NNNN:ff::1`, `::2` /128 |
+| Underlay links | `10.62.0.0/30` … `.12/30` | `fd00:NNNN:0:1::/64` … `:0:4::/64` |
+| startup and research (shared) | `10.62.10.11`, `.12` | `fd00:NNNN:10::11`, `::12` /64 |
+| building-iot | `10.62.30.11`, `.12` | `fd00:NNNN:30::11`, `::12` /64 |
 
 | Part | Change |
 |---|---|
-| C1 | IPv6 types in YANG, check every address is inside `fd00:NNNN::/32`, IPv6 in the intent |
-| C2 | IPv6 addresses and routes (R1 metric 100, R2 metric 200), IPv6 tests incl. tenant isolation |
-| C3 | IoT allows ICMPv6 (neighbour discovery) and TCP 554 over IPv6 only; nft `ip6` rules; re-run tests and attacks over IPv6 |
-| C4 | RENDER, PLAN, APPLY, VERIFY and DRIFT handle IPv6 addresses and routes |
-| C5 | Packet loss measured over IPv4 and IPv6 |
-| C6 | New threat: IPv6 bypass (traffic that avoids IPv4-only rules), with a test that proves it is blocked |
+| C1 | IPv6 types in YANG; every address inside `fd00:NNNN::/32` |
+| C2 | IPv6 addresses and routes (same metrics); IPv6 connectivity and isolation tests |
+| C3 | IoT allows ICMPv6 and TCP 554 over IPv6 only; nft `ip6` rules; tests and attacks over IPv6 |
+| C4 | Every stage handles IPv6 addresses and routes |
+| C5 | Packet loss over IPv4 and IPv6 |
+| C6 | New threat: IPv6 bypass of IPv4-only rules, with a test |
 
-A new ADR records the decision (options: IPv4 only, tenants only, full dual-stack).
+A new ADR compares IPv4 only, tenants-only IPv6 and full dual-stack.
 
-### 2. C4 API (M8), in the style of the Week 7 lab
-
-A small REST API in `teras-c4` that runs the existing pipeline, so no change is made by hand:
+### C4 API (M8), following the Week 7 lab
 
 | Method and path | Does |
 |---|---|
-| `POST /api/v1/auth/token` | Login; Bearer token; roles `netops` (write) and `viewer` (read only) |
-| `GET /api/v1/plan` | Show what would change (dry run) |
+| `POST /api/v1/auth/token` | Login; Bearer token; roles `netops` (write), `viewer` (read) |
+| `GET /api/v1/plan` | Show what would change |
 | `POST /api/v1/apply` | Apply; `Idempotency-Key` so a repeated request runs once |
 | `GET /api/v1/verify` | Run all tests |
 | `GET /api/v1/drift` | Report hand changes |
 
-- C5's automatic fix calls the API instead of the script.
-- No password or token in Git (C6 check); credentials come from environment variables.
-- Week 9 (NETCONF / RESTCONF) may change the transport; to confirm with the lecturer.
+C5's automatic fix will call the API. Credentials come from environment variables, never from Git.
 
-### 3. Merge order
+### Integration
 
-PR #7 → PR #6 → `c1-c4` → PR #5 → this branch.
+Merge order: PR #7 (C3 `POLICY_ENV`) → PR #6 (C2 bridge test) → `c1-c4` → PR #5 (C5, C6) → this branch.
+After the merge, VERIFY must pass with no known failures.
+
+## 12. Known limits
+
+- Docker Desktop has no OVS kernel module, so OpenFlow runs in userspace and is slower.
+- C3's fake-VTEP and unknown-VNI tests attack vtep-b only.
+- Each C3 apply resets the nft drop counters; C5 must not read this as attacks stopping.
+- The C6 credential check is enabled per clone and covers common patterns only.
