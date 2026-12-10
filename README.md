@@ -87,7 +87,8 @@ Agreed by all four members.
 
 **Git and merging**
 - Each member works on a branch for their own part and opens a pull request to `main`.
-- huiminn7 reviews and merges, one pull request at a time, and runs the full tests after each merge.
+- Another member reviews each pull request before it is merged; pull requests are merged one at a time,
+  and the full tests are run after each merge.
 - Nobody pushes directly to `main` or changes another member's part without telling them.
 - Passwords and tokens never go into the repository (C6 credential check).
 
