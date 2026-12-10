@@ -1,1 +1,88 @@
+# Teras Hub — Programmable Network (WIC2005 Mini-Project)
 
+A programmable network for **Teras Hub**, a co-working building in Cyberjaya, with three tenants:
+
+- **startup**: software start-up (VNI 1001)
+- **research**: university research group, using the **same IP addresses** as the start-up (VNI 1002)
+- **building-iot**: building systems such as CCTV, which no tenant may reach (VNI 1003)
+
+The network is emulated with Linux network namespaces inside Docker.
+
+- One-page design: [docs/design.md](docs/design.md)
+- Decision records: [docs/adr/](docs/adr/)
+
+## Address block
+
+We use `10.62.0.0/16`, the block of **TODO: name (student ID TODO)**, the group member with the lowest student ID.
+
+## Team and parts
+
+| Part | Brief title | Folder | Owner |
+|---|---|---|---|
+| C1 | Intent with a schema | [c1/](c1/) | DaoPhang |
+| C2 | Underlay and tenants | [c2/](c2/) | ChristineLeow04 |
+| C3 | One job, two ways (access control) | [c3/](c3/) | huiminn7 |
+| C4 | A safe change pipeline | [c4/](c4/) | DaoPhang |
+| C5 | Monitoring and one automatic fix | [c5/](c5/) | angelim15 |
+| C6 | Security | [c6/](c6/) | angelim15 |
+
+Each folder has its own `README.md`, scripts, `tests/` and `evidence/` (real output only).
+
+## Rebuild the network
+
+You need **Docker** (Docker Desktop on Windows, running) and **Git Bash**, or any bash with Docker and Git.
+Every other tool is in the pipeline image, which the first command builds.
+
+```sh
+git clone https://github.com/ChristineLeow04/teras-hub-network.git
+cd teras-hub-network
+bash c4/bootstrap.sh            # build the image, create container teras-c4, build the network, apply C3 Way 2
+bash c4/pipeline.sh apply       # bring the network to the committed intent; expect "nothing to apply"
+bash c4/pipeline.sh verify      # C2 and C3 tests, OVS checks; expect VERIFY OK
+bash c4/pipeline.sh drift       # live network vs committed intent; expect "DRIFT: none"
+```
+
+Recorded run from a fresh clone: [c4/evidence/pipeline-rebuild.txt](c4/evidence/pipeline-rebuild.txt).
+
+## Making a change
+
+Every change goes through the pipeline, never by hand:
+
+1. Edit `c1/intent/teras-hub.yaml` and commit it.
+2. `bash c4/pipeline.sh plan`: see what will change.
+3. `bash c4/pipeline.sh apply`: apply only what differs.
+4. `bash c4/pipeline.sh verify`: run all tests.
+
+Bad intent is rejected at CHECK, before anything reaches the network. Details: [c4/README.md](c4/README.md).
+
+## Tests
+
+| What | Command | Expected |
+|---|---|---|
+| C1 and C4 test suites | `bash c4/tests/run_all.sh` | `RUN_ALL: PASS` |
+| C2 topology | `sh c2/tests/test_topology.sh` (in the container) | `PASS: 30, FAIL: 0` |
+| C3 access policy | `sh c3/tests/test_policy.sh` (in the container) | `PASS: 7, FAIL: 0` |
+| C5 recovery demo | see [c5/README.md](c5/README.md) | one repair, then 0% loss |
+| C6 credential check | `git config --local core.hooksPath c6/hooks` | commit with a token is blocked |
+
+## Group agreement
+
+- Meetings: **TODO** (day, time, online or in person)
+- Communication: **TODO** (e.g. WhatsApp group)
+- Disagreements: **TODO** (e.g. discuss with evidence; if still not agreed, majority vote; if tied, ask the lecturer)
+- Git: each member works on a branch for their part and opens a pull request; **TODO: name** reviews and merges to `main`.
+
+## AI use
+
+Allowed at Level 3 (Open) under the brief. Every member can explain all code in their part, decisions are our own,
+and all results in `evidence/` are from real runs.
+
+| Part | Tool | What it did |
+|---|---|---|
+| C1, C4 | Claude Code (Anthropic) | Wrote scripts, tests and drafts of ADR-001, 004, 007, 008, 009; details in [c1/README.md](c1/README.md) and [c4/README.md](c4/README.md) |
+| C2 | **TODO** | **TODO** |
+| C3 | Claude (Anthropic) | Wrote first versions of the C3 scripts, explained the rules, helped draft the README and ADR-003; details in [c3/README.md](c3/README.md) |
+| C5, C6 | ChatGPT (OpenAI) | Helped design and draft the C5 monitoring and route-recovery scripts, the C6 credential check, and their documentation; tests were run and recorded by the owner (**TODO: Angel to confirm**) |
+| Group docs | Claude Code (Anthropic) | Drafted this README and [docs/design.md](docs/design.md) |
+
+No passwords, tokens or keys are stored in this repository.
