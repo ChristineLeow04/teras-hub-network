@@ -15,7 +15,13 @@ Checks, in this order (design Q19: the tests first, PLAN last, so leftovers fail
     4. Fail mode     ovs-vsctl get-fail-mode ovs-iot, each VTEP "secure"
     5. Controller    ovs-vsctl get-controller ovs-iot, each VTEP empty (ADR-003)
     6. OVS running   ovs-appctl -t ovs-vswitchd version, each VTEP answers
-    7. State (last)  PLAN (plan.make_plan): 0 changes and 0 unexpected (design N7, P1). VERIFY's PLAN writes no
+    7. IPv6 DAD      M10a: wait (up to constants.DAD_WAIT_SECONDS) until no IPv6 address in the intent's namespaces is
+                     "tentative" (ip -n NS -6 -j addr show); "dadfailed" fails at once. No nodad (DaoPhang 2026-12-12):
+                     APPLY writes IPv6 addresses like C2 writes IPv4, and VERIFY waits here before the IPv6 pings.
+    8. IPv6 tenants  M10a: sh c4/tests/test_ipv6_tenants.sh     "SUMMARY: PASS n / FAIL 0", n > 0, exit 0
+    9. Isolation     M10a: sh c4/tests/test_isolation.sh        "SUMMARY: PASS n / FAIL 0", n > 0, exit 0 (IPv4 and
+                     IPv6: the echo replies on the shared addresses come from the own tenant's host, by MAC)
+   10. State (last)  PLAN (plan.make_plan): 0 changes and 0 unexpected (design N7, P1). VERIFY's PLAN writes no
                      plan.json, so it never replaces a plan saved for apply --reviewed.
 Every command and its output is printed. Writes nothing to the network except test_policy.sh's short-lived test
 devices (rogue in r2, badvni in vtep-a, which it deletes).
@@ -23,10 +29,12 @@ devices (rogue in r2, badvni in vtep-a, which it deletes).
 Exit codes (c4/run.sh): 0 = every check passed (KNOWN-FAIL counts as passed); 1 = a check failed;
 2 = could not run (missing build files, lock busy, a crash).
 """
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -117,6 +125,48 @@ def check_vswitchd():
     return ("PASS" if ok else "FAIL"), ", ".join(f"{v}: {x}" for v, x in got.items())
 
 
+def check_dad(build):
+    """M10a: wait until DAD has finished on every IPv6 address in the intent's namespaces (read-only)."""
+    with open(os.path.join(build, "desired-state.json")) as f:
+        namespaces = json.load(f)["namespaces"]
+    print(f"  $ ip -n <ns> -6 -j addr show   (each of the {len(namespaces)} namespaces, every 0.5 s, "
+          f"up to {K.DAD_WAIT_SECONDS} s)")
+    start = time.monotonic()
+    while True:
+        tentative, failed = [], []
+        for ns in namespaces:
+            p = subprocess.run(["ip", "-n", ns, "-6", "-j", "addr", "show"], capture_output=True, text=True)
+            if p.returncode != 0:
+                return "FAIL", f"ip -n {ns} -6 -j addr show exited {p.returncode}: {p.stderr.strip()}"
+            for dev in json.loads(p.stdout or "[]"):
+                for a in dev.get("addr_info", []):
+                    where = f"{ns}/{dev['ifname']} {a['local']}/{a['prefixlen']}"
+                    if a.get("dadfailed"):
+                        failed.append(where)
+                    elif a.get("tentative"):
+                        tentative.append(where)
+        waited = time.monotonic() - start
+        if failed:
+            return "FAIL", f"DAD failed (a duplicate address on the link): {'; '.join(failed)}"
+        if not tentative:
+            return "PASS", f"no tentative IPv6 address (waited {waited:.1f} s of at most {K.DAD_WAIT_SECONDS} s)"
+        if waited >= K.DAD_WAIT_SECONDS:
+            return "FAIL", (f"IPv6 DAD not finished after {K.DAD_WAIT_SECONDS} s; still tentative: "
+                            + "; ".join(tentative))
+        time.sleep(0.5)
+
+
+def check_script(path):
+    """M10a: one of C4's own check scripts; it ends with "SUMMARY: PASS n / FAIL m"."""
+    rc, out = sh(["sh", path])
+    m = re.search(r"^SUMMARY: PASS (\d+) / FAIL (\d+)$", out, re.M)
+    if not m:
+        return "FAIL", f"no SUMMARY line, exit {rc}"
+    p, f = int(m.group(1)), int(m.group(2))
+    ok = rc == 0 and p > 0 and f == 0
+    return ("PASS" if ok else "FAIL"), f"PASS {p}, FAIL {f}, exit {rc} (expected PASS > 0, FAIL 0, exit 0)"
+
+
 def check_state(build):
     print(f"  (PLAN, read-only; writes no plan.json)")
     rc, plan, record = P.make_plan(build)
@@ -145,7 +195,10 @@ def verify_main(argv):
               ("4. Fail mode secure, both VTEPs", check_fail_mode),
               ("5. No controller, both VTEPs", check_controller),
               ("6. ovs-vswitchd answers, both VTEPs", check_vswitchd),
-              ("7. State: PLAN empty (last)", lambda: check_state(build)))
+              ("7. IPv6 DAD finished (wait)", lambda: check_dad(build)),
+              ("8. IPv6 inside each tenant (C4)", lambda: check_script("c4/tests/test_ipv6_tenants.sh")),
+              ("9. Tenant isolation by MAC, IPv4 and IPv6 (C4)", lambda: check_script("c4/tests/test_isolation.sh")),
+              ("10. State: PLAN empty (last)", lambda: check_state(build)))
     results = []
     print(f"-- VERIFY: the live network against {build}/ ({len(checks)} checks, PLAN last)")
     for name, fn in checks:
