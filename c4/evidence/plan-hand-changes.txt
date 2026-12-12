@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:48:17 UTC
+2026-12-12 06:35:10 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -21,7 +21,7 @@ teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b
 # A trap runs pending reverse commands on failure.
 $ bash c4/tests/test_plan_drift.sh
 Start: bash c4/pipeline.sh plan must give 0 changes (CHECK + RENDER of the real intent into c4/build/, then PLAN)
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/plan.json
     | PLAN: no changes (exit 0).
@@ -32,11 +32,11 @@ Start: bash c4/pipeline.sh plan must give 0 changes (CHECK + RENDER of the real 
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Drift: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -45,11 +45,11 @@ PASS 2. a telnet flow added on vtep-a: DRIFT shows exactly the expected line(s),
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | -- APPLY: 0 C2-area command(s) in write order, then C3's script once
     | [1/1] C3 area: one call of C3's script (design 6.3)
@@ -72,8 +72,11 @@ PASS 2. a telnet flow added on vtep-a: one apply undid it (exit 0, ran: C3 as ex
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 2. a telnet flow added on vtep-a: VERIFY passes (exit 0)
 
 ## 3. a route to vtep-b via r2 with metric 50 on vtep-a
@@ -82,10 +85,10 @@ PASS 2. a telnet flow added on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
     |       $ ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Drift: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -94,10 +97,10 @@ PASS 3. a route to vtep-b via r2 with metric 50 on vtep-a: DRIFT shows exactly t
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
     |       $ ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] - delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
@@ -116,8 +119,11 @@ PASS 3. a route to vtep-b via r2 with metric 50 on vtep-a: one apply undid it (e
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 3. a route to vtep-b via r2 with metric 50 on vtep-a: VERIFY passes (exit 0)
 
 ## 4. the VTEP peer rule deleted on vtep-a
@@ -126,11 +132,11 @@ PASS 3. a route to vtep-b via r2 with metric 50 on vtep-a: VERIFY passes (exit 0
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 118 resources unchanged
+    |   = 132 resources unchanged
     | Drift: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -139,11 +145,11 @@ PASS 4. the VTEP peer rule deleted on vtep-a: DRIFT shows exactly the expected l
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 118 resources unchanged
+    |   = 132 resources unchanged
     | Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 0 C2-area command(s) in write order, then C3's script once
     | [1/1] C3 area: one call of C3's script (design 6.3)
@@ -166,8 +172,11 @@ PASS 4. the VTEP peer rule deleted on vtep-a: one apply undid it (exit 0, ran: C
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 4. the VTEP peer rule deleted on vtep-a: VERIFY passes (exit 0)
 
 ## 5. an extra chain added to c3_underlay on vtep-a
@@ -176,9 +185,9 @@ PASS 4. the VTEP peer rule deleted on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Drift: 0 to create, 0 to update, 0 to delete, 1 unexpected.
     | DRIFT FOUND (exit 3): 0 difference(s) from the committed intent, 1 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   Unexpected objects are never deleted by the pipeline (design P1): remove them by hand.
@@ -187,9 +196,9 @@ PASS 5. an extra chain added to c3_underlay on vtep-a: DRIFT shows exactly the e
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ! unexpected  nft-chain vtep-a/inet c3_underlay/extra  (not managed; not deleted)
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 1 unexpected.
     | APPLY: nothing to apply (no write command run).
     | removed c4/build/plan.json
@@ -216,8 +225,11 @@ PASS 5. an extra chain added to c3_underlay on vtep-a: PLAN is empty after the c
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 5. an extra chain added to c3_underlay on vtep-a: VERIFY passes (exit 0)
 
 ## 6. bridge br-st deleted on vtep-a
@@ -226,7 +238,7 @@ PASS 5. an extra chain added to c3_underlay on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      bridge vtep-a/br-st
     |       $ ip -n vtep-a link add br-st type bridge
     |       $ ip -n vtep-a link set br-st up
@@ -234,7 +246,7 @@ PASS 5. an extra chain added to c3_underlay on vtep-a: VERIFY passes (exit 0)
     |       $ ip -n vtep-a link set va-st0 master br-st
     |   ~ update      link vtep-a/vx-st  master none -> br-st
     |       $ ip -n vtep-a link set vx-st master br-st
-    |   = 117 resources unchanged
+    |   = 131 resources unchanged
     | Drift: 1 to create, 2 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 3 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -243,7 +255,7 @@ PASS 6. bridge br-st deleted on vtep-a: DRIFT shows exactly the expected line(s)
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      bridge vtep-a/br-st
     |       $ ip -n vtep-a link add br-st type bridge
     |       $ ip -n vtep-a link set br-st up
@@ -251,7 +263,7 @@ PASS 6. bridge br-st deleted on vtep-a: DRIFT shows exactly the expected line(s)
     |       $ ip -n vtep-a link set va-st0 master br-st
     |   ~ update      link vtep-a/vx-st  master none -> br-st
     |       $ ip -n vtep-a link set vx-st master br-st
-    |   = 117 resources unchanged
+    |   = 131 resources unchanged
     | Plan: 1 to create, 2 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 4 C2-area command(s) in write order, C3's script not needed
     | [1/4] + create bridge vtep-a/br-st
@@ -279,8 +291,11 @@ PASS 6. bridge br-st deleted on vtep-a: one apply undid it (exit 0, ran: C2 as e
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 6. bridge br-st deleted on vtep-a: VERIFY passes (exit 0)
 
 ## 7. VXLAN vx-st deleted on vtep-a
@@ -289,12 +304,12 @@ PASS 6. bridge br-st deleted on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450
     |       $ ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789
     |       $ ip -n vtep-a link set vx-st mtu 1450 master br-st
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -303,12 +318,12 @@ PASS 7. VXLAN vx-st deleted on vtep-a: DRIFT shows exactly the expected line(s),
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450
     |       $ ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789
     |       $ ip -n vtep-a link set vx-st mtu 1450 master br-st
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 3 C2-area command(s) in write order, C3's script not needed
     | [1/3] + create vxlan vtep-a/vx-st  id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 mtu 1450
@@ -333,8 +348,11 @@ PASS 7. VXLAN vx-st deleted on vtep-a: one apply undid it (exit 0, ran: C2 as ex
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 7. VXLAN vx-st deleted on vtep-a: VERIFY passes (exit 0)
 
 ## 8. host address 10.62.10.11/24 removed from st-a0
@@ -343,10 +361,10 @@ PASS 7. VXLAN vx-st deleted on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      address startup-a/st-a0  10.62.10.11/24
     |       $ ip -n startup-a addr replace 10.62.10.11/24 dev st-a0
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -355,10 +373,10 @@ PASS 8. host address 10.62.10.11/24 removed from st-a0: DRIFT shows exactly the 
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   + create      address startup-a/st-a0  10.62.10.11/24
     |       $ ip -n startup-a addr replace 10.62.10.11/24 dev st-a0
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] + create address startup-a/st-a0  10.62.10.11/24
@@ -377,8 +395,11 @@ PASS 8. host address 10.62.10.11/24 removed from st-a0: one apply undid it (exit
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 8. host address 10.62.10.11/24 removed from st-a0: VERIFY passes (exit 0)
 
 ## 9. host interface rs-a0 MTU 1450 -> 1400
@@ -387,10 +408,10 @@ PASS 8. host address 10.62.10.11/24 removed from st-a0: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link research-a/rs-a0  mtu 1400 -> 1450
     |       $ ip -n research-a link set rs-a0 mtu 1450
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -399,10 +420,10 @@ PASS 9. host interface rs-a0 MTU 1450 -> 1400: DRIFT shows exactly the expected 
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link research-a/rs-a0  mtu 1400 -> 1450
     |       $ ip -n research-a link set rs-a0 mtu 1450
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] ~ update link research-a/rs-a0  mtu 1400 -> 1450
@@ -421,8 +442,11 @@ PASS 9. host interface rs-a0 MTU 1450 -> 1400: one apply undid it (exit 0, ran: 
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 9. host interface rs-a0 MTU 1450 -> 1400: VERIFY passes (exit 0)
 
 ## 10. ip_forward=0 on r1
@@ -431,10 +455,10 @@ PASS 9. host interface rs-a0 MTU 1450 -> 1400: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      sysctl r1 net.ipv4.ip_forward  0 -> 1
     |       $ ip netns exec r1 sysctl -qw net.ipv4.ip_forward=1
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -443,10 +467,10 @@ PASS 10. ip_forward=0 on r1: DRIFT shows exactly the expected line(s), exit 3
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      sysctl r1 net.ipv4.ip_forward  0 -> 1
     |       $ ip netns exec r1 sysctl -qw net.ipv4.ip_forward=1
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] ~ update sysctl r1 net.ipv4.ip_forward  0 -> 1
@@ -465,8 +489,11 @@ PASS 10. ip_forward=0 on r1: one apply undid it (exit 0, ran: C2 as expected); P
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 10. ip_forward=0 on r1: VERIFY passes (exit 0)
 
 ## 11. extra address 10.62.10.99/24 on st-a0
@@ -475,10 +502,10 @@ PASS 10. ip_forward=0 on r1: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      address startup-a/st-a0  10.62.10.99/24
     |       $ ip -n startup-a addr del 10.62.10.99/24 dev st-a0
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Drift: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -487,10 +514,10 @@ PASS 11. extra address 10.62.10.99/24 on st-a0: DRIFT shows exactly the expected
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   - delete      address startup-a/st-a0  10.62.10.99/24
     |       $ ip -n startup-a addr del 10.62.10.99/24 dev st-a0
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] - delete address startup-a/st-a0  10.62.10.99/24
@@ -509,8 +536,11 @@ PASS 11. extra address 10.62.10.99/24 on st-a0: one apply undid it (exit 0, ran:
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 11. extra address 10.62.10.99/24 on st-a0: VERIFY passes (exit 0)
 
 ## 12. VXLAN vx-st set down on vtep-a
@@ -519,10 +549,10 @@ PASS 11. extra address 10.62.10.99/24 on st-a0: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link vtep-a/vx-st  down -> up
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -531,10 +561,10 @@ PASS 12. VXLAN vx-st set down on vtep-a: DRIFT shows exactly the expected line(s
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link vtep-a/vx-st  down -> up
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] ~ update link vtep-a/vx-st  down -> up
@@ -553,8 +583,11 @@ PASS 12. VXLAN vx-st set down on vtep-a: one apply undid it (exit 0, ran: C2 as 
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 12. VXLAN vx-st set down on vtep-a: VERIFY passes (exit 0)
 
 ## 13. port va-st0 set nomaster on vtep-a
@@ -563,10 +596,10 @@ PASS 12. VXLAN vx-st set down on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link vtep-a/va-st0  master none -> br-st
     |       $ ip -n vtep-a link set va-st0 master br-st
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -575,10 +608,10 @@ PASS 13. port va-st0 set nomaster on vtep-a: DRIFT shows exactly the expected li
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      link vtep-a/va-st0  master none -> br-st
     |       $ ip -n vtep-a link set va-st0 master br-st
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
     | [1/1] ~ update link vtep-a/va-st0  master none -> br-st
@@ -597,8 +630,11 @@ PASS 13. port va-st0 set nomaster on vtep-a: one apply undid it (exit 0, ran: C2
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 13. port va-st0 set nomaster on vtep-a: VERIFY passes (exit 0)
 
 ## 14. VXLAN vx-st re-created with VNI 1099 on vtep-a
@@ -607,13 +643,13 @@ PASS 13. port va-st0 set nomaster on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)
     |       $ ip -n vtep-a link del vx-st
     |       $ ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789
     |       $ ip -n vtep-a link set vx-st mtu 1450 master br-st
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Drift: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -622,13 +658,13 @@ PASS 14. VXLAN vx-st re-created with VNI 1099 on vtep-a: DRIFT shows exactly the
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)
     |       $ ip -n vtep-a link del vx-st
     |       $ ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789
     |       $ ip -n vtep-a link set vx-st mtu 1450 master br-st
     |       $ ip -n vtep-a link set vx-st up
-    |   = 119 resources unchanged
+    |   = 133 resources unchanged
     | Plan: 0 to create, 1 to update, 0 to delete, 0 unexpected.
     | -- APPLY: 4 C2-area command(s) in write order, C3's script not needed
     | [1/4] ~ update vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)
@@ -656,9 +692,127 @@ PASS 14. VXLAN vx-st re-created with VNI 1099 on vtep-a: one apply undid it (exi
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 14. VXLAN vx-st re-created with VNI 1099 on vtep-a: VERIFY passes (exit 0)
+
+## 15. host IPv6 fd00:4962:10::11/64 removed from st-a0
+  hand change:
+    $ ip -n startup-a addr del fd00:4962:10::11/64 dev st-a0
+  detect: DRIFT (report only)
+    $ bash c4/pipeline.sh drift
+    | -- DRIFT: c4/build/ against the live network (read-only)
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   + create      address startup-a/st-a0  fd00:4962:10::11/64
+    |       $ ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
+    |   = 133 resources unchanged
+    | Drift: 1 to create, 0 to update, 0 to delete, 0 unexpected.
+    | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
+    |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
+PASS 15. host IPv6 fd00:4962:10::11/64 removed from st-a0: DRIFT shows exactly the expected line(s), exit 3
+  undo: one apply
+    $ bash c4/pipeline.sh apply
+    | -- APPLY: c4/build/ onto the live network
+    | -- PLAN: c4/build/ against the live network (read-only)
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   + create      address startup-a/st-a0  fd00:4962:10::11/64
+    |       $ ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
+    |   = 133 resources unchanged
+    | Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
+    | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
+    | [1/1] + create address startup-a/st-a0  fd00:4962:10::11/64
+    |   + ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
+    |   (exit=0)
+    | removed c4/build/plan.json
+    | APPLY OK: 1 C2-area command(s) succeeded.
+    | next: bash c4/pipeline.sh verify
+  apply exit 0; ran: 1 C2-area command(s), C3's script: no
+PASS 15. host IPv6 fd00:4962:10::11/64 removed from st-a0: one apply undid it (exit 0, ran: C2 as expected); PLAN is empty again
+    $ bash c4/pipeline.sh verify
+    | VERIFY summary:
+    |   PASS       1. Policy (C3): PASS: 7, FAIL: 0, exit 0 (expected PASS: 7, FAIL: 0, exit 0)
+    |   KNOWN-FAIL 2. Topology (C2): 28 passed; the 2 expected failures: vtep-a: va-iot0 belongs to br-iot; vtep-b: vb-iot0 belongs to br-iot (C3 Way 2 moves the IoT ports into ovs-iot; see c4/proposals/c2-iot-bridge-parameter.diff)
+    |   PASS       3. Underlay health (C2): 4 [HEALTHY], exit 0 (expected 4, exit 0)
+    |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
+    |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
+    |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
+PASS 15. host IPv6 fd00:4962:10::11/64 removed from st-a0: VERIFY passes (exit 0)
+  second apply: must have nothing to apply
+    $ bash c4/pipeline.sh apply
+    | -- APPLY: c4/build/ onto the live network
+    | -- PLAN: c4/build/ against the live network (read-only)
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   = 134 resources unchanged
+    | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
+    | APPLY: nothing to apply (no write command run).
+    | removed c4/build/plan.json
+    | next: bash c4/pipeline.sh verify
+PASS 15. host IPv6 fd00:4962:10::11/64 removed from st-a0: a second apply had nothing to apply (exit 0)
+
+## 16. extra IPv6 fd00:4962:10::99/64 on st-a0
+  hand change:
+    $ ip -n startup-a addr add fd00:4962:10::99/64 dev st-a0
+  detect: DRIFT (report only)
+    $ bash c4/pipeline.sh drift
+    | -- DRIFT: c4/build/ against the live network (read-only)
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   - delete      address startup-a/st-a0  fd00:4962:10::99/64
+    |       $ ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0
+    |   = 134 resources unchanged
+    | Drift: 0 to create, 0 to update, 1 to delete, 0 unexpected.
+    | DRIFT FOUND (exit 3): 1 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
+    |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
+PASS 16. extra IPv6 fd00:4962:10::99/64 on st-a0: DRIFT shows exactly the expected line(s), exit 3
+  undo: one apply
+    $ bash c4/pipeline.sh apply
+    | -- APPLY: c4/build/ onto the live network
+    | -- PLAN: c4/build/ against the live network (read-only)
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   - delete      address startup-a/st-a0  fd00:4962:10::99/64
+    |       $ ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0
+    |   = 134 resources unchanged
+    | Plan: 0 to create, 0 to update, 1 to delete, 0 unexpected.
+    | -- APPLY: 1 C2-area command(s) in write order, C3's script not needed
+    | [1/1] - delete address startup-a/st-a0  fd00:4962:10::99/64
+    |   + ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0
+    |   (exit=0)
+    | APPLY OK: 1 C2-area command(s) succeeded.
+    | next: bash c4/pipeline.sh verify
+  apply exit 0; ran: 1 C2-area command(s), C3's script: no
+PASS 16. extra IPv6 fd00:4962:10::99/64 on st-a0: one apply undid it (exit 0, ran: C2 as expected); PLAN is empty again
+    $ bash c4/pipeline.sh verify
+    | VERIFY summary:
+    |   PASS       1. Policy (C3): PASS: 7, FAIL: 0, exit 0 (expected PASS: 7, FAIL: 0, exit 0)
+    |   KNOWN-FAIL 2. Topology (C2): 28 passed; the 2 expected failures: vtep-a: va-iot0 belongs to br-iot; vtep-b: vb-iot0 belongs to br-iot (C3 Way 2 moves the IoT ports into ovs-iot; see c4/proposals/c2-iot-bridge-parameter.diff)
+    |   PASS       3. Underlay health (C2): 4 [HEALTHY], exit 0 (expected 4, exit 0)
+    |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
+    |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
+    |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
+PASS 16. extra IPv6 fd00:4962:10::99/64 on st-a0: VERIFY passes (exit 0)
+  second apply: must have nothing to apply
+    $ bash c4/pipeline.sh apply
+    | -- APPLY: c4/build/ onto the live network
+    | -- PLAN: c4/build/ against the live network (read-only)
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   = 134 resources unchanged
+    | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
+    | APPLY: nothing to apply (no write command run).
+    | removed c4/build/plan.json
+    | next: bash c4/pipeline.sh verify
+PASS 16. extra IPv6 fd00:4962:10::99/64 on st-a0: a second apply had nothing to apply (exit 0)
 
 ## 1. fail mode standalone on vtep-b (runs last)
   hand change:
@@ -666,7 +820,7 @@ PASS 14. VXLAN vx-st re-created with VNI 1099 on vtep-a: VERIFY passes (exit 0)
   detect: DRIFT (report only)
     $ bash c4/pipeline.sh drift
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
@@ -679,7 +833,7 @@ PASS 14. VXLAN vx-st re-created with VNI 1099 on vtep-a: VERIFY passes (exit 0)
     |   + create      flow vtep-b/ovs-iot  table=1 priority=0 actions=drop   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 111 resources unchanged
+    |   = 125 resources unchanged
     | Drift: 8 to create, 1 to update, 1 to delete, 0 unexpected.
     | DRIFT FOUND (exit 3): 10 difference(s) from the committed intent, 0 unexpected object(s). Report only: nothing was changed, no plan.json was written.
     |   To restore the committed intent: bash c4/pipeline.sh apply (it plans again and runs the commands shown above).
@@ -688,7 +842,7 @@ PASS 1. fail mode standalone on vtep-b (runs last): DRIFT shows exactly the expe
     $ bash c4/pipeline.sh apply
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
     |   ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
     |   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
@@ -701,7 +855,7 @@ PASS 1. fail mode standalone on vtep-b (runs last): DRIFT shows exactly the expe
     |   + create      flow vtep-b/ovs-iot  table=1 priority=0 actions=drop   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 111 resources unchanged
+    |   = 125 resources unchanged
     | Plan: 8 to create, 1 to update, 1 to delete, 0 unexpected.
     | -- APPLY: 0 C2-area command(s) in write order, then C3's script once
     | [1/1] C3 area: one call of C3's script (design 6.3)
@@ -711,7 +865,6 @@ PASS 1. fail mode standalone on vtep-b (runs last): DRIFT shows exactly the expe
     |   | Way 2 applied. Show flows with:
     |   |   OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot
     |   (exit=0)
-    | removed c4/build/plan.json
     | APPLY OK: 0 C2-area command(s) and C3's script succeeded.
     | next: bash c4/pipeline.sh verify
   apply exit 0; ran: 0 C2-area command(s), C3's script: yes
@@ -724,8 +877,11 @@ PASS 1. fail mode standalone on vtep-b (runs last): one apply undid it (exit 0, 
     |   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
     |   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
     |   PASS       6. ovs-vswitchd answers, both VTEPs: vtep-a: answers, vtep-b: answers
-    |   PASS       7. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 120 resources unchanged)
-    | VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+    |   PASS       7. IPv6 DAD finished (wait): no tentative IPv6 address (waited 0.0 s of at most 10 s)
+    |   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
+    |   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
+    | VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
 PASS 1. fail mode standalone on vtep-b (runs last): VERIFY passes (exit 0)
 
 Live C3 table on vtep-a at the end (C3's script rewrote it in cases 2, 4 and 1, so its counters restarted):
@@ -753,6 +909,8 @@ What each apply needed (DaoPhang's M4 answer 6):
   12. VXLAN vx-st set down on vtep-a                   | 0          | 1           | no          | yes              | -             | no               | pass
   13. port va-st0 set nomaster on vtep-a               | 0          | 1           | no          | yes              | -             | no               | pass
   14. VXLAN vx-st re-created with VNI 1099 on vtep-a   | 0          | 4           | no          | yes              | -             | no               | pass
+  15. host IPv6 fd00:4962:10::11/64 removed from st-a0 | 0          | 1           | no          | yes              | -             | no               | pass
+  16. extra IPv6 fd00:4962:10::99/64 on st-a0          | 0          | 1           | no          | yes              | -             | no               | pass
   1. fail mode standalone on vtep-b (runs last)        | 0          | 0           | yes         | yes              | -             | no               | pass
 
 Write commands each apply ran, in order (from APPLY's output, lines "  + ..."):
@@ -790,16 +948,20 @@ Write commands each apply ran, in order (from APPLY's output, lines "  + ..."):
       $ ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789
       $ ip -n vtep-a link set vx-st mtu 1450 master br-st
       $ ip -n vtep-a link set vx-st up
+  15. host IPv6 fd00:4962:10::11/64 removed from st-a0:
+      $ ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
+  16. extra IPv6 fd00:4962:10::99/64 on st-a0:
+      $ ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0
   1. fail mode standalone on vtep-b (runs last):
       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
 
-SUMMARY: PASS 44 / FAIL 0
+SUMMARY: PASS 52 / FAIL 0
 (exit=0)
 
 ## After the test: PLAN on the restored network (expect 0 changes, exit 0)
 $ bash c4/pipeline.sh plan
 == C4 pipeline: stage plan
-   commit:       42ecfc7
+   commit:       15b080a
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -819,8 +981,8 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-  = 120 resources unchanged
+PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+  = 134 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 wrote c4/build/plan.json
 PLAN: no changes (exit 0).

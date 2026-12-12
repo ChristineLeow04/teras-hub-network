@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:47:23 UTC
+2026-12-12 06:34:17 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -20,7 +20,7 @@ teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b
 ## 1. DRIFT through the host wrapper on the network bootstrap built (expect no drift, exit 0, no plan.json)
 $ rm -f c4/build/plan.json; bash c4/pipeline.sh drift
 == C4 pipeline: stage drift
-   commit:       42ecfc7
+   commit:       15b080a
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -40,10 +40,10 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- DRIFT: c4/build/ against the live network (read-only)
-DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
-  = 120 resources unchanged
+DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
+  = 134 resources unchanged
 Drift: 0 to create, 0 to update, 0 to delete, 0 unexpected.
-DRIFT: none. The live network matches the committed intent (120 resources unchanged). Nothing was changed (exit 0).
+DRIFT: none. The live network matches the committed intent (134 resources unchanged). Nothing was changed (exit 0).
 (exit=0)
 $ ls c4/build/plan.json
 ls: cannot access 'c4/build/plan.json': No such file or directory
@@ -60,7 +60,7 @@ PASS guard (APPLY, default): text unchanged: INTENT_CLEAN is no, not yes: commit
 PASS drift_main: INTENT_CLEAN=no refused before comparing (exit 1): exit 1, comparisons 0
 PASS drift_main: no COMMIT refused before comparing (exit 1): exit 1, comparisons 0
 PASS drift_main: a test INTENT refused before comparing (exit 1): exit 1, comparisons 0
-PASS no drift: exit 0, 'DRIFT: none': DRIFT: none. The live network matches the committed intent (120 resources unchanged). Nothing was changed (exit 0).
+PASS no drift: exit 0, 'DRIFT: none': DRIFT: none. The live network matches the committed intent (134 resources unchanged). Nothing was changed (exit 0).
 PASS the comparison is printed under the header DRIFT: label DRIFT
 PASS the counts line says 'Drift:' (not 'Plan:'): Drift: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 PASS PLAN's own counts line still says 'Plan:': Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
@@ -82,7 +82,7 @@ $ bash c4/tests/test_drift_live.sh
 ## 1. drift on the converged network
   $ rm -f c4/build/plan.json; bash c4/pipeline.sh drift
     | == C4 pipeline: stage drift
-    |    commit:       42ecfc7
+    |    commit:       15b080a
     |    intent clean: yes
     |    intent:       c1/intent/teras-hub.yaml
     | -- CHECK 1/3: YANG (c1/validate.py)
@@ -102,23 +102,23 @@ $ bash c4/tests/test_drift_live.sh
     | wrote c4/build/routes
     | RENDER OK: c1/intent/teras-hub.yaml
     | -- DRIFT: c4/build/ against the live network (read-only)
-    | DRIFT  intent c1/intent/teras-hub.yaml @ 42ecfc7
-    |   = 120 resources unchanged
+    | DRIFT  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   = 134 resources unchanged
     | Drift: 0 to create, 0 to update, 0 to delete, 0 unexpected.
-    | DRIFT: none. The live network matches the committed intent (120 resources unchanged). Nothing was changed (exit 0).
+    | DRIFT: none. The live network matches the committed intent (134 resources unchanged). Nothing was changed (exit 0).
 PASS 1. no drift: CHECK, RENDER, then DRIFT under its header; 'Drift: 0 to create, ...', 'DRIFT: none' (exit 0)
 
 ## 2. report only: no plan.json written, a saved one left as it is
 PASS 2a. no plan.json after drift
   $ bash c4/pipeline.sh plan; sha256sum c4/build/plan.json; bash c4/pipeline.sh drift; sha256sum c4/build/plan.json
-    | before drift: 97fa3047637fba517d37029d6af57d101280616bb645bdc941d3c335730b9fb0
-    | after drift:  97fa3047637fba517d37029d6af57d101280616bb645bdc941d3c335730b9fb0
+    | before drift: 805163207c4cb6ec89e9208283bd8b63e36b968fce12fa6482d7c30067d85f50
+    | after drift:  805163207c4cb6ec89e9208283bd8b63e36b968fce12fa6482d7c30067d85f50
 PASS 2b. a plan.json saved by plan is byte for byte the same after drift (exit 0)
 
 ## 3. committed intent only (guard)
-  $ docker exec -w /workspace -e COMMIT=42ecfc7 -e INTENT_CLEAN=no teras-c4 sh c4/run.sh drift
+  $ docker exec -w /workspace -e COMMIT=15b080a -e INTENT_CLEAN=no teras-c4 sh c4/run.sh drift
     | == C4 pipeline: stage drift
-    |    commit:       42ecfc7
+    |    commit:       15b080a
     |    intent clean: no
     |    intent:       c1/intent/teras-hub.yaml
     | DRIFT REFUSED (exit 1): committed-intent guard (design 2). Nothing was compared.
@@ -135,7 +135,7 @@ PASS 3. guard: INTENT_CLEAN=no: refused before CHECK (exit 1)
 PASS 3. guard: no COMMIT (run.sh without pipeline.sh): refused before CHECK (exit 1)
   $ INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh drift
     | == C4 pipeline: stage drift
-    |    commit:       42ecfc7
+    |    commit:       15b080a
     |    intent clean: yes
     |    intent:       c1/tests/bad-fail-mode-standalone.yaml
     | DRIFT REFUSED (exit 1): committed-intent guard (design 2). Nothing was compared.

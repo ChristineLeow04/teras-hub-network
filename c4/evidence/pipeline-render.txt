@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:45:16 UTC
+2026-12-12 06:32:04 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,7 +17,7 @@ teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b
 ## 1. CHECK + RENDER through the host wrapper, and the files it wrote
 $ bash c4/pipeline.sh render
 == C4 pipeline: stage render
-   commit:       42ecfc7
+   commit:       15b080a
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -82,6 +82,11 @@ $ cat c4/build/desired-state.json
       "ns": "iot-a"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "iot-a"
+    },
+    {
       "address": "10.62.30.12/24",
       "dev": "iot-b0",
       "ns": "iot-b"
@@ -92,7 +97,17 @@ $ cat c4/build/desired-state.json
       "ns": "iot-b"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "iot-b"
+    },
+    {
       "address": "127.0.0.1/8",
+      "dev": "lo",
+      "ns": "r1"
+    },
+    {
+      "address": "::1/128",
       "dev": "lo",
       "ns": "r1"
     },
@@ -112,6 +127,11 @@ $ cat c4/build/desired-state.json
       "ns": "r2"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "r2"
+    },
+    {
       "address": "10.62.0.10/30",
       "dev": "r2-a",
       "ns": "r2"
@@ -127,7 +147,17 @@ $ cat c4/build/desired-state.json
       "ns": "research-a"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "research-a"
+    },
+    {
       "address": "10.62.10.11/24",
+      "dev": "rs-a0",
+      "ns": "research-a"
+    },
+    {
+      "address": "fd00:4962:10::11/64",
       "dev": "rs-a0",
       "ns": "research-a"
     },
@@ -137,7 +167,17 @@ $ cat c4/build/desired-state.json
       "ns": "research-b"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "research-b"
+    },
+    {
       "address": "10.62.10.12/24",
+      "dev": "rs-b0",
+      "ns": "research-b"
+    },
+    {
+      "address": "fd00:4962:10::12/64",
       "dev": "rs-b0",
       "ns": "research-b"
     },
@@ -147,7 +187,17 @@ $ cat c4/build/desired-state.json
       "ns": "startup-a"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "startup-a"
+    },
+    {
       "address": "10.62.10.11/24",
+      "dev": "st-a0",
+      "ns": "startup-a"
+    },
+    {
+      "address": "fd00:4962:10::11/64",
       "dev": "st-a0",
       "ns": "startup-a"
     },
@@ -157,7 +207,17 @@ $ cat c4/build/desired-state.json
       "ns": "startup-b"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "startup-b"
+    },
+    {
       "address": "10.62.10.12/24",
+      "dev": "st-b0",
+      "ns": "startup-b"
+    },
+    {
+      "address": "fd00:4962:10::12/64",
       "dev": "st-b0",
       "ns": "startup-b"
     },
@@ -182,6 +242,11 @@ $ cat c4/build/desired-state.json
       "ns": "vtep-a"
     },
     {
+      "address": "::1/128",
+      "dev": "lo",
+      "ns": "vtep-a"
+    },
+    {
       "address": "10.62.0.6/30",
       "dev": "b-r1",
       "ns": "vtep-b"
@@ -198,6 +263,11 @@ $ cat c4/build/desired-state.json
     },
     {
       "address": "127.0.0.1/8",
+      "dev": "lo",
+      "ns": "vtep-b"
+    },
+    {
+      "address": "::1/128",
       "dev": "lo",
       "ns": "vtep-b"
     }

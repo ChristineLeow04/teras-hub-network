@@ -3,10 +3,10 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:45:33 UTC
+2026-12-12 06:32:16 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
@@ -17,7 +17,7 @@ teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b
 ## 1. CHECK + RENDER + PLAN through the host wrapper on the network bootstrap built (expect 0 changes, exit 0)
 $ bash c4/pipeline.sh plan
 == C4 pipeline: stage plan
-   commit:       42ecfc7
+   commit:       15b080a
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -37,8 +37,8 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-  = 120 resources unchanged
+PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+  = 134 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 wrote c4/build/plan.json
 PLAN: no changes (exit 0).
@@ -48,7 +48,7 @@ $ cat c4/build/plan.json
   "actions": [],
   "build_sha256": {
     "apply.env": "515d280d63d4bc7b8add7c2ae7c8039bf6189c2bda351f226ac670b2e13b8199",
-    "desired-state.json": "049b157de26781cf2c319c74a219aad13fbede00a44e17f04232d69cdd0b2304",
+    "desired-state.json": "e0c68bd3158af398b4edf28df45b118ff0aa23c41467d9a7164f4a0dc6944a2e",
     "nft/vtep-a.c3_underlay.json": "35868e25615c77c2df7aa50161c2542e7cc4b9a17ecc6265eed193b322f1c4d1",
     "nft/vtep-b.c3_underlay.json": "a92428c1837f45e163d769215e9b6d31f73c586ee31af2a383acf0956d4843ac",
     "ovs-iot.flows": "7e15fb2df2e018c6981693f8e561405c57b0571de9a6d8948a22650f3aabc11f",
@@ -57,10 +57,10 @@ $ cat c4/build/plan.json
   },
   "c3_call": null,
   "calls_c3_apply": false,
-  "commit": "42ecfc7",
+  "commit": "15b080a",
   "intent": "c1/intent/teras-hub.yaml",
   "intent_clean": "yes",
-  "unchanged": 120,
+  "unchanged": 134,
   "unexpected": [],
   "writes": []
 }
@@ -69,7 +69,7 @@ $ cat c4/build/plan.json
 ## 2. PLAN's comparison, write commands and read-only rule, unit-tested on data (c4/tests/test_plan_rules.py, no network)
 $ docker run --rm --pull never --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_plan_rules.py
 PASS live equals intent: no changes
-PASS unchanged count: 120 resources unchanged
+PASS unchanged count: 134 resources unchanged
 PASS fail-mode standalone on vtep-b: ~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
 PASS telnet flow added on vtep-a: - delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
 PASS extra route metric 50 on vtep-a: - delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50
@@ -120,18 +120,35 @@ PASS commands: C3-area change only = no C2 command, one call of C3's script with
 PASS commands: STATEFUL=0 in apply.env is passed as it is:  || C3 call: STATEFUL=0 sh c3/way2-openflow/apply.sh
 PASS commands: no STATEFUL in apply.env: refused: c4/build/apply.env has no STATEFUL value: C3's script needs it (design 6.3)
 PASS commands: unexpected objects only = no command, no C3 call:  || C3 call: None
+PASS M10a desired-state: ::1/128 on every lo, IPv6 on the startup and research hosts, none on IoT: 14 IPv6 addresses: research-a/rs-a0 fd00:4962:10::11/64, research-b/rs-b0 fd00:4962:10::12/64, startup-a/st-a0 fd00:4962:10::11/64, startup-b/st-b0 fd00:4962:10::12/64
+PASS M10a canonical text: upper case and unshortened IPv6 in the intent render the same as the short lower-case form: desired-state addresses equal
+PASS M10a host IPv6 missing = create: + create address startup-a/st-a0  fd00:4962:10::11/64
+PASS M10a commands: IPv6 create = addr replace only (no IPv4 address, no route): ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0 || C3 call: None
+PASS M10a extra IPv6 on a host interface = delete: - delete address startup-a/st-a0  fd00:4962:10::99/64
+PASS M10a commands: IPv6 delete = addr del only (no IPv4 address, no route): ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0 || C3 call: None
+PASS M10a IPv6 on an IoT host (none in the intent) = delete: - delete address iot-a/iot-a0  fd00:4962:30::11/64
+PASS M10a ::1/128 missing from lo = create: + create address r2/lo  ::1/128
+PASS M10a another IPv6 on lo = unexpected (M10b adds the VTEP loopback): ! unexpected address vtep-a/lo  fd00:4962:ff::1/128 (not managed; not deleted)
+PASS M10a IPv4 and IPv6 on one interface: each is its own action (the IPv6 create does not touch IPv4): ip -n research-a addr replace fd00:4962:10::11/64 dev rs-a0 | ip -n research-a addr del 10.62.10.99/24 dev rs-a0 || C3 call: None
+PASS M10a live.read_addresses: IPv4 read as before; IPv6 read with -6, fe80:: skipped, ::1 kept, tentative listed, text form canonical: [('lo', '127.0.0.1/8'), ('st-a0', '10.62.10.11/24'), ('lo', '::1/128'), ('st-a0', 'fd00:4962:10::11/64'), ('st-a0', 'fd00:4962:10::99/64')]; commands: ['ip -n startup-a -4 -j addr show', 'ip -n startup-a -6 -j addr show']
+  $ ip -n <ns> -6 -j addr show   (each of the 2 namespaces, every 0.5 s, up to 10 s)
+PASS M10a VERIFY DAD: tentative for 2 s, then done = PASS: ('PASS', 'no tentative IPv6 address (waited 2.0 s of at most 10 s)'); 10 reads (5 polls x 2 namespaces)
+  $ ip -n <ns> -6 -j addr show   (each of the 2 namespaces, every 0.5 s, up to 3 s)
+PASS M10a VERIFY DAD: still tentative at the timeout = FAIL naming the address: ('FAIL', 'IPv6 DAD not finished after 3 s; still tentative: startup-a/st-a0 fd00:4962:10::11/64')
+  $ ip -n <ns> -6 -j addr show   (each of the 2 namespaces, every 0.5 s, up to 10 s)
+PASS M10a VERIFY DAD: dadfailed = FAIL at once (no wait): ('FAIL', 'DAD failed (a duplicate address on the link): startup-a/st-a0 fd00:4962:10::11/64'); 2 reads
 PASS nft JSON: metainfo and handles stripped: 5 objects in, 4 out
-PASS read-only list: 13 reads accepted, 15 writes refused
+PASS read-only list: 14 reads accepted, 17 writes refused
 PASS run_read refuses a write: refused to run a command that is not on the read-only list: ovs-vsctl --timeout=2 set-fail-mode ovs-iot standalone
 
-SUMMARY: PASS 55 / FAIL 0
+SUMMARY: PASS 69 / FAIL 0
 (exit=0)
 
 ## 3. PLAN on the live network: changed intents, refusals, lock, no container; live state unchanged (c4/tests/test_plan_live.sh)
 $ bash c4/tests/test_plan_live.sh
 PASS real intent: no changes (exit 0), plan.json written
     | == C4 pipeline: stage plan
-    |    commit:       42ecfc7
+    |    commit:       15b080a
     |    intent clean: yes
     |    intent:       c1/intent/teras-hub.yaml
     | -- CHECK 1/3: YANG (c1/validate.py)
@@ -151,8 +168,8 @@ PASS real intent: no changes (exit 0), plan.json written
     | wrote c4/build/routes
     | RENDER OK: c1/intent/teras-hub.yaml
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-    |   = 120 resources unchanged
+    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/plan.json
     | PLAN: no changes (exit 0).
@@ -161,33 +178,43 @@ PASS real intent: no changes (exit 0), plan.json written
     |   $ ip netns list
     |   $ ip -n iot-a -d -j link show
     |   $ ip -n iot-a -4 -j addr show
+    |   $ ip -n iot-a -6 -j addr show
     |   $ ip -n iot-a -j route show
     |   $ ip -n iot-b -d -j link show
     |   $ ip -n iot-b -4 -j addr show
+    |   $ ip -n iot-b -6 -j addr show
     |   $ ip -n iot-b -j route show
     |   $ ip -n r1 -d -j link show
     |   $ ip -n r1 -4 -j addr show
+    |   $ ip -n r1 -6 -j addr show
     |   $ ip -n r1 -j route show
     |   $ ip -n r2 -d -j link show
     |   $ ip -n r2 -4 -j addr show
+    |   $ ip -n r2 -6 -j addr show
     |   $ ip -n r2 -j route show
     |   $ ip -n research-a -d -j link show
     |   $ ip -n research-a -4 -j addr show
+    |   $ ip -n research-a -6 -j addr show
     |   $ ip -n research-a -j route show
     |   $ ip -n research-b -d -j link show
     |   $ ip -n research-b -4 -j addr show
+    |   $ ip -n research-b -6 -j addr show
     |   $ ip -n research-b -j route show
     |   $ ip -n startup-a -d -j link show
     |   $ ip -n startup-a -4 -j addr show
+    |   $ ip -n startup-a -6 -j addr show
     |   $ ip -n startup-a -j route show
     |   $ ip -n startup-b -d -j link show
     |   $ ip -n startup-b -4 -j addr show
+    |   $ ip -n startup-b -6 -j addr show
     |   $ ip -n startup-b -j route show
     |   $ ip -n vtep-a -d -j link show
     |   $ ip -n vtep-a -4 -j addr show
+    |   $ ip -n vtep-a -6 -j addr show
     |   $ ip -n vtep-a -j route show
     |   $ ip -n vtep-b -d -j link show
     |   $ ip -n vtep-b -4 -j addr show
+    |   $ ip -n vtep-b -6 -j addr show
     |   $ ip -n vtep-b -j route show
     |   $ ip netns exec r1 sysctl -n net.ipv4.ip_forward
     |   $ ip netns exec r2 sysctl -n net.ipv4.ip_forward
@@ -226,7 +253,7 @@ PASS paths swapped: exactly 4 route metric updates, exit 3
     |       $ ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 100
     |   ~ update      route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200 (no route del: the route replace of metric 100 replaces it (same destination and metric))
     |       $ ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.5 metric 200
-    |   = 116 resources unchanged
+    |   = 130 resources unchanged
     | Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/test-plan/swapped/plan.json
     | PLAN: changes pending or unexpected objects (exit 3).
@@ -237,7 +264,7 @@ PASS TCP 23 added: 2 flows to create, refused (policy change needs the C3 diff),
     |   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 120 resources unchanged
+    |   = 134 resources unchanged
     | Plan: 2 to create, 0 to update, 0 to delete, 0 unexpected.
     | PLAN REFUSED (exit 1): 1 reason(s). Nothing will be applied; no plan.json.
     |   - policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554') (design N3)
@@ -250,11 +277,11 @@ PASS implementation nftables: refused by PLAN, exit 1
     |   ~ update      link vtep-b/vx-iot  master none -> br-iot   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
     |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
-    |   = 116 resources unchanged
+    |   = 130 resources unchanged
     | Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
     | PLAN REFUSED (exit 1): 1 reason(s). Nothing will be applied; no plan.json.
     |   - implementation nftables not supported: only openflow (C3 Way 2) is supported until the lecturer answers (design Q7)
-PASS lock held elsewhere: PLAN in teras-c4 exits 2 after 11 s
+PASS lock held elsewhere: PLAN in teras-c4 exits 2 after 10 s
     | PLAN ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)
 PASS lock held in teras-c4: pipeline.sh render (throwaway container) exits 2 after 11 s
     | LOCK ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)
