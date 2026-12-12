@@ -15,6 +15,25 @@ module teras-hub-intent {
     "Desired state (intent) for the Teras Hub network.
      Starter skeleton: extend it to cover every rule the group agrees.";
 
+  revision 2026-12-12 {
+    description
+      "M9a: IPv6 for tenant hosts (dual-stack, tenant-only half).
+       - New typedef group-ipv6: an IPv6 address inside the group
+         block fd00:4962::/32.
+       - Each host may have an ipv6-address and an
+         ipv6-prefix-length (8..128, default 64, only with an
+         address). Both are optional, so an IPv4-only intent stays
+         valid.
+       - Every new rule is a must on the new ipv6-address leaf (no
+         new must or unique on an existing node), so the change is
+         backward compatible: either every host of a tenant has an
+         IPv6 address or none has; IPv6 addresses are unique inside
+         a tenant; research keeps sharing its IPv6 addresses with
+         startup; a tenant with IPv6 needs an mtu of at least 1280
+         (RFC 8200).
+       The VXLAN tunnels and the underlay stay IPv4 (DaoPhang's
+       decision, 2026-12-12).";
+  }
   revision 2026-12-06 {
     description
       "M5: links, names and the IoT allow list.
@@ -49,6 +68,27 @@ module teras-hub-intent {
     }
     description
       "An IPv4 address inside the group block 10.62.0.0/16.";
+  }
+
+  typedef group-ipv6 {
+    type inet:ipv6-address {
+      pattern '[fF][dD]00:4962:[0-9a-fA-F:]*' {
+        error-message
+          "An IPv6 address must be inside the group block
+           fd00:4962::/32.";
+      }
+    }
+    description
+      "An IPv6 address inside the group block fd00:4962::/32.
+       XSD patterns have no case-insensitive flag, so the pattern
+       spells fd00 in both cases. Text forms: the first two groups
+       of an address in the block are always written fd00 and 4962
+       (neither can be shortened), so the pattern covers the whole
+       block. It rejects a zone (%...) and the dotted IPv4 tail
+       form. Like group-ipv4, it is based on inet:ipv6-address,
+       not inet:ipv6-address-no-zone (the libyang 3 finding on
+       group-ipv4). c1/semantic_check.py also checks containment in
+       fd00:4962::/32 with Python's ipaddress module.";
   }
 
   typedef vni {
@@ -297,6 +337,50 @@ module teras-hub-intent {
           default "24";
           description
             "Prefix length of the host address.";
+        }
+        leaf ipv6-address {
+          type group-ipv6;
+          must "not(../../host[not(ipv6-address)])" {
+            error-message
+              "Either every host of a tenant has an ipv6-address or
+               none has.";
+          }
+          must "count(../../host[ipv6-address = current()]) = 1" {
+            error-message
+              "IPv6 addresses must be unique inside one tenant.";
+          }
+          must "../../name != 'research' or . = /th:tenants"
+             + "/th:tenant[th:name = 'startup']/th:host/th:ipv6-address" {
+            error-message
+              "Each research IPv6 address must also be a startup IPv6
+               address (the brief says the shared addresses must
+               stay).";
+          }
+          must "../../name != 'startup' or . = /th:tenants"
+             + "/th:tenant[th:name = 'research']/th:host/th:ipv6-address" {
+            error-message
+              "Each startup IPv6 address must also be a research IPv6
+               address (the brief says the shared addresses must
+               stay).";
+          }
+          must "../../mtu >= 1280" {
+            error-message
+              "A tenant with IPv6 needs an mtu of at least 1280
+               (the IPv6 minimum, RFC 8200).";
+          }
+          description
+            "Host IPv6 address (optional). building-iot has none in
+             the intent until C3's flows allow IPv6 neighbour
+             discovery.";
+        }
+        leaf ipv6-prefix-length {
+          when "../ipv6-address";
+          type uint8 {
+            range "8..128";
+          }
+          default "64";
+          description
+            "Prefix length of the host IPv6 address.";
         }
         leaf vtep {
           type leafref {
