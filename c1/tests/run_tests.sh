@@ -39,8 +39,9 @@ bad() { FAIL=$((FAIL + 1)); echo "FAIL  $1"; }   # count and print a failing tes
 echo "yanglint: $(yanglint --version)    python: $(python3 --version 2>&1)"
 echo
 
-# 1. Files that must be VALID: the real intent and its copy good.yaml (exit code 0).
-for f in c1/intent/teras-hub.yaml "$TESTS/good.yaml"; do
+# 1. Files that must be VALID (exit code 0): the real intent, its copy good.yaml, and each good-*.yaml
+#    (M9a: IPv4-only, IoT with IPv6, IPv6 in other text forms).
+for f in c1/intent/teras-hub.yaml "$TESTS/good.yaml" "$TESTS"/good-*.yaml; do
     out=$(python3 c1/validate.py "$f" 2>&1); rc=$?      # run the gate, keep output and exit code
     if [ "$rc" -eq 0 ]; then
         ok "$f: accepted (exit 0), as expected"
