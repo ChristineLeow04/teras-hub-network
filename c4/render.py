@@ -13,7 +13,8 @@ even when started without c4/run.sh. Files written:
                         access-policy/stateful (APPLY reads only files in c4/build/, never the intent) (M2)
     routes              one route per line: "<namespace> <destination> via <gateway> [metric <n>]" (M2)
     desired-state.json  namespaces, interfaces (kind, MTU, master, VXLAN id/local/remote/port), addresses,
-                        router sysctls, and the C3 area's expected OVS settings and values (M3)
+                        router sysctls, and the C3 area's expected OVS settings and values (M3). M10a: also ::1/128
+                        on every lo and each host's ipv6-address (in c4/ipv6.py's text form; IPv6 tenant-only)
     ovs-iot.flows       COMPARISON ONLY: the flow table C3's apply.sh writes (design N1) (M3)
     nft/<vtep>.c3_underlay.json  COMPARISON ONLY: the inet c3_underlay table, as "nft -j -s" lists it (M3)
 
@@ -48,6 +49,7 @@ sys.path.insert(0, os.path.join(REPO, "c1"))
 sys.path.insert(0, HERE)
 
 import constants as K                                   # noqa: E402  (c4/constants.py)
+import ipv6 as IPV6                                     # noqa: E402  (c4/ipv6.py, M10a)
 import lock as LK                                       # noqa: E402  (c4/lock.py)
 from semantic_check import semantic_check               # noqa: E402  (c1/semantic_check.py)
 from validate import IntentError, load_yaml, validate   # noqa: E402  (c1/validate.py)
@@ -207,6 +209,7 @@ def render_desired_state(data):
     namespaces = [v["name"] for v in vteps] + routers + [h["name"] for t in tenants for h in _list(t.get("host"))]
     links = [_link(ns, K.LOOPBACK, "loopback") for ns in namespaces]
     addresses = [{"ns": ns, "dev": K.LOOPBACK, "address": K.LOOPBACK_ADDRESS} for ns in namespaces]
+    addresses += [{"ns": ns, "dev": K.LOOPBACK, "address": K.LOOPBACK_ADDRESS6} for ns in namespaces]   # M10a
     for v in vteps:
         addresses.append({"ns": v["name"], "dev": K.LOOPBACK, "address": f"{v['address']}/{K.VTEP_PREFIX_LEN}"})
     for link in _list(underlay.get("link")):
@@ -229,6 +232,10 @@ def render_desired_state(data):
             links.append(_link(h["name"], h["interface"], "veth", mtu))
             addresses.append({"ns": h["name"], "dev": h["interface"],
                               "address": f"{h['address']}/{int(h.get('prefix-length', 24))}"})
+            if h.get("ipv6-address") is not None:                 # M10a: optional; building-iot has none
+                addresses.append({"ns": h["name"], "dev": h["interface"],
+                                  "address": IPV6.canonical(h["ipv6-address"],
+                                                            h.get("ipv6-prefix-length", K.IPV6_DEFAULT_PREFIX_LENGTH))})
 
     ovs = []
     tx_off = []

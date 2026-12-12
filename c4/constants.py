@@ -82,6 +82,12 @@ C3_POLICY_ENV_SUPPORTED = False
 # --- C2: values no intent field names --------------------------------------------------------
 LOOPBACK = "lo"                          # "ip -n <ns> link set lo up" (setup_underlay.sh:17, setup_overlays.sh:29)
 LOOPBACK_ADDRESS = "127.0.0.1/8"         # the kernel adds it to lo; expected in every namespace
+LOOPBACK_ADDRESS6 = "::1/128"            # M10a: the kernel adds it to lo when IPv6 is on (it is in all 10 namespaces:
+                                         # disable_ipv6=0, M10a step 0); expected in every namespace
+IPV6_DEFAULT_PREFIX_LENGTH = 64          # the YANG default of tenants/tenant/host/ipv6-prefix-length
+DAD_WAIT_SECONDS = 10                    # M10a: VERIFY waits up to this long until no IPv6 address is "tentative"
+                                         # (DAD after a plain "ip addr replace" took 1991 ms in M10a step 0; no nodad,
+                                         # DaoPhang 2026-12-12)
 ROUTER_SYSCTL = "net.ipv4.ip_forward"    # with ROUTER_IP_FORWARD above
 
 # --- C4 itself ------------------------------------------------------------------------------
