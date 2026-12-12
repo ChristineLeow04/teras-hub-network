@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:38:58 UTC
+2026-12-12 06:01:17 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
+commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 (exit=0)
 
 ## 1. Pipeline image (the evidence that counts)
@@ -142,7 +142,9 @@ $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-r
             "prefix-length": 24,
             "vtep": "vtep-a",
             "interface": "st-a0",
-            "vtep-port": "va-st0"
+            "vtep-port": "va-st0",
+            "ipv6-address": "fd00:4962:10::11",
+            "ipv6-prefix-length": 64
           },
           {
             "name": "startup-b",
@@ -150,7 +152,9 @@ $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-r
             "prefix-length": 24,
             "vtep": "vtep-b",
             "interface": "st-b0",
-            "vtep-port": "vb-st0"
+            "vtep-port": "vb-st0",
+            "ipv6-address": "fd00:4962:10::12",
+            "ipv6-prefix-length": 64
           }
         ]
       },
@@ -166,7 +170,9 @@ $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-r
             "prefix-length": 24,
             "vtep": "vtep-a",
             "interface": "rs-a0",
-            "vtep-port": "va-rs0"
+            "vtep-port": "va-rs0",
+            "ipv6-address": "fd00:4962:10::11",
+            "ipv6-prefix-length": 64
           },
           {
             "name": "research-b",
@@ -174,7 +180,9 @@ $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-r
             "prefix-length": 24,
             "vtep": "vtep-b",
             "interface": "rs-b0",
-            "vtep-port": "vb-rs0"
+            "vtep-port": "vb-rs0",
+            "ipv6-address": "fd00:4962:10::12",
+            "ipv6-prefix-length": 64
           }
         ]
       },

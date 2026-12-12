@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:39:24 UTC
+2026-12-12 06:01:37 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
+commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 (exit=0)
 
 ## 1. Pipeline image (the evidence that counts)
@@ -20,26 +20,29 @@ yanglint: yanglint 2.1.148    python: Python 3.12.13
 
 PASS  c1/intent/teras-hub.yaml: accepted (exit 0), as expected
 PASS  c1/tests/good.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv4-only.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv6-iot.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv6-text-forms.yaml: accepted (exit 0), as expected
 PASS  c1/tests/bad-accept-from-unknown-vtep.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "10.62.255.9" - no target instance "../../vtep/address" with the same value. (Data location "/teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.9']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp40dlrw62.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpkzrjnavl.json".
       | INVALID: c1/tests/bad-accept-from-unknown-vtep.yaml
 PASS  c1/tests/bad-address-outside-block.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied pattern - "10.63.10.11" does not conform to "10\.62\.[0-9]{1,3}\.[0-9]{1,3}". (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/address", line number 120.)
       | libyang err : Mandatory node "address" instance does not exist. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp3gjdfd0z.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpj0_vv29q.json".
       | INVALID: c1/tests/bad-address-outside-block.yaml
 PASS  c1/tests/bad-backup-metric-not-higher.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Every backup path needs a higher metric than the primary path. (Data location "/teras-hub-intent:underlay".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpen36zd8i.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp9v0f3xns.json".
       | INVALID: c1/tests/bad-backup-metric-not-higher.yaml
 PASS  c1/tests/bad-duplicate-allow.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "protocol port" not satisfied in "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='rtsp-copy']" and "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']". (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp2mb_qvbh.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp5o0h2_ln.json".
       | INVALID: c1/tests/bad-duplicate-allow.yaml
 PASS  c1/tests/bad-duplicate-ip-same-tenant.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "address" not satisfied in "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']" and "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']". (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp79h11raq.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmprkp67moj.json".
       | INVALID: c1/tests/bad-duplicate-ip-same-tenant.yaml
 PASS  c1/tests/bad-duplicate-key.yaml: rejected (exit 1) for the expected rule, 0 libyang error line(s) as expected
       | c1/tests/bad-duplicate-key.yaml: not valid YAML: while reading a mapping
@@ -49,66 +52,121 @@ PASS  c1/tests/bad-duplicate-key.yaml: rejected (exit 1) for the expected rule, 
       | INVALID: c1/tests/bad-duplicate-key.yaml
 PASS  c1/tests/bad-duplicate-vni.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "vni" not satisfied in "/teras-hub-intent:tenants/tenant[name='research']" and "/teras-hub-intent:tenants/tenant[name='startup']". (Data location "/teras-hub-intent:tenants/tenant[name='startup']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp_1htktci.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmphntlwmk4.json".
       | INVALID: c1/tests/bad-duplicate-vni.yaml
 PASS  c1/tests/bad-fail-mode-standalone.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : fail-mode standalone ignores the flow rules when the
       | controller is lost, so building IoT becomes reachable. (Data location "/teras-hub-intent:ovs/bridge[name='ovs-iot']/fail-mode".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpvln117nv.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpxoibnhe3.json".
       | INVALID: c1/tests/bad-fail-mode-standalone.yaml
 PASS  c1/tests/bad-host-unknown-vtep.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "vtep-c" - no target instance "/th:underlay/th:vtep/th:name" with the same value. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/vtep".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpu1hq992m.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmppn9q2ajv.json".
       | INVALID: c1/tests/bad-host-unknown-vtep.yaml
 PASS  c1/tests/bad-icmp-with-port.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : When condition "../protocol = 'tcp' or ../protocol = 'udp'" not satisfied. (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='icmp']/port".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpaas8rl8k.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpxfckdw1l.json".
       | INVALID: c1/tests/bad-icmp-with-port.yaml
 PASS  c1/tests/bad-interface-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "bridge-name-16ch" length is not allowed. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/bridge", line number 115.)
       | libyang err : Mandatory node "bridge" instance does not exist. (Data location "/teras-hub-intent:tenants/tenant[name='startup']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp7v7zkjsh.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpm5a3dpy8.json".
       | INVALID: c1/tests/bad-interface-name-too-long.yaml
 PASS  c1/tests/bad-iot-not-restricted.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : building-iot must be a restricted tenant (only its allow
       | list may reach it). (Data location "/teras-hub-intent:access-policy".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpzkr5tu8h.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmplhi0mgk3.json".
       | INVALID: c1/tests/bad-iot-not-restricted.yaml
+PASS  c1/tests/bad-ipv6-duplicate-in-tenant.yaml: rejected (exit 1) for the expected rule, 4 libyang error line(s) as expected
+      | libyang err : IPv6 addresses must be unique inside one tenant. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address".)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address".)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address".)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgzoreca_.json".
+      | INVALID: c1/tests/bad-ipv6-duplicate-in-tenant.yaml
+PASS  c1/tests/bad-ipv6-mtu-too-small.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
+      | libyang err : A tenant with IPv6 needs an mtu of at least 1280
+      | (the IPv6 minimum, RFC 8200). (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address".)
+      | libyang err : A tenant with IPv6 needs an mtu of at least 1280
+      | (the IPv6 minimum, RFC 8200). (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpvt8iqf3w.json".
+      | INVALID: c1/tests/bad-ipv6-mtu-too-small.yaml
+PASS  c1/tests/bad-ipv6-outside-block.yaml: rejected (exit 1) for the expected rule, 8 libyang error line(s) as expected
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address", line number 125.)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address", line number 135.)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address", line number 153.)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address", line number 163.)
+      | libyang err : When condition "../ipv6-address" not satisfied. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-prefix-length".)
+      | libyang err : When condition "../ipv6-address" not satisfied. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-prefix-length".)
+      | libyang err : When condition "../ipv6-address" not satisfied. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-prefix-length".)
+      | libyang err : When condition "../ipv6-address" not satisfied. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-prefix-length".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp96ju0n39.json".
+      | INVALID: c1/tests/bad-ipv6-outside-block.yaml
+PASS  c1/tests/bad-ipv6-prefix-without-address.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
+      | libyang err : When condition "../ipv6-address" not satisfied. (Data location "/teras-hub-intent:tenants/tenant[name='building-iot']/host[name='iot-a']/ipv6-prefix-length".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp324f0zkx.json".
+      | INVALID: c1/tests/bad-ipv6-prefix-without-address.yaml
+PASS  c1/tests/bad-ipv6-research-not-shared.yaml: rejected (exit 1) for the expected rule, 4 libyang error line(s) as expected
+      | libyang err : Each startup IPv6 address must also be a research IPv6
+      | address (the brief says the shared addresses must
+      | stay). (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address".)
+      | libyang err : Each startup IPv6 address must also be a research IPv6
+      | address (the brief says the shared addresses must
+      | stay). (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address".)
+      | libyang err : Each research IPv6 address must also be a startup IPv6
+      | address (the brief says the shared addresses must
+      | stay). (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address".)
+      | libyang err : Each research IPv6 address must also be a startup IPv6
+      | address (the brief says the shared addresses must
+      | stay). (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp1ei8n9ue.json".
+      | INVALID: c1/tests/bad-ipv6-research-not-shared.yaml
+PASS  c1/tests/bad-ipv6-some-hosts.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
+      | libyang err : Either every host of a tenant has an ipv6-address or
+      | none has. (Data location "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address".)
+      | libyang err : Either every host of a tenant has an ipv6-address or
+      | none has. (Data location "/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address".)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp9d269zvj.json".
+      | INVALID: c1/tests/bad-ipv6-some-hosts.yaml
 PASS  c1/tests/bad-link-one-end.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Too few "end" instances. (Schema location "/teras-hub-intent:underlay/link/end".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpyu9fb1ki.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpj4naihbu.json".
       | INVALID: c1/tests/bad-link-one-end.yaml
 PASS  c1/tests/bad-link-unknown-node.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid union value "r3" - no matching subtype found:
       |     libyang 2 - leafref, version 1: Invalid leafref value "r3" - no target instance "../../../vtep/name" with the same value.
       |     libyang 2 - leafref, version 1: Invalid leafref value "r3" - no target instance "../../../router/name" with the same value.
       |  (Data location "/teras-hub-intent:underlay/link[name='vtep-a-r1']/end[node='r3']/node".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp75j4thvs.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpnxnxljb9.json".
       | INVALID: c1/tests/bad-link-unknown-node.yaml
 PASS  c1/tests/bad-missing-building-iot.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : The startup, research and building-iot tenants are required. (Data location "/teras-hub-intent:tenants".)
       | libyang err : building-iot must be a restricted tenant (only its allow
       | list may reach it). (Data location "/teras-hub-intent:access-policy".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp2vi5t4xn.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmptvxmiiwp.json".
       | INVALID: c1/tests/bad-missing-building-iot.yaml
 PASS  c1/tests/bad-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "this-tenant-name-is-33-characters" length is not allowed. (Data location "/teras-hub-intent:tenants/tenant/name", line number 185.)
       | libyang err : List instance is missing its key "name". (Data location "/teras-hub-intent:tenants/tenant", line number 190.)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpm91vn1qr.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpf5uhkv7w.json".
       | INVALID: c1/tests/bad-name-too-long.yaml
 PASS  c1/tests/bad-no-backup-path.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : At least one backup path is required. (Data location "/teras-hub-intent:underlay".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpb9pb5mco.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpzewkhfai.json".
       | INVALID: c1/tests/bad-no-backup-path.yaml
 PASS  c1/tests/bad-openflow-stateless.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : OpenFlow without connection tracking allows the
       | source-port-554 bypass (see ADR-003). (Data location "/teras-hub-intent:access-policy".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpi78j67at.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpj3d5rj90.json".
       | INVALID: c1/tests/bad-openflow-stateless.yaml
 PASS  c1/tests/bad-openflow-without-ovs-iot.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : With implementation openflow, building-iot must use the OVS
       | bridge ovs-iot (C3 Way 2). (Data location "/teras-hub-intent:access-policy".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpw4gfeyxa.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp9njjkm_c.json".
       | INVALID: c1/tests/bad-openflow-without-ovs-iot.yaml
 PASS  c1/tests/bad-ovs-bridge-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "ovs-startup-name" length is not allowed. (Data location "/teras-hub-intent:ovs/bridge/name", line number 223.)
@@ -116,45 +174,45 @@ PASS  c1/tests/bad-ovs-bridge-name-too-long.yaml: rejected (exit 1) for the expe
       | INVALID: c1/tests/bad-ovs-bridge-name-too-long.yaml
 PASS  c1/tests/bad-path-unknown-router.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "r3" - no target instance "../../router/name" with the same value. (Data location "/teras-hub-intent:underlay/path[name='r3']/name".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpt88lokmf.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp_iwogz_e.json".
       | INVALID: c1/tests/bad-path-unknown-router.yaml
 PASS  c1/tests/bad-research-renumbered.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Research must keep sharing addresses with startup
       | (the brief says the shared addresses must stay). (Data location "/teras-hub-intent:tenants".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmphp01q4kt.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpvnxxubjw.json".
       | INVALID: c1/tests/bad-research-renumbered.yaml
 PASS  c1/tests/bad-restricted-no-arp.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A restricted tenant must allow arp (C3 always allows ARP,
       | so the network can be tested and monitored). (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp0er103kk.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp42krrq1o.json".
       | INVALID: c1/tests/bad-restricted-no-arp.yaml
 PASS  c1/tests/bad-restricted-no-icmp.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A restricted tenant must allow icmp (C3 always allows ICMP,
       | so the network can be tested and monitored). (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpjiwyzvar.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpehzxhh_8.json".
       | INVALID: c1/tests/bad-restricted-no-icmp.yaml
 PASS  c1/tests/bad-tcp-without-port.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Mandatory node "port" instance does not exist. (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp_6wz7dq4.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpc0o4he8k.json".
       | INVALID: c1/tests/bad-tcp-without-port.yaml
 PASS  c1/tests/bad-two-primary-paths.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Exactly one primary path is required. (Data location "/teras-hub-intent:underlay".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpuz1st53t.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpjqjzw0_g.json".
       | INVALID: c1/tests/bad-two-primary-paths.yaml
 PASS  c1/tests/bad-udp-allowed.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : C3 enforces only TCP ports, so udp cannot be allowed. (Data location "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']/protocol".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgagcbwrr.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpw03904gl.json".
       | INVALID: c1/tests/bad-udp-allowed.yaml
 PASS  c1/tests/bad-unknown-allowed-vni.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "2000" - no target instance "/th:tenants/th:tenant/th:vni" with the same value. (Data location "/teras-hub-intent:access-policy/allowed-vni[.='2000']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmph6711vh7.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpevrordcb.json".
       | INVALID: c1/tests/bad-unknown-allowed-vni.yaml
 PASS  c1/tests/bad-vtep-accepts-itself.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A VTEP must not accept VXLAN from itself. (Data location "/teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.1']".)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpql8jq96e.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpqgh_lh5c.json".
       | INVALID: c1/tests/bad-vtep-accepts-itself.yaml
 
-PASS 31 / FAIL 0
+PASS 40 / FAIL 0
 (exit=0)
 
 ## 2. Course container with libyang 3 (reference only)
@@ -163,26 +221,29 @@ yanglint: yanglint 3.12.2    python: Python 3.12.16
 
 PASS  c1/intent/teras-hub.yaml: accepted (exit 0), as expected
 PASS  c1/tests/good.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv4-only.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv6-iot.yaml: accepted (exit 0), as expected
+PASS  c1/tests/good-ipv6-text-forms.yaml: accepted (exit 0), as expected
 PASS  c1/tests/bad-accept-from-unknown-vtep.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "10.62.255.9" - no target instance "../../vtep/address" with the same value. (/teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.9'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpwe_8gx2v.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpzvkk_cws.json".
       | INVALID: c1/tests/bad-accept-from-unknown-vtep.yaml
 PASS  c1/tests/bad-address-outside-block.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied pattern - "10.63.10.11" does not conform to "10\.62\.[0-9]{1,3}\.[0-9]{1,3}". (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/address) (line 120)
       | libyang err : Mandatory node "address" instance does not exist. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp5ym83a81.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp88e80aty.json".
       | INVALID: c1/tests/bad-address-outside-block.yaml
 PASS  c1/tests/bad-backup-metric-not-higher.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Every backup path needs a higher metric than the primary path. (/teras-hub-intent:underlay)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp9zwuytiv.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgfco9w58.json".
       | INVALID: c1/tests/bad-backup-metric-not-higher.yaml
 PASS  c1/tests/bad-duplicate-allow.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "protocol port" not satisfied in "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='rtsp-copy']" and "/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']". (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp9bbk3z2j.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpghmr5_yx.json".
       | INVALID: c1/tests/bad-duplicate-allow.yaml
 PASS  c1/tests/bad-duplicate-ip-same-tenant.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "address" not satisfied in "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']" and "/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']". (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp3ehmqom4.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp2g9ar_rm.json".
       | INVALID: c1/tests/bad-duplicate-ip-same-tenant.yaml
 PASS  c1/tests/bad-duplicate-key.yaml: rejected (exit 1) for the expected rule, 0 libyang error line(s) as expected
       | c1/tests/bad-duplicate-key.yaml: not valid YAML: while reading a mapping
@@ -192,66 +253,121 @@ PASS  c1/tests/bad-duplicate-key.yaml: rejected (exit 1) for the expected rule, 
       | INVALID: c1/tests/bad-duplicate-key.yaml
 PASS  c1/tests/bad-duplicate-vni.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Unique data leaf(s) "vni" not satisfied in "/teras-hub-intent:tenants/tenant[name='startup']" and "/teras-hub-intent:tenants/tenant[name='research']". (/teras-hub-intent:tenants/tenant[name='research'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp0zsoxrxi.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpww870ca9.json".
       | INVALID: c1/tests/bad-duplicate-vni.yaml
 PASS  c1/tests/bad-fail-mode-standalone.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : fail-mode standalone ignores the flow rules when the
       | controller is lost, so building IoT becomes reachable. (/teras-hub-intent:ovs/bridge[name='ovs-iot']/fail-mode)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgx8w2wns.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpevnw4iv3.json".
       | INVALID: c1/tests/bad-fail-mode-standalone.yaml
 PASS  c1/tests/bad-host-unknown-vtep.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "vtep-c" - no target instance "/th:underlay/th:vtep/th:name" with the same value. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/vtep)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpp33qu5wc.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmphfeyom7m.json".
       | INVALID: c1/tests/bad-host-unknown-vtep.yaml
 PASS  c1/tests/bad-icmp-with-port.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : When condition "../protocol = 'tcp' or ../protocol = 'udp'" not satisfied. (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='icmp']/port)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpud27v1le.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp4_y8kpqb.json".
       | INVALID: c1/tests/bad-icmp-with-port.yaml
 PASS  c1/tests/bad-interface-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "bridge-name-16ch" length is not allowed. (/teras-hub-intent:tenants/tenant[name='startup']/bridge) (line 115)
       | libyang err : Mandatory node "bridge" instance does not exist. (/teras-hub-intent:tenants/tenant[name='startup'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpx_hcig9z.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmprjjup401.json".
       | INVALID: c1/tests/bad-interface-name-too-long.yaml
 PASS  c1/tests/bad-iot-not-restricted.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : building-iot must be a restricted tenant (only its allow
       | list may reach it). (/teras-hub-intent:access-policy)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpyrnxt370.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpkos3l7nb.json".
       | INVALID: c1/tests/bad-iot-not-restricted.yaml
+PASS  c1/tests/bad-ipv6-duplicate-in-tenant.yaml: rejected (exit 1) for the expected rule, 4 libyang error line(s) as expected
+      | libyang err : IPv6 addresses must be unique inside one tenant. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address)
+      | libyang err : IPv6 addresses must be unique inside one tenant. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpo7boo1pl.json".
+      | INVALID: c1/tests/bad-ipv6-duplicate-in-tenant.yaml
+PASS  c1/tests/bad-ipv6-mtu-too-small.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
+      | libyang err : A tenant with IPv6 needs an mtu of at least 1280
+      | (the IPv6 minimum, RFC 8200). (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address)
+      | libyang err : A tenant with IPv6 needs an mtu of at least 1280
+      | (the IPv6 minimum, RFC 8200). (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp4kzn5cka.json".
+      | INVALID: c1/tests/bad-ipv6-mtu-too-small.yaml
+PASS  c1/tests/bad-ipv6-outside-block.yaml: rejected (exit 1) for the expected rule, 8 libyang error line(s) as expected
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address) (line 125)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address) (line 135)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address) (line 153)
+      | libyang err : An IPv6 address must be inside the group block
+      | fd00:4962::/32. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address) (line 163)
+      | libyang err : When condition "../ipv6-address" not satisfied. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-prefix-length)
+      | libyang err : When condition "../ipv6-address" not satisfied. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-prefix-length)
+      | libyang err : When condition "../ipv6-address" not satisfied. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-prefix-length)
+      | libyang err : When condition "../ipv6-address" not satisfied. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-prefix-length)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpq2vd346u.json".
+      | INVALID: c1/tests/bad-ipv6-outside-block.yaml
+PASS  c1/tests/bad-ipv6-prefix-without-address.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
+      | libyang err : When condition "../ipv6-address" not satisfied. (/teras-hub-intent:tenants/tenant[name='building-iot']/host[name='iot-a']/ipv6-prefix-length)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpkuob5qzq.json".
+      | INVALID: c1/tests/bad-ipv6-prefix-without-address.yaml
+PASS  c1/tests/bad-ipv6-research-not-shared.yaml: rejected (exit 1) for the expected rule, 4 libyang error line(s) as expected
+      | libyang err : Each research IPv6 address must also be a startup IPv6
+      | address (the brief says the shared addresses must
+      | stay). (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address)
+      | libyang err : Each research IPv6 address must also be a startup IPv6
+      | address (the brief says the shared addresses must
+      | stay). (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-b']/ipv6-address)
+      | libyang err : Each startup IPv6 address must also be a research IPv6
+      | address (the brief says the shared addresses must
+      | stay). (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address)
+      | libyang err : Each startup IPv6 address must also be a research IPv6
+      | address (the brief says the shared addresses must
+      | stay). (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-b']/ipv6-address)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp49syb3vi.json".
+      | INVALID: c1/tests/bad-ipv6-research-not-shared.yaml
+PASS  c1/tests/bad-ipv6-some-hosts.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
+      | libyang err : Either every host of a tenant has an ipv6-address or
+      | none has. (/teras-hub-intent:tenants/tenant[name='research']/host[name='research-a']/ipv6-address)
+      | libyang err : Either every host of a tenant has an ipv6-address or
+      | none has. (/teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address)
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpa0ahbzne.json".
+      | INVALID: c1/tests/bad-ipv6-some-hosts.yaml
 PASS  c1/tests/bad-link-one-end.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Too few "end" instances. (/teras-hub-intent:underlay/link[name='vtep-a-r1']/end[node='vtep-a'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmplvxccuye.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp3hti7wow.json".
       | INVALID: c1/tests/bad-link-one-end.yaml
 PASS  c1/tests/bad-link-unknown-node.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid union value "r3" - no matching subtype found:
       |     libyang 2 - leafref, version 1: Invalid leafref value "r3" - no target instance "../../../vtep/name" with the same value.
       |     libyang 2 - leafref, version 1: Invalid leafref value "r3" - no target instance "../../../router/name" with the same value.
       |  (/teras-hub-intent:underlay/link[name='vtep-a-r1']/end[node='r3']/node)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgr3rwhyq.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpluztbk3a.json".
       | INVALID: c1/tests/bad-link-unknown-node.yaml
 PASS  c1/tests/bad-missing-building-iot.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : The startup, research and building-iot tenants are required. (/teras-hub-intent:tenants)
       | libyang err : building-iot must be a restricted tenant (only its allow
       | list may reach it). (/teras-hub-intent:access-policy)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmphrw97sn9.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpd9c9eqn7.json".
       | INVALID: c1/tests/bad-missing-building-iot.yaml
 PASS  c1/tests/bad-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "this-tenant-name-is-33-characters" length is not allowed. (/teras-hub-intent:tenants/tenant/name) (line 185)
       | libyang err : List instance is missing its key "name". (/teras-hub-intent:tenants/tenant) (line 190)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp_95wegvr.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpsly43iti.json".
       | INVALID: c1/tests/bad-name-too-long.yaml
 PASS  c1/tests/bad-no-backup-path.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : At least one backup path is required. (/teras-hub-intent:underlay)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp16z5zhes.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpgx8m4mbb.json".
       | INVALID: c1/tests/bad-no-backup-path.yaml
 PASS  c1/tests/bad-openflow-stateless.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : OpenFlow without connection tracking allows the
       | source-port-554 bypass (see ADR-003). (/teras-hub-intent:access-policy)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp1y1sjdn1.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp48mvi59y.json".
       | INVALID: c1/tests/bad-openflow-stateless.yaml
 PASS  c1/tests/bad-openflow-without-ovs-iot.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : With implementation openflow, building-iot must use the OVS
       | bridge ovs-iot (C3 Way 2). (/teras-hub-intent:access-policy)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpej439mga.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp01sj5w5d.json".
       | INVALID: c1/tests/bad-openflow-without-ovs-iot.yaml
 PASS  c1/tests/bad-ovs-bridge-name-too-long.yaml: rejected (exit 1) for the expected rule, 2 libyang error line(s) as expected
       | libyang err : Unsatisfied length - string "ovs-startup-name" length is not allowed. (/teras-hub-intent:ovs/bridge/name) (line 223)
@@ -259,43 +375,43 @@ PASS  c1/tests/bad-ovs-bridge-name-too-long.yaml: rejected (exit 1) for the expe
       | INVALID: c1/tests/bad-ovs-bridge-name-too-long.yaml
 PASS  c1/tests/bad-path-unknown-router.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "r3" - no target instance "../../router/name" with the same value. (/teras-hub-intent:underlay/path[name='r3']/name)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp4bso7ltt.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpg_5_4a80.json".
       | INVALID: c1/tests/bad-path-unknown-router.yaml
 PASS  c1/tests/bad-research-renumbered.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Research must keep sharing addresses with startup
       | (the brief says the shared addresses must stay). (/teras-hub-intent:tenants)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpluclehw0.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpvzcp7d6i.json".
       | INVALID: c1/tests/bad-research-renumbered.yaml
 PASS  c1/tests/bad-restricted-no-arp.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A restricted tenant must allow arp (C3 always allows ARP,
       | so the network can be tested and monitored). (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp76csnzv5.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp5a9sdrhc.json".
       | INVALID: c1/tests/bad-restricted-no-arp.yaml
 PASS  c1/tests/bad-restricted-no-icmp.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A restricted tenant must allow icmp (C3 always allows ICMP,
       | so the network can be tested and monitored). (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpsdy9rop0.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpxi4i0hpp.json".
       | INVALID: c1/tests/bad-restricted-no-icmp.yaml
 PASS  c1/tests/bad-tcp-without-port.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Mandatory node "port" instance does not exist. (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmph00n8six.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpdg_95mot.json".
       | INVALID: c1/tests/bad-tcp-without-port.yaml
 PASS  c1/tests/bad-two-primary-paths.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Exactly one primary path is required. (/teras-hub-intent:underlay)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp8xk34o9g.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpm8g4npiy.json".
       | INVALID: c1/tests/bad-two-primary-paths.yaml
 PASS  c1/tests/bad-udp-allowed.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : C3 enforces only TCP ports, so udp cannot be allowed. (/teras-hub-intent:access-policy/restricted-tenant[tenant='building-iot']/allow[name='cctv-rtsp']/protocol)
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpg5p27ame.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpuj__cr7j.json".
       | INVALID: c1/tests/bad-udp-allowed.yaml
 PASS  c1/tests/bad-unknown-allowed-vni.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : Invalid leafref value "2000" - no target instance "/th:tenants/th:tenant/th:vni" with the same value. (/teras-hub-intent:access-policy/allowed-vni[.='2000'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpxy66t4wt.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp_900x9kh.json".
       | INVALID: c1/tests/bad-unknown-allowed-vni.yaml
 PASS  c1/tests/bad-vtep-accepts-itself.yaml: rejected (exit 1) for the expected rule, 1 libyang error line(s) as expected
       | libyang err : A VTEP must not accept VXLAN from itself. (/teras-hub-intent:underlay/vtep[name='vtep-a']/accept-vxlan-from[.='10.62.255.1'])
-      | YANGLINT[E]: Failed to parse input data file "/tmp/tmp1agme5bv.json".
+      | YANGLINT[E]: Failed to parse input data file "/tmp/tmpz9meglyl.json".
       | INVALID: c1/tests/bad-vtep-accepts-itself.yaml
 
-PASS 31 / FAIL 0
+PASS 40 / FAIL 0
 (exit=0)
