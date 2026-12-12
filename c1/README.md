@@ -10,15 +10,15 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 
 | Path | What | Status |
 |---|---|---|
-| `yang/teras-hub-intent.yang` | YANG module | M1 done; M5: revision 2026-12-06 |
-| `yang/old/` | previous revisions (`<module>@<date>.yang`), for `pyang --check-update-from` | `teras-hub-intent@2026-12-05.yang` |
+| `yang/teras-hub-intent.yang` | YANG module | M1 done; M5: revision 2026-12-06; M9a: revision 2026-12-12 (host IPv6) |
+| `yang/old/` | previous revisions (`<module>@<date>.yang`), for `pyang --check-update-from` | `teras-hub-intent@2026-12-05.yang`, `teras-hub-intent@2026-12-06.yang` (M9a) |
 | `lint_yang.sh` | checks the module: `pyang --strict -W error` + `yanglint` | M1 done |
 | `tooling.sh` | prints tool versions | M0 done |
-| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names |
+| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names; M9a: startup and research host IPv6 |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
-| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done; M5: 7 rules |
-| `tests/` | `good.yaml` (copy of the intent), one `bad-*.yaml` per rule (29), `run_tests.sh` | M3 done; M5 |
-| `tests/semantic/` | `bad-*.yaml` per semantic rule case (10), `run_semantic_tests.sh` | M4 done; M5 |
+| `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done; M5: 7 rules; M9a: `[host-subnet]` for IPv6, `[ipv6-in-block]` |
+| `tests/` | `good.yaml` (copy of the intent), `good-*.yaml` (other valid forms, 3), one `bad-*.yaml` per rule (35), `run_tests.sh` | M3 done; M5; M9a |
+| `tests/semantic/` | `bad-*.yaml` per semantic rule case (12), `test_ipv6_in_block.py`, `run_semantic_tests.sh` | M4 done; M5; M9a |
 | `make_evidence.sh` | regenerates every file in `evidence/`, printing the exact commands | done |
 | `proposals/` | drafts DaoPhang sends to other owners (C5/C6 intent fields) | draft, not yet sent |
 | `evidence/` | real output only | per milestone |
@@ -53,7 +53,7 @@ It needs no network and no credentials. C4 imports `validate()` and calls it bef
 
 Anything other than 0 means the pipeline must not go on.
 
-`tests/run_tests.sh` runs `validate.py` on the intent and `good.yaml` (must exit 0) and on every `tests/bad-*.yaml`
+`tests/run_tests.sh` runs `validate.py` on the intent, `good.yaml` and each `good-*.yaml` (must exit 0) and on every `tests/bad-*.yaml`
 (must exit 1). Each bad file changes `good.yaml` in one way and lists `# expect:` lines; the test passes only if
 the output contains every one (whitespace squeezed). The expect text is our YANG `error-message` where the rule has
 one, otherwise the data path plus the rule word, which is the same in libyang 2 and 3. Each bad file also has
@@ -66,18 +66,20 @@ and is accepted. `bad-duplicate-key` expects 0, because `validate.py` rejects it
 `semantic_check.py [INTENT]` checks rules YANG cannot easily express. It reads YAML like `validate.py` (duplicate keys
 rejected) and uses the same exit codes. C4 imports `semantic_check(data)` (a list of messages; empty = OK). Each
 message starts with a rule id. `tests/semantic/run_semantic_tests.sh` checks that each bad file is YANG-valid and is
-rejected by its own rule id only.
+rejected by its own rule id only. `[ipv6-in-block]` cannot be reached by a YANG-valid file (YANG's pattern rejects it
+first), so `tests/semantic/test_ipv6_in_block.py` tests it on data.
 
 ### Rules YANG cannot easily express
 
 | Rule id | Rule | Why not YANG | Status |
 |---|---|---|---|
-| `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30, see below) |
+| `[host-subnet]` | all hosts of a tenant are in one network (`address/prefix-length`); no host on the network or broadcast address. M9a: the same for `ipv6-address/ipv6-prefix-length`; no host on the subnet-router anycast address (RFC 4291 2.6.1) | prefix arithmetic; XPath 1.0 has no IP maths | done (network/broadcast part only for prefix length <= 30, anycast part only for IPv6 prefix length <= 126, see below) |
 | `[underlay-not-in-tenant]` | no VTEP address and no link end address is inside any tenant host's network | prefix arithmetic | done (link ends added in M5) |
 | `[peering-symmetric]` | if VTEP A accepts VXLAN from B, B accepts from A | a check across two list entries; with two VTEPs YANG already forces it, so the test adds a third VTEP | done |
 | `[tenant-vni-allowed]` | every tenant VNI is in `access-policy/allowed-vni` | the leafref only checks the other direction | done |
 | `[paths-separate]` | R1 and R2 are separate paths: each path's router has a direct link to every VTEP, and no link joins two path routers | a graph check over links | M5 (does not see a join through a router that is not a path, e.g. r1-r3-r2) |
 | `[link-same-subnet]` | both ends of a link are in one network (same network address and prefix length) | prefix arithmetic | M5 |
+| `[ipv6-in-block]` | every host `ipv6-address` is inside `fd00:4962::/32` (and has no zone) | YANG checks it too, with a pattern; this checks it again with Python's `ipaddress`, which reads every text form, in case a libyang version skips the pattern (the `group-ipv4` finding below) | M9a |
 | `[interface-unique]` | no interface name is used twice on the same node (link ends, tenant bridges and VXLAN interfaces, VTEP ports, OVS bridges, host interfaces) | names come from several lists and depend on which VTEP hosts each tenant | M5 |
 
 `[host-subnet]` and prefix lengths 31 and 32 (decided by DaoPhang): there is no network/broadcast check for them.
@@ -101,6 +103,9 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 | `mtu` range 68..65535 | YANG, tenant `mtu` | 68 is the IPv4 minimum MTU; 65535 is the uint16 maximum |
 | link `prefix-length` range 8..31 | YANG, link `end` | /31 is a valid point-to-point network (RFC 3021), as decided for hosts |
 | `vxlan-dstport` range 1..65535 | YANG, underlay | the same range as the existing `port` leaf |
+| host IPv6 addresses `fd00:4962:10::11`/`::12` (startup and research) | `intent/teras-hub.yaml` | the group's IPv6 plan (CLAUDE.md "IPv6 dual-stack", `docs/design.md` section 11); C2 has no IPv6 yet. building-iot has none until C3's flows allow IPv6 neighbour discovery |
+| `ipv6-prefix-length` range 8..128, default 64 | YANG, host | mirrors the IPv4 host range (8..32); /64 is the group plan's tenant prefix |
+| mtu at least 1280 for a tenant with IPv6 | YANG, `must` on host `ipv6-address` | 1280 is the IPv6 minimum link MTU (RFC 8200 section 5) |
 
 ## Schema revisions
 
@@ -123,6 +128,15 @@ files are not broken by it.
 gets a new dated revision (old module in `yang/old/`), the `--check-update-from` evidence, and a heads-up to the group
 (who is affected and what to change) before it is merged. This matters most for a change that tightens a rule: it
 can reject an intent that was valid yesterday.
+
+**M9a (revision 2026-12-12, host IPv6):** DaoPhang chose a new dated revision with the previous module copied to
+`yang/old/teras-hub-intent@2026-12-06.yang`. Every new rule is a `must` on the new optional `ipv6-address` leaf
+(all hosts of a tenant or none, unique in a tenant, research and startup share their IPv6 addresses, mtu >= 1280),
+never a new `must` or `unique` on an existing node, so `--check-update-from` exits 0: an intent valid under
+2026-12-06 is still valid. The shared-address rule compares libyang's canonical values: `good-ipv6-text-forms.yaml`
+(startup in upper case and unshortened, research in short lower case) is accepted on libyang 2.1.148.
+`bad-ipv6-outside-block` expects 8 error lines: 4 pattern errors, and for each dropped address the follow-on
+`When condition "../ipv6-address" not satisfied` of the same host's `ipv6-prefix-length`.
 
 `--check-update-from` does not catch everything: it did not report that the OVS bridge `name` went from `short-name`
 (1 to 32 characters) to `if-name` (1 to 15), because both are strings. Review the diff of each revision by hand too.
@@ -160,4 +174,7 @@ subagents wrote the M3 tests (`tests/good.yaml`, the 17 `tests/bad-*.yaml`, `tes
 For M5, Claude Code wrote revision 2026-12-06 of the YANG module, the new intent and `good.yaml`, and
 `proposals/c5-c6-intent-fields.md`. Two subagents rebuilt and extended the schema tests (`tests/bad-*.yaml`) and the
 semantic rules and tests (`semantic_check.py`, `tests/semantic/`).
+For M9a (IPv6 for tenant hosts), Claude Code wrote revision 2026-12-12 of the YANG module, the IPv6 parts of
+`semantic_check.py`, the intent and `good.yaml` changes, the new `tests/good-*.yaml`, `tests/bad-ipv6-*.yaml`,
+`tests/semantic/bad-ipv6-*.yaml` and `tests/semantic/test_ipv6_in_block.py`, and ran the tests in the pipeline image.
 DaoPhang reviews every file and must be able to explain each line.
