@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 06:31:36 UTC
+2026-12-12 14:26:43 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 # All read-only on the live network, except probe 3, which uses a throwaway namespace c4-probe.
@@ -166,14 +166,14 @@ table inet c3_underlay {
 $ docker exec "$C" sh -c "export OVS_RUNDIR=/var/run/c3-ovs/vtep-a; ovs-ofctl --version | head -n 1; ovs-ofctl -O OpenFlow13 dump-flows ovs-iot > /tmp/probe-raw.txt; cat /tmp/probe-raw.txt; echo -- diff-flows ovs-iot raw file:; ovs-ofctl -O OpenFlow13 diff-flows ovs-iot /tmp/probe-raw.txt; echo diff-flows exit=\$?"
 ovs-ofctl (Open vSwitch) 2.17.9
 OFPST_FLOW reply (OF1.3) (xid=0x2):
- cookie=0x0, duration=30.415s, table=0, n_packets=21, n_bytes=1747, priority=100,ip actions=ct(table=1)
- cookie=0x0, duration=30.414s, table=0, n_packets=4, n_bytes=168, priority=10,arp actions=NORMAL
- cookie=0x0, duration=30.413s, table=0, n_packets=20, n_bytes=1592, priority=0 actions=drop
- cookie=0x0, duration=30.413s, table=1, n_packets=16, n_bytes=1329, priority=100,ct_state=+est+trk actions=NORMAL
- cookie=0x0, duration=30.412s, table=1, n_packets=0, n_bytes=0, priority=100,ct_state=+rel+trk actions=NORMAL
- cookie=0x0, duration=30.412s, table=1, n_packets=2, n_bytes=196, priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL
- cookie=0x0, duration=30.411s, table=1, n_packets=1, n_bytes=74, priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL
- cookie=0x0, duration=30.411s, table=1, n_packets=2, n_bytes=148, priority=0 actions=drop
+ cookie=0x0, duration=30.361s, table=0, n_packets=21, n_bytes=1735, priority=100,ip actions=ct(table=1)
+ cookie=0x0, duration=30.360s, table=0, n_packets=4, n_bytes=168, priority=10,arp actions=NORMAL
+ cookie=0x0, duration=30.359s, table=0, n_packets=21, n_bytes=1682, priority=0 actions=drop
+ cookie=0x0, duration=30.359s, table=1, n_packets=15, n_bytes=1263, priority=100,ct_state=+est+trk actions=NORMAL
+ cookie=0x0, duration=30.359s, table=1, n_packets=0, n_bytes=0, priority=100,ct_state=+rel+trk actions=NORMAL
+ cookie=0x0, duration=30.358s, table=1, n_packets=2, n_bytes=196, priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL
+ cookie=0x0, duration=30.358s, table=1, n_packets=1, n_bytes=74, priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL
+ cookie=0x0, duration=30.358s, table=1, n_packets=3, n_bytes=202, priority=0 actions=drop
 -- diff-flows ovs-iot raw file:
 ovs-ofctl: /tmp/probe-raw.txt:1: must specify an action
 diff-flows exit=1
@@ -210,7 +210,7 @@ diff-flows exit=2
 ## 3. Can a VXLAN device's id / local / remote / dstport change in place? (throwaway namespace c4-probe)
 $ docker exec "$C" sh -c "ip netns add c4-probe && ip -n c4-probe link add vxprobe type vxlan id 4000 local 192.0.2.1 remote 192.0.2.2 dstport 4789 && ip -n c4-probe -d link show vxprobe"
 2: vxprobe: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
-    link/ether 3e:4a:2d:06:1a:c9 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
+    link/ether 52:af:ff:d1:41:8f brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
     vxlan id 4000 remote 192.0.2.2 local 192.0.2.1 srcport 0 0 dstport 4789 ttl auto ageing 300 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
 (exit=0)
 $ docker exec "$C" ip -n c4-probe link set vxprobe type vxlan id 4001
@@ -225,7 +225,7 @@ Error: Cannot change port.
 (exit=2)
 $ docker exec "$C" ip -n c4-probe -d link show vxprobe
 2: vxprobe: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
-    link/ether 3e:4a:2d:06:1a:c9 brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
+    link/ether 52:af:ff:d1:41:8f brd ff:ff:ff:ff:ff:ff promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535 
     vxlan id 4000 remote 192.0.2.12 local 192.0.2.11 srcport 0 0 dstport 4789 ttl auto ageing 300 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
 (exit=0)
 $ docker exec "$C" ip netns del c4-probe
@@ -257,7 +257,7 @@ $ docker exec "$C" sh -c "ip -n vtep-a -d -j link show vx-st | python3 -m json.t
         "group": "default",
         "txqlen": 1000,
         "link_type": "ether",
-        "address": "32:f7:2f:ec:b2:6e",
+        "address": "c2:50:7a:6e:b7:48",
         "broadcast": "ff:ff:ff:ff:ff:ff",
         "promiscuity": 1,
         "allmulti": 1,
@@ -305,8 +305,8 @@ $ docker exec "$C" sh -c "ip -n vtep-a -d -j link show vx-st | python3 -m json.t
                 "no": "0x2",
                 "designated_port": 32770,
                 "designated_cost": 0,
-                "bridge_id": "8000.32:F7:2F:EC:B2:6E",
-                "root_id": "8000.32:F7:2F:EC:B2:6E",
+                "bridge_id": "8000.5E:FC:B7:B3:F9:38",
+                "root_id": "8000.5E:FC:B7:B3:F9:38",
                 "hold_timer": 0.0,
                 "message_age_timer": 0.0,
                 "forward_delay_timer": 0.0,
@@ -381,12 +381,12 @@ tx-checksumming: on
 ## 6. Extra (design draft section 12): kernel master of an OVS userspace port vs a Linux bridge port
 $ docker exec "$C" ip -n vtep-a -d link show va-iot0
 18: va-iot0@if19: <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> mtu 1450 qdisc noqueue state UP mode DEFAULT group default qlen 1000
-    link/ether 9e:1b:e6:9c:13:ca brd ff:ff:ff:ff:ff:ff link-netns iot-a promiscuity 1 allmulti 0 minmtu 68 maxmtu 65535 
+    link/ether 6a:ce:fb:b7:3f:f8 brd ff:ff:ff:ff:ff:ff link-netns iot-a promiscuity 1 allmulti 0 minmtu 68 maxmtu 65535 
     veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
 (exit=0)
 $ docker exec "$C" ip -n vtep-a -d link show va-st0
 10: va-st0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue master br-st state UP mode DEFAULT group default qlen 1000
-    link/ether 8a:a3:aa:b1:27:18 brd ff:ff:ff:ff:ff:ff link-netns startup-a promiscuity 1 allmulti 1 minmtu 68 maxmtu 65535 
+    link/ether 5e:fc:b7:b3:f9:38 brd ff:ff:ff:ff:ff:ff link-netns startup-a promiscuity 1 allmulti 1 minmtu 68 maxmtu 65535 
     veth 
-    bridge_slave state forwarding priority 32 cost 2 hairpin off guard off root_block off fastleave off learning on flood on port_id 0x8001 port_no 0x1 designated_port 32769 designated_cost 0 designated_bridge 8000.32:F7:2F:EC:B2:6E designated_root 8000.32:F7:2F:EC:B2:6E hold_timer    0.00 message_age_timer    0.00 forward_delay_timer    0.00 topology_change_ack 0 config_pending 0 proxy_arp off proxy_arp_wifi off mcast_router 1 mcast_fast_leave off mcast_flood on bcast_flood on mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off group_fwd_mask 0 group_fwd_mask_str 0x0 vlan_tunnel off isolated off locked off mab off addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
+    bridge_slave state forwarding priority 32 cost 2 hairpin off guard off root_block off fastleave off learning on flood on port_id 0x8001 port_no 0x1 designated_port 32769 designated_cost 0 designated_bridge 8000.5E:FC:B7:B3:F9:38 designated_root 8000.5E:FC:B7:B3:F9:38 hold_timer    0.00 message_age_timer    0.00 forward_delay_timer    0.00 topology_change_ack 0 config_pending 0 proxy_arp off proxy_arp_wifi off mcast_router 1 mcast_fast_leave off mcast_flood on bcast_flood on mcast_to_unicast off neigh_suppress off neigh_vlan_suppress off group_fwd_mask 0 group_fwd_mask_str 0x0 vlan_tunnel off isolated off locked off mab off addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 
 (exit=0)

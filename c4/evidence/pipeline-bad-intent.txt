@@ -3,27 +3,27 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 06:31:44 UTC
+2026-12-12 14:26:51 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 ## 1. One rejected intent through the host wrapper (expect exit 1, stopped at YANG)
 $ INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       15b080a
+   commit:       da81a23
    intent clean: yes
    intent:       c1/tests/bad-fail-mode-standalone.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
 libyang err : fail-mode standalone ignores the flow rules when the
 controller is lost, so building IoT becomes reachable. (Data location "/teras-hub-intent:ovs/bridge[name='ovs-iot']/fail-mode".)
-YANGLINT[E]: Failed to parse input data file "/tmp/tmpp4h8j8sj.json".
+YANGLINT[E]: Failed to parse input data file "/tmp/tmpot4rj0rb.json".
 INVALID: c1/tests/bad-fail-mode-standalone.yaml
 CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml. Nothing was rendered or applied.
 (exit=1)
@@ -31,7 +31,7 @@ CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml.
 ## 2. The real intent is accepted (expect exit 0)
 $ bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       15b080a
+   commit:       da81a23
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -142,9 +142,9 @@ Live state snapshot (the same before and after every run above):
     | 	}
     | }
     | == vtep-a vxlan
-    | vx-st            UNKNOWN        32:f7:2f:ec:b2:6e <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        2a:ee:22:59:80:d7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        76:80:02:15:8b:15 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        c2:50:7a:6e:b7:48 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        82:e9:fc:b9:ad:00 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        b6:68:a9:dd:ae:b7 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-b fail-mode: secure
     | == vtep-b flows
     |  priority=100,ip actions=ct(table=1)
@@ -164,9 +164,9 @@ Live state snapshot (the same before and after every run above):
     | 	}
     | }
     | == vtep-b vxlan
-    | vx-st            UNKNOWN        66:80:b4:00:32:64 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        a2:14:0c:f2:bf:29 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        fa:3e:be:5b:13:4b <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        ca:e9:43:c0:56:b0 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        ba:fd:32:78:b3:54 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        9e:cd:30:dc:cd:dc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-a routes
     | 10.62.0.0/30 dev a-r1 proto kernel scope link src 10.62.0.1 
     | 10.62.0.8/30 dev a-r2 proto kernel scope link src 10.62.0.9 

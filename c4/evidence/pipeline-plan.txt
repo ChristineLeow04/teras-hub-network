@@ -3,21 +3,21 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 06:32:16 UTC
+2026-12-12 14:27:23 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 ## 1. CHECK + RENDER + PLAN through the host wrapper on the network bootstrap built (expect 0 changes, exit 0)
 $ bash c4/pipeline.sh plan
 == C4 pipeline: stage plan
-   commit:       15b080a
+   commit:       da81a23
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -37,7 +37,7 @@ wrote c4/build/policy.env
 wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+PLAN  intent c1/intent/teras-hub.yaml @ da81a23
   = 134 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 wrote c4/build/plan.json
@@ -57,7 +57,7 @@ $ cat c4/build/plan.json
   },
   "c3_call": null,
   "calls_c3_apply": false,
-  "commit": "15b080a",
+  "commit": "da81a23",
   "intent": "c1/intent/teras-hub.yaml",
   "intent_clean": "yes",
   "unchanged": 134,
@@ -85,12 +85,12 @@ PASS veth missing: needs rebuild: no changes | refused: needs rebuild: veth inte
 PASS namespace missing: needs rebuild: no changes | refused: needs rebuild: namespace research-b is in the intent but not in the network (design Q3)
 PASS extra namespace: ! unexpected namespace c4-probe  (not managed; not deleted)
 PASS master, mtu, down: ~ update link startup-a/st-a0  mtu 1500 -> 1450; ~ update link vtep-a/va-st0  master none -> br-st; ~ update link vtep-b/vx-rs  down -> up; ~ update link vtep-a/va-iot0  master br-iot -> none   [C3 area]
-PASS VNI 1001 -> 1005: ~ update vxlan vtep-a/vx-st  id 1001 -> 1005 (delete and re-create); ~ update vxlan vtep-b/vx-st  id 1001 -> 1005 (delete and re-create); + create nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; - delete nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; + create nft-rule vtep-b/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; - delete nft-rule vtep-b/inet c3_underlay/input  "c3: unknown VNI"   [C3 area] | refused: policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in ALLOWED_VNIS (rendered '1002 1003 1005', c3/policy.env '1001 1002 1003') (design N3)
+PASS VNI 1001 -> 1005: supported: ~ update vxlan vtep-a/vx-st  id 1001 -> 1005 (delete and re-create); ~ update vxlan vtep-b/vx-st  id 1001 -> 1005 (delete and re-create); + create nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; - delete nft-rule vtep-a/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; + create nft-rule vtep-b/inet c3_underlay/input  "c3: unknown VNI"   [C3 area]; - delete nft-rule vtep-b/inet c3_underlay/input  "c3: unknown VNI"   [C3 area] | refusals: 
 PASS TCP 23 added: refused: + create flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]; + create flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area] | refused: policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554') (design N3)
 PASS TCP 23 refusal names the key: policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554') (design N3)
 PASS TCP 23 with C3_POLICY_ENV_SUPPORTED True: not refused: + create flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]; + create flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
 PASS C3-area change, policy equal: not refused: ~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
-PASS vx-iot re-created, policy differs: refused (N12): ~ update vxlan vtep-a/vx-iot  remote 10.62.255.9 -> 10.62.255.2 (delete and re-create) | refused: policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '554', c3/policy.env '80') (design N3)
+PASS vx-iot re-created, policy differs: refused without POLICY_ENV support (N12): ~ update vxlan vtep-a/vx-iot  remote 10.62.255.9 -> 10.62.255.2 (delete and re-create) | refused: policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '554', c3/policy.env '80') (design N3)
 PASS dstport 4790 + missing r2: both reasons: not supported by C3's apply.sh; needs a C3 change: underlay vxlan-dstport is 4790, C3 hard-codes 4789 (c3/way1-nftables/apply.sh:23,26) || needs rebuild: namespace r2 is in the intent but not in the network (design Q3)
 PASS implementation nftables: refused: no changes | refused: implementation nftables not supported: only openflow (C3 Way 2) is supported until the lecturer answers (design Q7)
 PASS Way 1 leftover netdev c3_iot: - delete nft-table vtep-b/netdev c3_iot  (Way 1 leftover; C3's apply.sh deletes it)   [C3 area]
@@ -108,16 +108,16 @@ PASS commands: live equals intent = no command, no C3 call:  || C3 call: None
 PASS commands: intent r2 metric 250 = two updates (one per VTEP): ~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 250; ~ update route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 250
 PASS commands: metric update = replace with the new metric, then delete the old route (Q6): ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 250 | ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 200 | ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 250 | ip -n vtep-b route del 10.62.255.1/32 via 10.62.0.13 metric 200 || C3 call: None
 PASS commands: bridge before the VXLAN and port that join it (steps 2, 3, 4): ip -n vtep-a link add br-st type bridge | ip -n vtep-a link set br-st up | ip -n vtep-a link add vx-st type vxlan id 1001 local 10.62.255.1 remote 10.62.255.2 dstport 4789 | ip -n vtep-a link set vx-st mtu 1450 master br-st | ip -n vtep-a link set vx-st up | ip -n vtep-a link set va-st0 master br-st || C3 call: None
-PASS commands: vx-iot re-created = del, add, mtu WITHOUT master (C3 adds it to ovs-iot, N12), up; then C3's script: ip -n vtep-a link del vx-iot | ip -n vtep-a link add vx-iot type vxlan id 1003 local 10.62.255.1 remote 10.62.255.2 dstport 4789 | ip -n vtep-a link set vx-iot mtu 1450 | ip -n vtep-a link set vx-iot up || C3 call: STATEFUL=1 sh c3/way2-openflow/apply.sh
-PASS commands: link mtu, master, up (C2 area); the IoT port's master is C3's (no command): ip -n startup-a link set st-a0 mtu 1450 | ip -n vtep-a link set va-st0 master br-st | ip -n vtep-b link set vx-rs up || C3 call: STATEFUL=1 sh c3/way2-openflow/apply.sh
+PASS commands: vx-iot re-created = del, add, mtu WITHOUT master (C3 adds it to ovs-iot, N12), up; then C3's script: ip -n vtep-a link del vx-iot | ip -n vtep-a link add vx-iot type vxlan id 1003 local 10.62.255.1 remote 10.62.255.2 dstport 4789 | ip -n vtep-a link set vx-iot mtu 1450 | ip -n vtep-a link set vx-iot up || C3 call: STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
+PASS commands: link mtu, master, up (C2 area); the IoT port's master is C3's (no command): ip -n startup-a link set st-a0 mtu 1450 | ip -n vtep-a link set va-st0 master br-st | ip -n vtep-b link set vx-rs up || C3 call: STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
 PASS commands: write order sysctl, bridge, link, address create, address delete, route create: ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1 | ip -n vtep-b link add br-rs type bridge | ip -n vtep-b link set br-rs up | ip -n vtep-b link set vb-rs0 master br-rs | ip -n vtep-b link set vx-rs master br-rs | ip -n research-a addr replace 10.62.10.11/24 dev rs-a0 | ip -n r1 addr del 10.62.0.99/30 dev r1-a | ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1 || C3 call: None
 PASS route via a wrong gateway, same metric: create, and the delete has no command: + create route r1 10.62.255.1/32 via 10.62.0.1; - delete route r1 10.62.255.1/32 via 10.62.0.99  (no route del: the route replace with no metric replaces it (same destination and metric))
 PASS commands: that route replace replaces the old route (destination + metric), so no route del: ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1 || C3 call: None
 PASS paths swapped: 4 updates; no route del, because each old metric is written by the other replace: ~ update route vtep-a 10.62.255.2/32 via 10.62.0.10  metric 200 -> 100 (no route del: the route replace of metric 200 replaces it (same destination and metric)); ~ update route vtep-a 10.62.255.2/32 via 10.62.0.2  metric 100 -> 200 (no route del: the route replace of metric 100 replaces it (same destination and metric)); ~ update route vtep-b 10.62.255.1/32 via 10.62.0.13  metric 200 -> 100 (no route del: the route replace of metric 200 replaces it (same destination and metric)); ~ update route vtep-b 10.62.255.1/32 via 10.62.0.5  metric 100 -> 200 (no route del: the route replace of metric 100 replaces it (same destination and metric))
 PASS commands: paths swapped = only the 4 route replaces (probe_route_replace.sh D: a del would fail): ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 100 | ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.2 metric 200 | ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 100 | ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.5 metric 200 || C3 call: None
 PASS commands: extra route metric 50 = route del: ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 50 || C3 call: None
-PASS commands: C3-area change only = no C2 command, one call of C3's script with STATEFUL from apply.env:  || C3 call: STATEFUL=1 sh c3/way2-openflow/apply.sh
-PASS commands: STATEFUL=0 in apply.env is passed as it is:  || C3 call: STATEFUL=0 sh c3/way2-openflow/apply.sh
+PASS commands: C3-area change only = no C2 command, one call of C3's script with STATEFUL from apply.env:  || C3 call: STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
+PASS commands: STATEFUL=0 in apply.env is passed as it is:  || C3 call: STATEFUL=0 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
 PASS commands: no STATEFUL in apply.env: refused: c4/build/apply.env has no STATEFUL value: C3's script needs it (design 6.3)
 PASS commands: unexpected objects only = no command, no C3 call:  || C3 call: None
 PASS M10a desired-state: ::1/128 on every lo, IPv6 on the startup and research hosts, none on IoT: 14 IPv6 addresses: research-a/rs-a0 fd00:4962:10::11/64, research-b/rs-b0 fd00:4962:10::12/64, startup-a/st-a0 fd00:4962:10::11/64, startup-b/st-b0 fd00:4962:10::12/64
@@ -148,7 +148,7 @@ SUMMARY: PASS 69 / FAIL 0
 $ bash c4/tests/test_plan_live.sh
 PASS real intent: no changes (exit 0), plan.json written
     | == C4 pipeline: stage plan
-    |    commit:       15b080a
+    |    commit:       da81a23
     |    intent clean: yes
     |    intent:       c1/intent/teras-hub.yaml
     | -- CHECK 1/3: YANG (c1/validate.py)
@@ -168,7 +168,7 @@ PASS real intent: no changes (exit 0), plan.json written
     | wrote c4/build/routes
     | RENDER OK: c1/intent/teras-hub.yaml
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+    | PLAN  intent c1/intent/teras-hub.yaml @ da81a23
     |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/plan.json
@@ -257,17 +257,17 @@ PASS paths swapped: exactly 4 route metric updates, exit 3
     | Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
     | wrote c4/build/test-plan/swapped/plan.json
     | PLAN: changes pending or unexpected objects (exit 3).
-PASS TCP 23 added: 2 flows to create, refused (policy change needs the C3 diff), exit 1, no plan.json
+PASS TCP 23 added: 2 flows to create, PLAN generated successfully, exit 3
     | -- PLAN: c4/build/test-plan/telnet/ against the live network (read-only)
     | PLAN  test build c4/build/test-plan/telnet/ (no COMMIT/INTENT from c4/pipeline.sh)
     |   + create      flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
-    |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
+    |       $ STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
     |   = 134 resources unchanged
     | Plan: 2 to create, 0 to update, 0 to delete, 0 unexpected.
-    | PLAN REFUSED (exit 1): 1 reason(s). Nothing will be applied; no plan.json.
-    |   - policy change needs c3-policy-env-override.diff (C3): a C3-area change is needed, C3's apply.sh reads only c3/policy.env, and it differs from the rendered policy.env in IOT_ALLOWED_TCP_PORTS (rendered '23 554', c3/policy.env '554') (design N3)
+    | wrote c4/build/test-plan/telnet/plan.json
+    | PLAN: changes pending or unexpected objects (exit 3).
 PASS implementation nftables: refused by PLAN, exit 1
     | -- PLAN: c4/build/test-plan/nftables/ against the live network (read-only)
     | PLAN  test build c4/build/test-plan/nftables/ (no COMMIT/INTENT from c4/pipeline.sh)
@@ -276,12 +276,12 @@ PASS implementation nftables: refused by PLAN, exit 1
     |   ~ update      link vtep-b/vb-iot0  master none -> br-iot   [C3 area]
     |   ~ update      link vtep-b/vx-iot  master none -> br-iot   [C3 area]
     |   C3 area: one call of C3's script, after every C2 command (design 6.3):
-    |       $ STATEFUL=1 sh c3/way2-openflow/apply.sh
+    |       $ STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
     |   = 130 resources unchanged
     | Plan: 0 to create, 4 to update, 0 to delete, 0 unexpected.
     | PLAN REFUSED (exit 1): 1 reason(s). Nothing will be applied; no plan.json.
     |   - implementation nftables not supported: only openflow (C3 Way 2) is supported until the lecturer answers (design Q7)
-PASS lock held elsewhere: PLAN in teras-c4 exits 2 after 10 s
+PASS lock held elsewhere: PLAN in teras-c4 exits 2 after 11 s
     | PLAN ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)
 PASS lock held in teras-c4: pipeline.sh render (throwaway container) exits 2 after 11 s
     | LOCK ERROR: another pipeline run holds c4/build/.pipeline.lock; waited 10 s (exit 2, could not run)

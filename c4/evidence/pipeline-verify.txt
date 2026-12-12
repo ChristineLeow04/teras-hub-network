@@ -3,20 +3,20 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 06:33:28 UTC
+2026-12-12 14:28:33 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 15b080a C4 M10a docs: DESIGN Q31 (IPv6 tenant-only in scope), new section 14 (DAD decision), section 7 corrected (test_failover.sh not built); README, render-mapping, CLAUDE.md status
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 $ bash c4/pipeline.sh verify
 == C4 pipeline: stage verify
-   commit:       15b080a
+   commit:       da81a23
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -38,7 +38,7 @@ RENDER OK: c1/intent/teras-hub.yaml
 -- VERIFY: the live network against c4/build/ (10 checks, PLAN last)
 
 ## 1. Policy (C3)
-  $ sh c3/tests/test_policy.sh
+  $ POLICY_ENV=/workspace/c4/build/policy.env sh c3/tests/test_policy.sh
     | == Allowed traffic must still work
     | [PASS] startup: a -> b (ICMP)
     | [PASS] research: a -> b (ICMP)
@@ -57,7 +57,7 @@ RENDER OK: c1/intent/teras-hub.yaml
   PASS 1. Policy (C3): PASS: 7, FAIL: 0, exit 0 (expected PASS: 7, FAIL: 0, exit 0)
 
 ## 2. Topology (C2)
-  $ sh c2/tests/test_topology.sh
+  $ IOT_BRIDGE_EXPECTED=ovs-iot sh c2/tests/test_topology.sh
     | =================================
     | TERAS HUB - C2 AUTOMATED TESTS
     | =================================
@@ -89,10 +89,10 @@ RENDER OK: c1/intent/teras-hub.yaml
     | === TENANT BRIDGE ISOLATION ===
     | [PASS] vtep-a: va-st0 belongs to br-st
     | [PASS] vtep-a: va-rs0 belongs to br-rs
-    | [FAIL] vtep-a: va-iot0 belongs to br-iot
+    | [PASS] vtep-a: va-iot0 belongs to ovs-iot
     | [PASS] vtep-b: vb-st0 belongs to br-st
     | [PASS] vtep-b: vb-rs0 belongs to br-rs
-    | [FAIL] vtep-b: vb-iot0 belongs to br-iot
+    | [PASS] vtep-b: vb-iot0 belongs to ovs-iot
     | 
     | === VXLAN VNI CHECKS ===
     | [PASS] vtep-a: vx-st uses VNI 1001
@@ -108,11 +108,11 @@ RENDER OK: c1/intent/teras-hub.yaml
     | 
     | =================================
     | TEST SUMMARY
-    | PASS: 28
-    | FAIL: 2
+    | PASS: 30
+    | FAIL: 0
     | =================================
-    (exit=1)
-  KNOWN-FAIL 2. Topology (C2): 28 passed; the 2 expected failures: vtep-a: va-iot0 belongs to br-iot; vtep-b: vb-iot0 belongs to br-iot (C3 Way 2 moves the IoT ports into ovs-iot; see c4/proposals/c2-iot-bridge-parameter.diff)
+    (exit=0)
+  PASS 2. Topology (C2): 30 passed, 0 failed
 
 ## 3. Underlay health (C2)
   $ sh c2/tests/check_underlay_health.sh
@@ -171,20 +171,20 @@ RENDER OK: c1/intent/teras-hub.yaml
     | Tenants without IPv6 (not tested here): building-iot 
     | 
     | $ ip netns exec research-a ping -c 2 -W 1 fd00:4962:10::12
-    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1012ms
-    |     | rtt min/avg/max/mdev = 0.111/0.118/0.126/0.007 ms
+    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1026ms
+    |     | rtt min/avg/max/mdev = 0.110/0.119/0.128/0.009 ms
     | PASS research: research-a -> research-b (fd00:4962:10::12) over IPv6
     | $ ip netns exec research-b ping -c 2 -W 1 fd00:4962:10::11
     |     | 2 packets transmitted, 2 received, 0% packet loss, time 1020ms
-    |     | rtt min/avg/max/mdev = 0.051/0.084/0.118/0.033 ms
+    |     | rtt min/avg/max/mdev = 0.076/0.093/0.110/0.017 ms
     | PASS research: research-b -> research-a (fd00:4962:10::11) over IPv6
     | $ ip netns exec startup-a ping -c 2 -W 1 fd00:4962:10::12
-    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1020ms
-    |     | rtt min/avg/max/mdev = 0.096/0.104/0.112/0.008 ms
+    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1019ms
+    |     | rtt min/avg/max/mdev = 0.071/0.084/0.097/0.013 ms
     | PASS startup: startup-a -> startup-b (fd00:4962:10::12) over IPv6
     | $ ip netns exec startup-b ping -c 2 -W 1 fd00:4962:10::11
-    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1021ms
-    |     | rtt min/avg/max/mdev = 0.046/0.070/0.094/0.024 ms
+    |     | 2 packets transmitted, 2 received, 0% packet loss, time 1020ms
+    |     | rtt min/avg/max/mdev = 0.051/0.125/0.200/0.074 ms
     | PASS startup: startup-b -> startup-a (fd00:4962:10::11) over IPv6
     | 
     | SUMMARY: PASS 4 / FAIL 0
@@ -201,62 +201,62 @@ RENDER OK: c1/intent/teras-hub.yaml
     |   building-iot iot-a iot-a0 10.62.30.11 -
     |   building-iot iot-b iot-b0 10.62.30.12 -
     | 
-    | ## IPv4 startup: startup-a -> startup-b (10.62.10.12); twin(s) in another tenant: research-b/rs-b0=36:eb:6c:10:7b:4b
-    |   startup-b/st-b0 MAC: 0e:fe:f9:aa:ed:ea
+    | ## IPv4 startup: startup-a -> startup-b (10.62.10.12); twin(s) in another tenant: research-b/rs-b0=0e:c1:63:3c:c9:65
+    |   startup-b/st-b0 MAC: 8a:dc:2c:0d:ad:73
     |   $ ip netns exec startup-a tcpdump -i st-a0 -e -n -l -c 2 'icmp[icmptype] = icmp-echoreply and src host 10.62.10.12'   (in the background, up to 8 s)
     |   $ ip netns exec startup-a ping -c 2 -W 1 10.62.10.12
-    |     | 06:34:01.500414 0e:fe:f9:aa:ed:ea > 7e:5f:95:26:8e:40, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3021, seq 1, length 64
-    |     | 06:34:02.524069 0e:fe:f9:aa:ed:ea > 7e:5f:95:26:8e:40, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3021, seq 2, length 64
-    | PASS IPv4 startup: startup-a -> startup-b (10.62.10.12): 2 reply(ies), all from startup-b's MAC 0e:fe:f9:aa:ed:ea (not from: research-b/rs-b0=36:eb:6c:10:7b:4b)
-    | ## IPv4 startup: startup-b -> startup-a (10.62.10.11); twin(s) in another tenant: research-a/rs-a0=7e:b0:bc:e7:97:b2
-    |   startup-a/st-a0 MAC: 7e:5f:95:26:8e:40
+    |     | 14:29:06.503638 8a:dc:2c:0d:ad:73 > 92:06:4c:34:29:ca, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3023, seq 1, length 64
+    |     | 14:29:07.505698 8a:dc:2c:0d:ad:73 > 92:06:4c:34:29:ca, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3023, seq 2, length 64
+    | PASS IPv4 startup: startup-a -> startup-b (10.62.10.12): 2 reply(ies), all from startup-b's MAC 8a:dc:2c:0d:ad:73 (not from: research-b/rs-b0=0e:c1:63:3c:c9:65)
+    | ## IPv4 startup: startup-b -> startup-a (10.62.10.11); twin(s) in another tenant: research-a/rs-a0=36:34:0c:68:09:cb
+    |   startup-a/st-a0 MAC: 92:06:4c:34:29:ca
     |   $ ip netns exec startup-b tcpdump -i st-b0 -e -n -l -c 2 'icmp[icmptype] = icmp-echoreply and src host 10.62.10.11'   (in the background, up to 8 s)
     |   $ ip netns exec startup-b ping -c 2 -W 1 10.62.10.11
-    |     | 06:34:03.652532 7e:5f:95:26:8e:40 > 0e:fe:f9:aa:ed:ea, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3037, seq 1, length 64
-    |     | 06:34:04.668305 7e:5f:95:26:8e:40 > 0e:fe:f9:aa:ed:ea, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3037, seq 2, length 64
-    | PASS IPv4 startup: startup-b -> startup-a (10.62.10.11): 2 reply(ies), all from startup-a's MAC 7e:5f:95:26:8e:40 (not from: research-a/rs-a0=7e:b0:bc:e7:97:b2)
-    | ## IPv4 research: research-a -> research-b (10.62.10.12); twin(s) in another tenant: startup-b/st-b0=0e:fe:f9:aa:ed:ea
-    |   research-b/rs-b0 MAC: 36:eb:6c:10:7b:4b
+    |     | 14:29:08.637327 92:06:4c:34:29:ca > 8a:dc:2c:0d:ad:73, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3039, seq 1, length 64
+    |     | 14:29:09.649598 92:06:4c:34:29:ca > 8a:dc:2c:0d:ad:73, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3039, seq 2, length 64
+    | PASS IPv4 startup: startup-b -> startup-a (10.62.10.11): 2 reply(ies), all from startup-a's MAC 92:06:4c:34:29:ca (not from: research-a/rs-a0=36:34:0c:68:09:cb)
+    | ## IPv4 research: research-a -> research-b (10.62.10.12); twin(s) in another tenant: startup-b/st-b0=8a:dc:2c:0d:ad:73
+    |   research-b/rs-b0 MAC: 0e:c1:63:3c:c9:65
     |   $ ip netns exec research-a tcpdump -i rs-a0 -e -n -l -c 2 'icmp[icmptype] = icmp-echoreply and src host 10.62.10.12'   (in the background, up to 8 s)
     |   $ ip netns exec research-a ping -c 2 -W 1 10.62.10.12
-    |     | 06:34:05.794541 36:eb:6c:10:7b:4b > 7e:b0:bc:e7:97:b2, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3053, seq 1, length 64
-    |     | 06:34:06.812081 36:eb:6c:10:7b:4b > 7e:b0:bc:e7:97:b2, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3053, seq 2, length 64
-    | PASS IPv4 research: research-a -> research-b (10.62.10.12): 2 reply(ies), all from research-b's MAC 36:eb:6c:10:7b:4b (not from: startup-b/st-b0=0e:fe:f9:aa:ed:ea)
-    | ## IPv4 research: research-b -> research-a (10.62.10.11); twin(s) in another tenant: startup-a/st-a0=7e:5f:95:26:8e:40
-    |   research-a/rs-a0 MAC: 7e:b0:bc:e7:97:b2
+    |     | 14:29:10.795073 0e:c1:63:3c:c9:65 > 36:34:0c:68:09:cb, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3055, seq 1, length 64
+    |     | 14:29:11.825816 0e:c1:63:3c:c9:65 > 36:34:0c:68:09:cb, ethertype IPv4 (0x0800), length 98: 10.62.10.12 > 10.62.10.11: ICMP echo reply, id 3055, seq 2, length 64
+    | PASS IPv4 research: research-a -> research-b (10.62.10.12): 2 reply(ies), all from research-b's MAC 0e:c1:63:3c:c9:65 (not from: startup-b/st-b0=8a:dc:2c:0d:ad:73)
+    | ## IPv4 research: research-b -> research-a (10.62.10.11); twin(s) in another tenant: startup-a/st-a0=92:06:4c:34:29:ca
+    |   research-a/rs-a0 MAC: 36:34:0c:68:09:cb
     |   $ ip netns exec research-b tcpdump -i rs-b0 -e -n -l -c 2 'icmp[icmptype] = icmp-echoreply and src host 10.62.10.11'   (in the background, up to 8 s)
     |   $ ip netns exec research-b ping -c 2 -W 1 10.62.10.11
-    |     | 06:34:07.930421 7e:b0:bc:e7:97:b2 > 36:eb:6c:10:7b:4b, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3069, seq 1, length 64
-    |     | 06:34:08.956290 7e:b0:bc:e7:97:b2 > 36:eb:6c:10:7b:4b, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3069, seq 2, length 64
-    | PASS IPv4 research: research-b -> research-a (10.62.10.11): 2 reply(ies), all from research-a's MAC 7e:b0:bc:e7:97:b2 (not from: startup-a/st-a0=7e:5f:95:26:8e:40)
-    | ## IPv6 startup: startup-a -> startup-b (fd00:4962:10::12); twin(s) in another tenant: research-b/rs-b0=36:eb:6c:10:7b:4b
-    |   startup-b/st-b0 MAC: 0e:fe:f9:aa:ed:ea
+    |     | 14:29:12.944845 36:34:0c:68:09:cb > 0e:c1:63:3c:c9:65, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3071, seq 1, length 64
+    |     | 14:29:13.969603 36:34:0c:68:09:cb > 0e:c1:63:3c:c9:65, ethertype IPv4 (0x0800), length 98: 10.62.10.11 > 10.62.10.12: ICMP echo reply, id 3071, seq 2, length 64
+    | PASS IPv4 research: research-b -> research-a (10.62.10.11): 2 reply(ies), all from research-a's MAC 36:34:0c:68:09:cb (not from: startup-a/st-a0=92:06:4c:34:29:ca)
+    | ## IPv6 startup: startup-a -> startup-b (fd00:4962:10::12); twin(s) in another tenant: research-b/rs-b0=0e:c1:63:3c:c9:65
+    |   startup-b/st-b0 MAC: 8a:dc:2c:0d:ad:73
     |   $ ip netns exec startup-a tcpdump -i st-a0 -e -n -l -c 2 'icmp6 and ip6[40] = 129 and src host fd00:4962:10::12'   (in the background, up to 8 s)
     |   $ ip netns exec startup-a ping -c 2 -W 1 fd00:4962:10::12
-    |     | 06:34:10.072615 0e:fe:f9:aa:ed:ea > 7e:5f:95:26:8e:40, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3085, seq 1, length 64
-    |     | 06:34:11.100283 0e:fe:f9:aa:ed:ea > 7e:5f:95:26:8e:40, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3085, seq 2, length 64
-    | PASS IPv6 startup: startup-a -> startup-b (fd00:4962:10::12): 2 reply(ies), all from startup-b's MAC 0e:fe:f9:aa:ed:ea (not from: research-b/rs-b0=36:eb:6c:10:7b:4b)
-    | ## IPv6 startup: startup-b -> startup-a (fd00:4962:10::11); twin(s) in another tenant: research-a/rs-a0=7e:b0:bc:e7:97:b2
-    |   startup-a/st-a0 MAC: 7e:5f:95:26:8e:40
+    |     | 14:29:15.080255 8a:dc:2c:0d:ad:73 > 92:06:4c:34:29:ca, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3087, seq 1, length 64
+    |     | 14:29:16.081722 8a:dc:2c:0d:ad:73 > 92:06:4c:34:29:ca, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3087, seq 2, length 64
+    | PASS IPv6 startup: startup-a -> startup-b (fd00:4962:10::12): 2 reply(ies), all from startup-b's MAC 8a:dc:2c:0d:ad:73 (not from: research-b/rs-b0=0e:c1:63:3c:c9:65)
+    | ## IPv6 startup: startup-b -> startup-a (fd00:4962:10::11); twin(s) in another tenant: research-a/rs-a0=36:34:0c:68:09:cb
+    |   startup-a/st-a0 MAC: 92:06:4c:34:29:ca
     |   $ ip netns exec startup-b tcpdump -i st-b0 -e -n -l -c 2 'icmp6 and ip6[40] = 129 and src host fd00:4962:10::11'   (in the background, up to 8 s)
     |   $ ip netns exec startup-b ping -c 2 -W 1 fd00:4962:10::11
-    |     | 06:34:12.219615 7e:5f:95:26:8e:40 > 0e:fe:f9:aa:ed:ea, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3101, seq 1, length 64
-    |     | 06:34:13.244177 7e:5f:95:26:8e:40 > 0e:fe:f9:aa:ed:ea, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3101, seq 2, length 64
-    | PASS IPv6 startup: startup-b -> startup-a (fd00:4962:10::11): 2 reply(ies), all from startup-a's MAC 7e:5f:95:26:8e:40 (not from: research-a/rs-a0=7e:b0:bc:e7:97:b2)
-    | ## IPv6 research: research-a -> research-b (fd00:4962:10::12); twin(s) in another tenant: startup-b/st-b0=0e:fe:f9:aa:ed:ea
-    |   research-b/rs-b0 MAC: 36:eb:6c:10:7b:4b
+    |     | 14:29:17.134601 92:06:4c:34:29:ca > 8a:dc:2c:0d:ad:73, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3103, seq 1, length 64
+    |     | 14:29:18.161672 92:06:4c:34:29:ca > 8a:dc:2c:0d:ad:73, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3103, seq 2, length 64
+    | PASS IPv6 startup: startup-b -> startup-a (fd00:4962:10::11): 2 reply(ies), all from startup-a's MAC 92:06:4c:34:29:ca (not from: research-a/rs-a0=36:34:0c:68:09:cb)
+    | ## IPv6 research: research-a -> research-b (fd00:4962:10::12); twin(s) in another tenant: startup-b/st-b0=8a:dc:2c:0d:ad:73
+    |   research-b/rs-b0 MAC: 0e:c1:63:3c:c9:65
     |   $ ip netns exec research-a tcpdump -i rs-a0 -e -n -l -c 2 'icmp6 and ip6[40] = 129 and src host fd00:4962:10::12'   (in the background, up to 8 s)
     |   $ ip netns exec research-a ping -c 2 -W 1 fd00:4962:10::12
-    |     | 06:34:14.358969 36:eb:6c:10:7b:4b > 7e:b0:bc:e7:97:b2, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3117, seq 1, length 64
-    |     | 06:34:15.388250 36:eb:6c:10:7b:4b > 7e:b0:bc:e7:97:b2, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3117, seq 2, length 64
-    | PASS IPv6 research: research-a -> research-b (fd00:4962:10::12): 2 reply(ies), all from research-b's MAC 36:eb:6c:10:7b:4b (not from: startup-b/st-b0=0e:fe:f9:aa:ed:ea)
-    | ## IPv6 research: research-b -> research-a (fd00:4962:10::11); twin(s) in another tenant: startup-a/st-a0=7e:5f:95:26:8e:40
-    |   research-a/rs-a0 MAC: 7e:b0:bc:e7:97:b2
+    |     | 14:29:19.268377 0e:c1:63:3c:c9:65 > 36:34:0c:68:09:cb, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3119, seq 1, length 64
+    |     | 14:29:20.273818 0e:c1:63:3c:c9:65 > 36:34:0c:68:09:cb, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::12 > fd00:4962:10::11: ICMP6, echo reply, id 3119, seq 2, length 64
+    | PASS IPv6 research: research-a -> research-b (fd00:4962:10::12): 2 reply(ies), all from research-b's MAC 0e:c1:63:3c:c9:65 (not from: startup-b/st-b0=8a:dc:2c:0d:ad:73)
+    | ## IPv6 research: research-b -> research-a (fd00:4962:10::11); twin(s) in another tenant: startup-a/st-a0=92:06:4c:34:29:ca
+    |   research-a/rs-a0 MAC: 36:34:0c:68:09:cb
     |   $ ip netns exec research-b tcpdump -i rs-b0 -e -n -l -c 2 'icmp6 and ip6[40] = 129 and src host fd00:4962:10::11'   (in the background, up to 8 s)
     |   $ ip netns exec research-b ping -c 2 -W 1 fd00:4962:10::11
-    |     | 06:34:16.501109 7e:b0:bc:e7:97:b2 > 36:eb:6c:10:7b:4b, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3133, seq 1, length 64
-    |     | 06:34:17.532275 7e:b0:bc:e7:97:b2 > 36:eb:6c:10:7b:4b, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3133, seq 2, length 64
-    | PASS IPv6 research: research-b -> research-a (fd00:4962:10::11): 2 reply(ies), all from research-a's MAC 7e:b0:bc:e7:97:b2 (not from: startup-a/st-a0=7e:5f:95:26:8e:40)
+    |     | 14:29:21.400994 36:34:0c:68:09:cb > 0e:c1:63:3c:c9:65, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3135, seq 1, length 64
+    |     | 14:29:22.417823 36:34:0c:68:09:cb > 0e:c1:63:3c:c9:65, ethertype IPv6 (0x86dd), length 118: fd00:4962:10::11 > fd00:4962:10::12: ICMP6, echo reply, id 3135, seq 2, length 64
+    | PASS IPv6 research: research-b -> research-a (fd00:4962:10::11): 2 reply(ies), all from research-a's MAC 36:34:0c:68:09:cb (not from: startup-a/st-a0=92:06:4c:34:29:ca)
     | 
     | SUMMARY: PASS 8 / FAIL 0
     (exit=0)
@@ -265,14 +265,14 @@ RENDER OK: c1/intent/teras-hub.yaml
 ## 10. State: PLAN empty (last)
   (PLAN, read-only; writes no plan.json)
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 15b080a
+PLAN  intent c1/intent/teras-hub.yaml @ da81a23
   = 134 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
   PASS 10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
 
 VERIFY summary:
   PASS       1. Policy (C3): PASS: 7, FAIL: 0, exit 0 (expected PASS: 7, FAIL: 0, exit 0)
-  KNOWN-FAIL 2. Topology (C2): 28 passed; the 2 expected failures: vtep-a: va-iot0 belongs to br-iot; vtep-b: vb-iot0 belongs to br-iot (C3 Way 2 moves the IoT ports into ovs-iot; see c4/proposals/c2-iot-bridge-parameter.diff)
+  PASS       2. Topology (C2): 30 passed, 0 failed
   PASS       3. Underlay health (C2): 4 [HEALTHY], exit 0 (expected 4, exit 0)
   PASS       4. Fail mode secure, both VTEPs: vtep-a: secure, vtep-b: secure (expected secure)
   PASS       5. No controller, both VTEPs: vtep-a: none, vtep-b: none (expected none)
@@ -281,7 +281,7 @@ VERIFY summary:
   PASS       8. IPv6 inside each tenant (C4): PASS 4, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
   PASS       9. Tenant isolation by MAC, IPv4 and IPv6 (C4): PASS 8, FAIL 0, exit 0 (expected PASS > 0, FAIL 0, exit 0)
   PASS       10. State: PLAN empty (last): 0 change(s), 0 unexpected object(s) (expected 0 and 0; 134 resources unchanged)
-VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL).
+VERIFY OK (exit 0): 10 checks passed.
 (exit=0)
 $ git status --short -- c1 c2 c3 c4 ":!c4/evidence"
 (exit=0)
