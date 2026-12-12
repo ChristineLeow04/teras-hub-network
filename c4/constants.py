@@ -74,9 +74,9 @@ C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:35-43)
     ("priority=0,actions=drop",),
 )
 
-# C3 supports POLICY_ENV following the integration of
-# c3-policy-env-override.diff.
-# C4 can now pass the rendered policy.env to C3.
+# Does C3's way2-openflow/apply.sh read POLICY_ENV (c4/proposals/c3-policy-env-override.diff)? True since C3 merged
+# it (2c179df, set by 14024da): PLAN and APPLY pass c4/build/policy.env to C3's script, so a policy change is no longer
+# refused (design P3, N3). c4/tests/test_render_matches_c3.sh fails if this and C3's apply.sh disagree.
 C3_POLICY_ENV_SUPPORTED = True
 
 # --- C2: values no intent field names --------------------------------------------------------

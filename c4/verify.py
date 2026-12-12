@@ -6,11 +6,10 @@ the pipeline lock):
     python3 c4/verify.py [BUILD_DIR]
 
 Checks, in this order (design Q19: the tests first, PLAN last, so leftovers fail VERIFY):
-    1. Policy        sh c3/tests/test_policy.sh                 "PASS: 7" and "FAIL: 0"
-                     (with POLICY_ENV=<BUILD_DIR>/policy.env once C3_POLICY_ENV_SUPPORTED is True)
-    2. Topology      sh c2/tests/test_topology.sh               every check passes, except exactly the two C3 Way 2
-                     failures "vtep-a: va-iot0 belongs to br-iot" and "vtep-b: vb-iot0 belongs to br-iot", shown as
-                     KNOWN-FAIL (c4/proposals/c2-iot-bridge-parameter.diff); any other failure fails (design Q18)
+    1. Policy        POLICY_ENV=<BUILD_DIR>/policy.env sh c3/tests/test_policy.sh   "PASS: 7" and "FAIL: 0"
+                     (POLICY_ENV only while C3_POLICY_ENV_SUPPORTED is True: C3 merged it, 2c179df)
+    2. Topology      IOT_BRIDGE_EXPECTED=ovs-iot sh c2/tests/test_topology.sh   every check passes, exit 0 (C2 merged
+                     the bridge parameter, 8681445: with C3 Way 2 the IoT ports are in ovs-iot, so no KNOWN-FAIL is left)
     3. Underlay      sh c2/tests/check_underlay_health.sh       4 "[HEALTHY]" and exit 0
     4. Fail mode     ovs-vsctl get-fail-mode ovs-iot, each VTEP "secure"
     5. Controller    ovs-vsctl get-controller ovs-iot, each VTEP empty (ADR-003)
@@ -26,7 +25,7 @@ Checks, in this order (design Q19: the tests first, PLAN last, so leftovers fail
 Every command and its output is printed. Writes nothing to the network except test_policy.sh's short-lived test
 devices (rogue in r2, badvni in vtep-a, which it deletes).
 
-Exit codes (c4/run.sh): 0 = every check passed (KNOWN-FAIL counts as passed); 1 = a check failed;
+Exit codes (c4/run.sh): 0 = every check passed; 1 = a check failed;
 2 = could not run (missing build files, lock busy, a crash).
 """
 import json
@@ -44,8 +43,6 @@ import constants as K                  # noqa: E402
 import lock as LK                      # noqa: E402
 import plan as P                       # noqa: E402
 
-KNOWN_FAILS = ("vtep-a: va-iot0 belongs to br-iot", "vtep-b: vb-iot0 belongs to br-iot")
-KNOWN_FAIL_NOTE = "C3 Way 2 moves the IoT ports into ovs-iot; see c4/proposals/c2-iot-bridge-parameter.diff"
 VTEPS = ("vtep-a", "vtep-b")
 POLICY_PASS = 7
 
@@ -74,18 +71,13 @@ def check_policy(build):
 
 
 def check_topology():
-    rc, out = sh(["sh", "c2/tests/test_topology.sh"],
-                 {"IOT_BRIDGE_EXPECTED": "ovs-iot"})
+    # C3 Way 2 puts the IoT ports in OVS; C2's test asks that VTEP's OVS when told the bridge (8681445, 14024da).
+    rc, out = sh(["sh", "c2/tests/test_topology.sh"], {"IOT_BRIDGE_EXPECTED": K.C3_OVS_BRIDGE})
     fails = re.findall(r"^\[FAIL\] (.*)$", out, re.M)
     passes = len(re.findall(r"^\[PASS\] ", out, re.M))
-    other = [f for f in fails if f not in KNOWN_FAILS]
-    if not fails and rc == 0:
+    if not fails and rc == 0 and passes > 0:
         return "PASS", f"{passes} passed, 0 failed"
-    if not other and sorted(fails) == sorted(KNOWN_FAILS):
-        return "KNOWN-FAIL", (f"{passes} passed; the 2 expected failures: " + "; ".join(KNOWN_FAILS)
-                              + f" ({KNOWN_FAIL_NOTE})")
-    return "FAIL", f"{passes} passed, {len(fails)} failed; not expected: " + ("; ".join(other) or
-                                                                            "a known failure is missing")
+    return "FAIL", f"{passes} passed, {len(fails)} failed, exit {rc}" + (": " + "; ".join(fails) if fails else "")
 
 
 def check_underlay():
@@ -213,12 +205,10 @@ def verify_main(argv):
     for name, result, detail in results:
         print(f"  {result:<10} {name}: {detail}")
     failed = [r for r in results if r[1] == "FAIL"]
-    known = [r for r in results if r[1] == "KNOWN-FAIL"]
     if failed:
         print(f"VERIFY FAILED (exit 1): {len(failed)} of {len(results)} check(s) failed.")
         return 1
-    print(f"VERIFY OK (exit 0): {len(results)} checks passed" + (f" ({len(known)} with KNOWN-FAIL)" if known else "")
-          + ".")
+    print(f"VERIFY OK (exit 0): {len(results)} checks passed.")
     return 0
 
 

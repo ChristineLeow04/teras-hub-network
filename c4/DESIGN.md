@@ -82,7 +82,7 @@ ADR-008 records the trade-off: every C3-area change resets the nft counters (C5 
 | RENDER | the checked intent | files in `c4/build/` (§4) | **No** |
 | PLAN | `c4/build/` + live state from `teras-c4` | printed plan, `c4/build/plan.json` | **No** |
 | APPLY | runs CHECK, RENDER, PLAN itself from the committed intent; writes from `c4/build/` only | changed network, apply log | **Yes**, only the planned actions |
-| VERIFY | `c4/build/` + live network | pass / fail / KNOWN-FAIL per check | No, except `test_policy.sh`'s short-lived test devices [code] |
+| VERIFY | `c4/build/` + live network | pass / fail per check (KNOWN-FAIL until the merge of 2026-12-12) | No, except `test_policy.sh`'s short-lived test devices [code] |
 | DRIFT | committed intent + live network | drift report (M6: printed; no `plan.json`) | **No** (report only) [decided Q22] |
 | REBUILD | the repository | fresh `teras-c4` and network | Yes |
 
@@ -228,7 +228,8 @@ and a step of the write order, and the plan names the one call of C3's script wh
    - `not supported by C3's apply.sh; needs a C3 change`: the intent changes `vxlan-dstport`, the OVS bridge name,
      building-iot's `vxlan-interface`, or the IoT host names or interface names [decided Q1].
    - `policy change needs c3-policy-env-override.diff (C3)`: a C3-area change is needed (or `vx-iot` is re-created,
-     N12), `C3_POLICY_ENV_SUPPORTED` is `False`, and the rendered `policy.env` values differ from `c3/policy.env`'s; the
+     N12), `C3_POLICY_ENV_SUPPORTED` is `False` (it is `True` since C3 merged the diff, 2c179df; this refusal is then
+     never given), and the rendered `policy.env` values differ from `c3/policy.env`'s; the
      message names each differing key with both values [decided N3, P3] (§6.3).
    - `implementation nftables not supported` [decided Q7].
 6. Order: C2-area lines before C3-area lines, unexpected objects last in each [T1] `plan.py:479`. M4: this is the
@@ -404,8 +405,9 @@ M4: as built; PLAN writes them into `plan.json` [T1] `plan.py:83-101,135-197,223
 ### 6.3 C3 area: one call
 
 Which call depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py` [decided P3; built, `constants.py:80`, read by PLAN `plan.py:471`]. It is
-`False` (true today: `POLICY_ENV` appears nowhere in `c3/`; `test_render_matches_c3.sh` checks this) and is flipped in its own commit when C3 merges
-`c4/proposals/c3-policy-env-override.diff`.
+`True` since 2026-12-12: C3 merged `c4/proposals/c3-policy-env-override.diff` (2c179df on `team-c2-c3-integration`, merged
+into `c1-c4` at 3b5e9e0), and 14024da flipped the setting (`test_render_matches_c3.sh` checks that the two agree).
+Before that it was `False`, and the `False` branch below was the one used.
 
 M4: PLAN writes the call into `plan.json` as `c3_call` [T1] `plan.py:483-493`, with `STATEFUL` read from
 `c4/build/apply.env` as a value (in a clean `env -i sh`, `plan.py:520-530`; APPLY never sources it into its own shell).
@@ -469,7 +471,9 @@ VXLAN delete + re-create (`link del`, then the create commands; case 14, a VXLAN
 not run live: the `nomaster` write command itself (PLAN emits it only when an interface the intent gives no master has
 one; case 13 runs `master`), and a live failure test (above).
 
-**VXLAN re-create from an intent change is blocked** until C3 accepts `c4/proposals/c3-policy-env-override.diff`.
+**VXLAN re-create from an intent change was blocked** until C3 accepted `c4/proposals/c3-policy-env-override.diff`
+(merged 2026-12-12, 2c179df; the text below describes the time before; now `test_plan_rules.py` case "VNI 1001 -> 1005:
+supported" plans it with no refusal).
 Changing a tenant's VNI in the intent also changes `ALLOWED_VNIS` (and so the nft VNI rule, a C3-area change), and C3's
 script reads only `c3/policy.env`, which still has the old value: PLAN refuses with "policy change needs
 c3-policy-env-override.diff (C3)" (N3; `c4/tests/test_plan_rules.py` case "VNI 1001 -> 1005"). So today the VXLAN
@@ -486,15 +490,17 @@ Order [decided Q19]: tests first, **PLAN last**, so leftovers fail VERIFY. Exit 
 M4: **built** as `c4/verify.py`, its own stage (DaoPhang's M4 answer 4): `bash c4/pipeline.sh verify` runs
 `sh c4/run.sh verify` in `teras-c4` under the pipeline lock (`test_policy.sh` briefly adds test devices, and no other
 stage may write meanwhile): CHECK, RENDER, then the 7 checks below (M10a: 10 checks). Each check prints its command, the command's output,
-and `PASS`, `FAIL` or `KNOWN-FAIL` with the numbers it read; then a summary. KNOWN-FAIL counts as passed. Exit 2 if it
+and `PASS` or `FAIL` with the numbers it read; then a summary. (Until the merge of 2026-12-12 there was also KNOWN-FAIL,
+counted as passed, for check 2; see its row.) Exit 2 if it
 could not run. VERIFY's PLAN writes no `plan.json` (`plan.make_plan`), so it never replaces a plan saved for
 `apply --reviewed` [T1] `verify.py:120-130`. On the network bootstrap built: 6 PASS + 1 KNOWN-FAIL, exit 0, about 27 s
-(`c4/evidence/pipeline-verify.txt`). M10a: 9 PASS + 1 KNOWN-FAIL.
+(`c4/evidence/pipeline-verify.txt`). M10a: 9 PASS + 1 KNOWN-FAIL. After the merge of `team-c2-c3-integration`
+(2026-12-12): 10 PASS, 0 KNOWN-FAIL.
 
 | # | Check | Command | Pass when | Tag |
 |---|---|---|---|---|
 | 1 | Policy | `sh c3/tests/test_policy.sh` (with `POLICY_ENV=/workspace/c4/build/policy.env` when `C3_POLICY_ENV_SUPPORTED` is `True`) | `PASS: 7`, `FAIL: 0`, exit 0 | [code] `test_policy.sh:67-70` |
-| 2 | Topology | `sh c2/tests/test_topology.sh` | 30 PASS, or 28 PASS with exactly `vtep-a: va-iot0 belongs to br-iot` and `vtep-b: vb-iot0 belongs to br-iot` failing, shown as **KNOWN-FAIL** with a pointer to `c4/proposals/c2-iot-bridge-parameter.diff`. Any other failure fails. | [decided Q18] |
+| 2 | Topology | `IOT_BRIDGE_EXPECTED=ovs-iot sh c2/tests/test_topology.sh` (the name is `constants.C3_OVS_BRIDGE`) | every check passes (30), 0 failed, exit 0. Until C2 merged the bridge parameter (8681445, merged 2026-12-12) the test had no such variable, and 28 PASS with exactly `vtep-a: va-iot0 belongs to br-iot` and `vtep-b: vb-iot0 belongs to br-iot` failing was shown as **KNOWN-FAIL**; that entry is removed. | [decided Q18] |
 | 3 | Underlay health | `sh c2/tests/check_underlay_health.sh` | 4 `[HEALTHY]`, exit 0 | [code] |
 | 4 | Fail mode, both VTEPs | `OVS_RUNDIR=/var/run/c3-ovs/<vtep> ovs-vsctl --timeout=2 get-fail-mode ovs-iot` | `secure` | [plan] |
 | 5 | No controller, both VTEPs | `... ovs-vsctl --timeout=2 get-controller ovs-iot` | empty | ADR-003 |
@@ -598,7 +604,7 @@ names C3's script as the only write, which sets `fail-mode=secure` and runs `rep
 `bash c4/bootstrap.sh` (host, Git Bash) [T1]: build the image; remove `teras-c4` only if labelled, else stop; `docker run`
 (privileged, `--network none`, repo read-only, `c4/build/` writable); inside: C2's `setup_underlay.sh` and
 `setup_overlays.sh`, then `STATEFUL=1 sh c3/way2-openflow/apply.sh`. Then plain `bash c4/pipeline.sh apply` (no saved plan
-needed, P2) converges -> 37 tests (or 35 + 2 KNOWN-FAIL), 0 differences.
+needed, P2) converges -> 37 tests, 0 differences (35 + 2 KNOWN-FAIL before the merge of 2026-12-12).
 
 M7 (DaoPhang's M7 answers): the README's steps are `c4/README.md` "Rebuild from a fresh clone": `git clone --branch
 c1-c4 <GitHub>`, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift`, and `apply` again.
@@ -629,7 +635,7 @@ the suggested section is `c4/proposals/root-readme-rebuild.md`, for DaoPhang to 
 
 ## 11. Suggestions for C3 (to send with the proposals; not changes we make)
 
-1. Apply `c4/proposals/c3-policy-env-override.diff` (drafted, not yet sent). C4 then flips `C3_POLICY_ENV_SUPPORTED`.
+1. ~~Apply `c4/proposals/c3-policy-env-override.diff`.~~ Done: C3 merged it (2c179df) and `C3_POLICY_ENV_SUPPORTED` is `True`.
 2. Run `nft -c -f` before `nft -f` in `way1-nftables/apply.sh` [decided N2].
 3. In the same `nft -f` batch, use `add table inet c3_underlay` + `delete table inet c3_underlay` + `table inet c3_underlay
    { ... }` instead of `flush table`, so a hand-added extra chain is removed too [decided P1]. (M3: `flush table` keeps
@@ -710,7 +716,7 @@ No open questions remain. Each item is either **built** (file:line) or **not bui
 | `routes` file | `c4/render.py:154-169,315-320` | **built**; equal to C2's 8 route lines and the live routes | unchanged |
 | desired-state file for addresses, bridges, VXLAN, ports, MTU, `ip_forward` | `c4/render.py:188-264` | not built yet | **built**: `desired-state.json` (§4) |
 | comparison files `ovs-iot.flows` and `nft/<vtep>.c3_underlay.*` | `c4/render.py:267-305`, `c4/constants.py:38-80` | not built yet | **built**; the nft file is JSON, `nft/<vtep>.c3_underlay.json` (M3 answer 2); equal to the live C3 area (`test_render_matches_c3.sh` 5/0) |
-| `C3_POLICY_ENV_SUPPORTED = False` | `c4/constants.py:80` | not built yet | **built**; read by PLAN's N3 refusal (`plan.py:471-476`) |
+| `C3_POLICY_ENV_SUPPORTED` | `c4/constants.py:80` | not built yet | **built**; read by PLAN's N3 refusal (`plan.py:471-476`); `True` since the merge of 2026-12-12 |
 | `nftables` refused in CHECK (and PLAN) | `c4/check_support.py`, `c4/check.sh:35`; `plan.py:106-109` | not built yet | **built**: CHECK step 3/3 and PLAN (§3, §5.1) |
 | stages `plan`, `apply`, `apply --reviewed`, `verify`, `drift`, `test` | `c4/run.sh:77-117`, `c4/pipeline.sh:37-40` | not built yet | `plan` **built**; M4: `apply`, `apply --reviewed`, `verify` **built** (`apply.py`, `verify.py`); M6: `drift` **built** (`drift.py`); `test` not built yet |
 | `pipeline.sh` uses `docker exec teras-c4` for network stages | `c4/pipeline.sh:58-72` | not built yet | **built** for `plan` (M4: and `apply`, `verify`; M6: and `drift`); check/render keep the throwaway `docker run --rm --network none` container |

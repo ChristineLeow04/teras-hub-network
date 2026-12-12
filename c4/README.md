@@ -51,7 +51,7 @@ cd teras-hub-network
 bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
 bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY OK: 4 C2-area command(s) succeeded.", exit 0
                                 #   (M10a: the 4 host IPv6 addresses; C2's scripts build IPv4 only)
-bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL)"
+bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 10 checks passed."
 bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
 bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
 ```
@@ -188,8 +188,8 @@ How RENDER is tested against what C2 and C3 use today (read from their files, ne
   tenant): only the expected lines change, or RENDER refuses. `tests/test_render_rules.py` covers each refusal
   rule on intent data, and the M3 files.
 
-A live test of the rendered `policy.env` driving C3's `apply.sh` needs C3 to accept
-`proposals/c3-policy-env-override.diff` first.
+C3 merged `proposals/c3-policy-env-override.diff` (2c179df, merged into `c1-c4` on 2026-12-12), so APPLY now passes
+`POLICY_ENV=/workspace/c4/build/policy.env` to C3's `apply.sh` (`C3_POLICY_ENV_SUPPORTED = True`).
 
 ## PLAN (M3)
 
@@ -217,8 +217,8 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
 - Refusals (exit 1): `needs rebuild` (a namespace, veth or host interface is missing or of another kind, or a
   planned bridge or VXLAN create looks like a rename of an unexpected device: same member ports or same VNI); `not
   supported by C3's apply.sh; needs a C3 change` (vxlan-dstport, OVS bridge name, IoT VXLAN interface or host names);
-  `policy change needs c3-policy-env-override.diff (C3)` (a C3-area change while C3's script still reads only
-  `c3/policy.env` and the rendered values differ); `implementation nftables not supported`. PLAN prints the plan, then
+  `policy change needs c3-policy-env-override.diff (C3)` (only while `C3_POLICY_ENV_SUPPORTED` is `False`: a C3-area
+  change and the rendered values differ from `c3/policy.env`; it is `True` since C3 merged the diff); `implementation nftables not supported`. PLAN prints the plan, then
   every reason, and writes no `plan.json` (an old one is removed).
 - Otherwise it writes `c4/build/plan.json` (intent, commit, `intent_clean`, SHA-256 of every rendered file, the actions,
   the unexpected objects, and whether APPLY must call C3's script; M4: `writes`, every C2 command in write order, and
@@ -255,8 +255,8 @@ C3-area change. It derives nothing itself.
 - At the end: `plan.json` removed, the output in `c4/build/apply.log`, and `next: bash c4/pipeline.sh verify`.
 - Rollback = `git revert <commit>` then `bash c4/pipeline.sh apply` (tested by `demo_metric_change.sh`).
 
-`bash c4/pipeline.sh verify` runs C3's `test_policy.sh` (7/0), C2's `test_topology.sh` (28/30 with the two Way 2
-failures as KNOWN-FAIL), C2's `check_underlay_health.sh` (4 HEALTHY), fail mode `secure`, no controller, and
+`bash c4/pipeline.sh verify` runs C3's `test_policy.sh` (7/0), C2's `test_topology.sh` with `IOT_BRIDGE_EXPECTED=ovs-iot`
+(30/0; before C2 merged that parameter on 2026-12-12 it was 28/30, with the two Way 2 failures as KNOWN-FAIL), C2's `check_underlay_health.sh` (4 HEALTHY), fail mode `secure`, no controller, and
 `ovs-vswitchd` answering on both VTEPs; M10a: waits until no IPv6 address is `tentative` (at most 10 s; no `nodad`,
 so APPLY's IPv6 addresses go through duplicate address detection, about 2 s), then `tests/test_ipv6_tenants.sh` (ping6
 inside startup and inside research, 4/0) and `tests/test_isolation.sh` (8/0); then PLAN last (must be empty). Exit 0
@@ -308,7 +308,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 
 | File | Shows |
 |---|---|
-| `evidence/runner-smoke.txt` | M0: bootstrap, container settings, 10 namespaces, C2 tests 28/30 (Way 2), 4 links HEALTHY, C3 7/7; M10a: one apply (the 4 host IPv6 addresses) |
+| `evidence/runner-smoke.txt` | M0: bootstrap, container settings, 10 namespaces, C2 tests (30/30 with `IOT_BRIDGE_EXPECTED=ovs-iot` since the merge of 2026-12-12; 28/30 before), 4 links HEALTHY, C3 7/7; M10a: one apply (the 4 host IPv6 addresses) |
 | `evidence/runner-probes.txt` | M0: `nft -j -s`, `ovs-ofctl diff-flows` signs and stats, VXLAN changes in place, `ip -d -j` field names, `ethtool -k` text |
 | `evidence/plan-inventory.txt` | M3 step 0: read-only inventory of every namespace and the C3 area; `ip route show PREFIX` is an exact match; `nft -f` batch all-or-nothing, `flush table` keeping an extra chain, and how nft lists one allowed VNI (throwaway namespace) |
 | `evidence/pipeline-bad-intent.txt` | M1 (step 3 at M3): bad intents rejected at CHECK, live network unchanged |
@@ -316,7 +316,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 | `evidence/render-matches-c3.txt` | M3: the comparison-only flows and nft JSON equal what C3's script wrote, on both VTEPs |
 | `evidence/pipeline-plan.txt` | M3-M4: PLAN on the bootstrap network (0 changes), `plan.json`, the PLAN unit tests (incl. the write commands), PLAN on changed intents, lock, live state unchanged |
 | `evidence/pipeline-apply.txt` | M4: the APPLY rules (fake runner), the route replace probe, two applies that change nothing, `--reviewed`, the guard, live state unchanged |
-| `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL); M10a: 9 PASS, 1 KNOWN-FAIL, incl. the DAD wait, ping6 in each tenant and isolation by MAC |
+| `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL); M10a: 9 PASS, 1 KNOWN-FAIL, incl. the DAD wait, ping6 in each tenant and isolation by MAC; after the merge of `team-c2-c3-integration`: 10 PASS, 0 KNOWN-FAIL |
 | `evidence/pipeline-drift.txt` | M6: DRIFT on the bootstrap network (no drift, no `plan.json`), the DRIFT rules (fake comparison), the live refusals, live state unchanged |
 | `evidence/pipeline-rebuild.txt` | M7 (not re-run at M10a: it clones the pushed commit, and M10a is not pushed), written by `rebuild_from_clone.sh`: a fresh clone from GitHub, the README's rebuild steps (bootstrap, apply, verify, drift, apply again), the clone unchanged; a no-cache image build as a probe |
 | `evidence/plan-hand-changes.txt` | M3-M6, M10a: 16 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`, link up, master, VXLAN re-create; M10a: IPv6 address removed, extra IPv6 address), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |

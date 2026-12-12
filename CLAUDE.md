@@ -14,8 +14,8 @@ network namespaces inside one privileged Docker container (`teras-c2`). Address 
 | C2 | Underlay and tenants | `c2/` | teammate; built |
 | C3 | One job, two ways | `c3/` | teammate; built (access control; Way 2 chosen) |
 | C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M4, M6, M7, M10a built (bootstrap, CHECK, RENDER, PLAN, APPLY, VERIFY, DRIFT, rebuild from a fresh clone, IPv6 tenant-only); `test` stage not started |
-| C5 | Monitoring and one automatic fix | not created | not started |
-| C6 | Security | not created | not started |
+| C5 | Monitoring and one automatic fix | `c5/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
+| C6 | Security | `c6/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
 
 Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). ADRs live in `docs/adr/`.
 There is no root `README.md` yet. `c2/` and `c3/` are read-only for Claude Code (see Group rules).
@@ -53,7 +53,8 @@ docker exec -it teras-c2 sh          # if it already exists: docker start teras-
 apk add --no-cache iproute2 iputils tcpdump bash nftables openvswitch ethtool   # C2 + C3
 apk add --no-cache iperf3 coreutils netcat-openbsd    # only for c3/measure and c3/tests/attack_sport554.sh
 sh c2/setup_underlay.sh && sh c2/setup_overlays.sh    # build; expect 10 namespaces (ip netns list)
-sh c2/tests/test_topology.sh                          # expect PASS 30 (28 while Way 2 is applied)
+sh c2/tests/test_topology.sh                          # expect PASS 30 (28 while Way 2 is applied; with Way 2 run
+                                                      #   IOT_BRIDGE_EXPECTED=ovs-iot sh c2/tests/test_topology.sh -> 30)
 sh c2/tests/check_underlay_health.sh                  # read-only; 4 links HEALTHY
 STATEFUL=1 sh c3/way2-openflow/apply.sh               # apply C3 Way 2 (the chosen implementation)
 sh c3/tests/test_policy.sh                            # expect PASS 7, FAIL 0
@@ -64,7 +65,8 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
 - C4 pipeline: `bash c4/pipeline.sh <stage>` (container `teras-c4`). Run from Git Bash on the host, not inside
   `teras-c2`; `bash c4/bootstrap.sh` creates `teras-c4`. Teammates keep using `teras-c2` for C2/C3.
 - Each test script is one suite with no per-test selector. To check one thing, run its command from the script.
-- Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`".
+- Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`", unless the test is told the
+  bridge: `IOT_BRIDGE_EXPECTED=ovs-iot` (C2, 8681445). C4's VERIFY passes it, so VERIFY has no KNOWN-FAIL any more.
 - `c3/tests/test_policy.sh` is **not read-only**: it briefly creates `rogue` (in r2) and `badvni` (in vtep-a)
   VXLAN devices, then deletes them. `apply.sh` re-runs Way 1, which flushes `c3_underlay` and resets its counters.
 - Namespace state does not survive a container restart. Do not run cleanup while someone else is using the topology.
@@ -97,6 +99,9 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
   variables, provide a `.env.example`, and never commit `.env`.
 - **Evidence is real.** Files in any `evidence/` folder come from real runs on our network. Never invent,
   edit or "tidy" output.
+- **Never run evidence while another Claude Code session is open** (`make_evidence.sh`, `rebuild_from_clone.sh`,
+  `demo_metric_change.sh`, C1's `make_evidence.sh`). On 2026-12-12 a second session started during an evidence run and
+  its scratch folder `%TEMP%\claude\s\...` vanished with the run's terminal log (the evidence files were not hit).
 - **ADRs** go in `docs/adr/`, numbered by component: ADR-001 C1, 002 C2, 003 C3, 004 C4, 005 C5, 006 C6, and
   ADR-007 onwards for extras. Each needs at least two real options, evidence, cost, and what would make us
   change it. Write each one when the decision is made and commit it with the change.

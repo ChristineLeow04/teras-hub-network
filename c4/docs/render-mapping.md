@@ -10,8 +10,9 @@ was run for the draft. Copied from `../c4-design-draft/render-mapping.md` (verba
 - **Area / writer**: **C2 -> C4** = C4 writes the differing object itself; **C3 -> script** = C3's
   `way2-openflow/apply.sh` writes it, called by APPLY with `POLICY_ENV=c4/build/policy.env` when PLAN shows any C3-area
   change; **refuse** = PLAN refuses a change to this field (§6).
-- Until C3 applies `c3-policy-env-override.diff`, the C3 script is called only if the rendered `policy.env` values equal
-  `c3/policy.env`'s; otherwise PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)` (N3).
+- Until C3 applied `c3-policy-env-override.diff` (merged 2026-12-12, 2c179df), the C3 script was called only if the
+  rendered `policy.env` values equal `c3/policy.env`'s; otherwise PLAN refused: `policy change needs
+  c3-policy-env-override.diff (C3)` (N3). Now `C3_POLICY_ENV_SUPPORTED` is `True` and that refusal is not given.
 - RENDER writes to `c4/build/`: `policy.env`, `apply.env`, `routes`, `desired-state.json` (the other C2-area objects
   and the C3 area's expected OVS settings), and the **comparison-only** files `ovs-iot.flows` and
   `nft/<vtep>.c3_underlay.json` (N1; PLAN compares with them, APPLY never writes from them). M3: all built,
@@ -272,7 +273,7 @@ creating it otherwise (the new VXLAN's VNI clashes with the old one). A new devi
 Until C3 applies the diff: a C3-area change is needed (or `vx-iot` is re-created, N12) **and** the rendered `policy.env`
 values differ from `c3/policy.env`'s (same value comparison as `c4/tests/test_render.sh:55`). If the values are equal,
 APPLY calls C3's script as it is. Which branch APPLY takes is set by `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py:80`
-(`False`, flipped in its own commit when C3 merges the diff). `c4/tests/test_render_matches_c3.sh` fails if the setting
+(`True` since C3 merged the diff on 2026-12-12; it was `False` before). `c4/tests/test_render_matches_c3.sh` fails if the setting
 and C3's `apply.sh` disagree about `POLICY_ENV` (P3). Example (TCP 23 added, `c4/evidence/pipeline-plan.txt`): two
 `+ create flow ... tp_dst=23` lines, then the refusal naming `IOT_ALLOWED_TCP_PORTS` with both values.
 

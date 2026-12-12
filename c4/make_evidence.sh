@@ -58,9 +58,9 @@ ev_runner_smoke() {
     run 'docker exec "$C" sh -c "grep \" /workspace\" /proc/mounts | cut -d\" \" -f2,4 | cut -d, -f1"'
     run 'docker exec "$C" sh -c "apk info -v 2>/dev/null | grep -E \"^(iproute2|iputils|tcpdump|bash|nftables|openvswitch|ethtool|iperf3|coreutils|netcat-openbsd|python3|py3-yaml|libyang)-[0-9]\" | sort"'
     echo
-    echo "## 3. C2 checks (expect 10 namespaces; 28/30 with Way 2: the two va-iot0/vb-iot0-in-br-iot checks; 4 links HEALTHY)"
+    echo "## 3. C2 checks (expect 10 namespaces; 30/30 with IOT_BRIDGE_EXPECTED=ovs-iot, as VERIFY runs it; 4 links HEALTHY)"
     run 'docker exec "$C" ip netns list'
-    run 'docker exec "$C" sh c2/tests/test_topology.sh'
+    run 'docker exec -e IOT_BRIDGE_EXPECTED=ovs-iot "$C" sh c2/tests/test_topology.sh'
     run 'docker exec "$C" sh c2/tests/check_underlay_health.sh'
     echo
     echo "## 4. C3 policy test (expect PASS 7, FAIL 0)"

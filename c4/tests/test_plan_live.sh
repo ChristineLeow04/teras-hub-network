@@ -7,9 +7,9 @@
 #      0 unexpected", and c4/build/plan.json written. Then the read-only commands PLAN ran (--show-commands).
 #   2. Changed intents (written into c4/build/test-plan/, rendered there, planned there; never applied):
 #      a. paths swapped (r2 primary 100, r1 backup 200): exactly the 4 VTEP route metrics as "~ update", exit 3.
-#      b. TCP 23 added to building-iot: "+ create flow ... tp_dst=23" on both VTEPs and refused with
-#         "policy change needs c3-policy-env-override.diff (C3)" (C3_POLICY_ENV_SUPPORTED is False), exit 1,
-#         and no plan.json in that folder.
+#      b. TCP 23 added to building-iot: "+ create flow ... tp_dst=23" on both VTEPs, exit 3, and a plan.json in
+#         that folder whose C3 call passes POLICY_ENV=/workspace/c4/build/policy.env (C3_POLICY_ENV_SUPPORTED is True
+#         since C3 merged the diff; before, this was refused with exit 1).
 #      c. implementation nftables (RENDER passes it, PLAN refuses it), exit 1.
 #   3. Lock: while another process in the container holds c4/build/.pipeline.lock, PLAN (in the container) and
 #      pipeline.sh render (throwaway container) each wait 10 s and exit 2.
