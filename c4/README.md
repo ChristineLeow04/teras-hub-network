@@ -1,7 +1,7 @@
 # Teras Hub — C4 A safe change pipeline
 
 Owner: DaoPhang. Plan: [docs/plan/C1-C4-Task-Breakdown.md](../docs/plan/C1-C4-Task-Breakdown.md) (section 5).
-Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3, M4 and M6; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
+Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3, M4, M6 and M10a; field-by-field mapping in [docs/render-mapping.md](docs/render-mapping.md),
 diagram in [docs/diagram.md](docs/diagram.md)).
 Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started),
 [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area),
@@ -10,7 +10,8 @@ Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where t
 Every change to the network goes CHECK -> RENDER -> PLAN -> APPLY -> VERIFY, starting from the intent in
 `c1/intent/teras-hub.yaml`. C4 reads the intent and the YANG module from `c1/`; it never keeps its own copy.
 Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER), **M3** (PLAN, read-only), **M4** (APPLY,
-VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below). Not built yet: the `test` stage.
+VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below), **M10a** (IPv6 for the tenant hosts,
+below). Not built yet: the `test` stage, M10b (the IPv6 underlay).
 
 ## Layout
 
@@ -25,13 +26,14 @@ VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below)
 | `render.py` | RENDER: `build/policy.env`, `apply.env`, `routes` (M2); `desired-state.json`, `ovs-iot.flows`, `nft/<vtep>.c3_underlay.json` (M3) | M2, M3 |
 | `plan.py`, `live.py` | PLAN: compare `c4/build/` with the live network (read-only commands only), print the plan with the exact write commands (M4), write `build/plan.json` | M3, M4 |
 | `apply.py` | APPLY: the committed-intent guard; plan again; run exactly `plan.json`'s commands, then C3's script once; `--reviewed`; stop at the first failure | M4 |
-| `verify.py` | VERIFY: C3's policy test, C2's topology and underlay tests, OVS fail mode / controller / vswitchd, then PLAN last | M4 |
+| `verify.py` | VERIFY: C3's policy test, C2's topology and underlay tests, OVS fail mode / controller / vswitchd; M10a: the IPv6 DAD wait, `test_ipv6_tenants.sh`, `test_isolation.sh`; then PLAN last | M4, M10a |
+| `ipv6.py` | the one text form for IPv6 addresses (Python `ipaddress`, compressed, lower case), used by RENDER and PLAN's live read | M10a |
 | `drift.py` | DRIFT: the committed-intent guard, then PLAN's comparison under the header `DRIFT`; report only (no network write, no `plan.json`) | M6 |
 | `demo_metric_change.sh` | the M4 demo: two real commits (r2 metric 200 -> 250, then its `git revert`), each through plan, apply, verify | M4 |
 | `rebuild_from_clone.sh` | the M7 run: a fresh clone from GitHub, the README's rebuild steps with `CONTAINER=teras-c4-rebuild`, a no-cache image build as a probe; then removes that container and the clone | M7 |
 | `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
-| `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order, ...) | M2-M4 |
-| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6); `run_all.sh` (runs every C1 and C4 suite) | M1-M4, M6 |
+| `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order; M10a: `::1/128`, the IPv6 default prefix length, the DAD wait) | M2-M4, M10a |
+| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6); `test_ipv6_tenants.sh`, `test_isolation.sh`, `tenant_hosts.py` (M10a); `run_all.sh` (runs every C1 and C4 suite) | M1-M4, M6, M10a |
 | `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that) and `pipeline-rebuild.txt` (`rebuild_from_clone.sh` writes that), printing the exact commands | M0-M4, M6 |
 | `proposals/` | diffs and notes for C2 and C3 (never applied by us; DaoPhang sends them) | not yet sent |
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
@@ -47,8 +49,9 @@ and Git. Nothing else is needed on the host: every tool the pipeline uses is in 
 git clone --branch c1-c4 https://github.com/ChristineLeow04/teras-hub-network.git
 cd teras-hub-network
 bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
-bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY: nothing to apply", exit 0
-bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL)"
+bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY OK: 4 C2-area command(s) succeeded.", exit 0
+                                #   (M10a: the 4 host IPv6 addresses; C2's scripts build IPv4 only)
+bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 10 checks passed (1 with KNOWN-FAIL)"
 bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
 bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
 ```
@@ -71,7 +74,7 @@ bash c4/pipeline.sh render           # CHECK, then RENDER into c4/build/
 bash c4/pipeline.sh plan             # CHECK, RENDER, then PLAN against the live network in teras-c4 (read-only)
 bash c4/pipeline.sh apply            # the guard, CHECK, RENDER, then APPLY: plans again and runs the plan's commands
 bash c4/pipeline.sh apply --reviewed # the same, only if the plan equals the c4/build/plan.json you reviewed
-bash c4/pipeline.sh verify           # CHECK, RENDER, then VERIFY: C2/C3 tests, OVS checks, PLAN last
+bash c4/pipeline.sh verify           # CHECK, RENDER, then VERIFY: C2/C3 tests, OVS checks, IPv6 and isolation (M10a), PLAN last
 bash c4/pipeline.sh drift            # the guard, CHECK, RENDER, then DRIFT: committed intent vs live network, report only
 INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check    # a bad intent: exit 1
 bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras-c4 first)
@@ -91,13 +94,13 @@ bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras
 - PLAN, APPLY, VERIFY and DRIFT run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
   `teras-c4` is not running, `pipeline.sh` stops with exit 2 and says to run `bash c4/bootstrap.sh`.
 
-Tests, all from the repo root. To run all 20 C1 and C4 test suites at once:
+Tests, all from the repo root. To run all 22 C1 and C4 test suites at once:
 
 ```sh
 bash c4/tests/run_all.sh                 # needs teras-c4 and a committed c1/; one PASS/FAIL line per suite, then "RUN_ALL: PASS" (exit 0) or "RUN_ALL: FAIL" (exit 1)
 ```
 
-It runs the 5 C1 suites, the 13 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
+It runs the 5 C1 suites, the 15 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
 `pipeline.sh drift`. Each suite passes only on exit 0. The full output goes to `c4/build/run_all.log`. It includes
 `test_plan_drift.sh`, so it changes `teras-c4` by hand and undoes each change. Exit 2: the image or the container is
 missing. Each suite on its own:
@@ -120,6 +123,8 @@ bash c4/tests/test_apply_live.sh         # needs teras-c4 and a committed c1/; w
 bash c4/demo_metric_change.sh            # MAKES TWO COMMITS (r2 metric 250, then git revert); writes its evidence file
 docker run --rm --network none -v "$(pwd -W):/workspace:ro" -w /workspace teras-hub-runner:1 python3 c4/tests/test_drift_rules.py
 bash c4/tests/test_drift_live.sh         # needs teras-c4 and a committed c1/; writes nothing to the network
+docker exec -w /workspace teras-c4 sh c4/tests/test_ipv6_tenants.sh   # M10a: ping6 inside startup and inside research
+docker exec -w /workspace teras-c4 sh c4/tests/test_isolation.sh      # M10a: who answers on the shared addresses (MAC), IPv4 + IPv6
 ```
 
 (In Git Bash, put `MSYS_NO_PATHCONV=1` in front of the `docker run` lines.)
@@ -155,7 +160,7 @@ routes) before and after rejected runs, and the snapshots must be identical.
 | `policy.env` | C3's 7 keys, in `c3/policy.env`'s format: `VTEP_A_IP`/`VTEP_B_IP` = the VTEP addresses, `ALLOWED_VNIS` = `access-policy/allowed-vni`, `IOT_BRIDGE` = the restricted tenant's `bridge`, `IOT_PORT_A`/`B` = its host's `vtep-port` on VTEP A/B, `IOT_ALLOWED_TCP_PORTS` = its TCP `allow` ports. ARP and ICMP get no key: C3 always allows them. |
 | `apply.env` | `IMPLEMENTATION=openflow` or `nftables` from `access-policy/implementation` (default openflow), and `STATEFUL=1` or `0` from `access-policy/stateful` (default true). APPLY reads only files in `c4/build/`, never the intent. |
 | `routes` | `<namespace> <destination> via <gateway> [metric <n>]`. On each VTEP: to the other VTEP's address /32, one route per path, via the path router's address on their link, with the path's metric. On each path router: to each VTEP /32 via that VTEP's address on their link. |
-| `desired-state.json` (M3) | everything else PLAN compares: the namespaces; every interface with its kind, MTU, master and VXLAN `id`/`local`/`remote`/`port`; the addresses (including `127.0.0.1/8` on `lo` and the VTEP /32); `ip_forward` on the path routers; and the C3 area's expected OVS bridge, fail mode `secure`, datapath `netdev`, no controller, ports, and TX checksum off on the IoT hosts. |
+| `desired-state.json` (M3) | everything else PLAN compares: the namespaces; every interface with its kind, MTU, master and VXLAN `id`/`local`/`remote`/`port`; the addresses (including `127.0.0.1/8` on `lo` and the VTEP /32; M10a: `::1/128` on every `lo` and each host's `ipv6-address`/`ipv6-prefix-length`, default 64, in `ipv6.py`'s text form; building-iot has none in the intent); `ip_forward` on the path routers; and the C3 area's expected OVS bridge, fail mode `secure`, datapath `netdev`, no controller, ports, and TX checksum off on the IoT hosts. |
 | `ovs-iot.flows` (M3) | **comparison only**: the flow table C3's `way2-openflow/apply.sh` writes from the same values (`STATEFUL=1`, TCP 554). |
 | `nft/vtep-a.c3_underlay.json`, `nft/vtep-b.c3_underlay.json` (M3) | **comparison only**: the `inet c3_underlay` table C3's batch writes, as `nft -j -s list table` prints it, without `handle` fields. |
 
@@ -200,8 +205,10 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
   and `Plan: N to create, N to update, N to delete, N unexpected.` C3-area lines end in `[C3 area]` (APPLY calls
   C3's `apply.sh` once for those). M4: under each C2-area line, its exact write commands (`      $ ip -n ...`), and
   the C3 call when one is needed. On the network bootstrap built: 120 resources unchanged, 0 of everything, exit 0.
+  M10a: 134 resources; on a freshly bootstrapped network the first PLAN shows the 4 host IPv6 addresses as `+ create`.
 - Deleted only if owned by name: routes to a VTEP /32 in the VTEPs and routers, addresses on the interfaces the intent
-  names (on `lo`, C4 owns only `127.0.0.1/8` and the VTEP /32: missing ones are created, others are unexpected), and in
+  names (on `lo`, C4 owns only `127.0.0.1/8`, `::1/128` (M10a) and the VTEP /32: missing ones are created, others are
+  unexpected), and in
   the C3 area the extra flows,
   extra rules in chain `input` and the Way 1 `netdev c3_iot` table (C3's script removes those). Everything else that
   is not in the intent (extra devices, addresses on other interfaces, chains, OVS ports, tables, namespaces) is
@@ -250,7 +257,18 @@ C3-area change. It derives nothing itself.
 
 `bash c4/pipeline.sh verify` runs C3's `test_policy.sh` (7/0), C2's `test_topology.sh` (28/30 with the two Way 2
 failures as KNOWN-FAIL), C2's `check_underlay_health.sh` (4 HEALTHY), fail mode `secure`, no controller, and
-`ovs-vswitchd` answering on both VTEPs, then PLAN last (must be empty). Exit 0 pass, 1 fail.
+`ovs-vswitchd` answering on both VTEPs; M10a: waits until no IPv6 address is `tentative` (at most 10 s; no `nodad`,
+so APPLY's IPv6 addresses go through duplicate address detection, about 2 s), then `tests/test_ipv6_tenants.sh` (ping6
+inside startup and inside research, 4/0) and `tests/test_isolation.sh` (8/0); then PLAN last (must be empty). Exit 0
+pass, 1 fail.
+
+`tests/test_isolation.sh` (M10a): startup and research use the same addresses, so a ping that works proves nothing.
+For each shared address (IPv4 and IPv6, both directions), it runs tcpdump on the sender's interface while pinging and
+passes only if every echo reply came from the own tenant's host, by source MAC (and that MAC differs from the twin's in
+the other tenant). Before M10a no test showed this isolation, not even for IPv4.
+
+IPv6 at M10a is tenant-only (DESIGN.md §14): host addresses and `::1`. PLAN reads IPv6 addresses (`ip -6 -j addr show`,
+`fe80::` skipped) but no IPv6 routes, so a hand-added IPv6 route is not detected yet (M10b).
 
 Tests: `tests/test_apply_rules.py` (fake runner, no network: the guard, the commands in order, stop at the first failure,
 the policy check, `--reviewed`); `tests/test_apply_live.sh` (two applies on the converged network change nothing,
@@ -258,7 +276,8 @@ the policy check, `--reviewed`); `tests/test_apply_live.sh` (two applies on the 
 replaces, in a throwaway container); `tests/test_plan_drift.sh` (each hand change undone by one `apply`, then PLAN empty
 and VERIFY; case 5, an extra nft chain, is never deleted by APPLY: the test checks that, then removes it as cleanup;
 M6: cases 6-14 run the bridge, VXLAN (create and re-create), address (create and delete), MTU, link up, master and
-`ip_forward` commands live);
+`ip_forward` commands live; M10a: cases 15-16, a host IPv6 address removed and an extra IPv6 address, each followed by a
+second apply that must have nothing to apply);
 `demo_metric_change.sh` (r2 200 -> 250 and back with `git revert`, real commits).
 
 ## DRIFT (M6)
@@ -288,7 +307,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 
 | File | Shows |
 |---|---|
-| `evidence/runner-smoke.txt` | M0: bootstrap, container settings, 10 namespaces, C2 tests 28/30 (Way 2), 4 links HEALTHY, C3 7/7 |
+| `evidence/runner-smoke.txt` | M0: bootstrap, container settings, 10 namespaces, C2 tests 28/30 (Way 2), 4 links HEALTHY, C3 7/7; M10a: one apply (the 4 host IPv6 addresses) |
 | `evidence/runner-probes.txt` | M0: `nft -j -s`, `ovs-ofctl diff-flows` signs and stats, VXLAN changes in place, `ip -d -j` field names, `ethtool -k` text |
 | `evidence/plan-inventory.txt` | M3 step 0: read-only inventory of every namespace and the C3 area; `ip route show PREFIX` is an exact match; `nft -f` batch all-or-nothing, `flush table` keeping an extra chain, and how nft lists one allowed VNI (throwaway namespace) |
 | `evidence/pipeline-bad-intent.txt` | M1 (step 3 at M3): bad intents rejected at CHECK, live network unchanged |
@@ -296,16 +315,17 @@ its output and exit code. Each file also records the date, the commit, any uncom
 | `evidence/render-matches-c3.txt` | M3: the comparison-only flows and nft JSON equal what C3's script wrote, on both VTEPs |
 | `evidence/pipeline-plan.txt` | M3-M4: PLAN on the bootstrap network (0 changes), `plan.json`, the PLAN unit tests (incl. the write commands), PLAN on changed intents, lock, live state unchanged |
 | `evidence/pipeline-apply.txt` | M4: the APPLY rules (fake runner), the route replace probe, two applies that change nothing, `--reviewed`, the guard, live state unchanged |
-| `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL) |
+| `evidence/pipeline-verify.txt` | M4: VERIFY on the bootstrap network (6 PASS, 1 KNOWN-FAIL); M10a: 9 PASS, 1 KNOWN-FAIL, incl. the DAD wait, ping6 in each tenant and isolation by MAC |
 | `evidence/pipeline-drift.txt` | M6: DRIFT on the bootstrap network (no drift, no `plan.json`), the DRIFT rules (fake comparison), the live refusals, live state unchanged |
-| `evidence/pipeline-rebuild.txt` | M7, written by `rebuild_from_clone.sh`: a fresh clone from GitHub, the README's rebuild steps (bootstrap, apply, verify, drift, apply again), the clone unchanged; a no-cache image build as a probe |
-| `evidence/plan-hand-changes.txt` | M3-M6: 14 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`, link up, master, VXLAN re-create), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
+| `evidence/pipeline-rebuild.txt` | M7 (not re-run at M10a: it clones the pushed commit, and M10a is not pushed), written by `rebuild_from_clone.sh`: a fresh clone from GitHub, the README's rebuild steps (bootstrap, apply, verify, drift, apply again), the clone unchanged; a no-cache image build as a probe |
+| `evidence/plan-hand-changes.txt` | M3-M6, M10a: 16 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`, link up, master, VXLAN re-create; M10a: IPv6 address removed, extra IPv6 address), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
 | `evidence/pipeline-metric-change.txt` | M4, written by `demo_metric_change.sh`: r2 200 -> 250 through plan, `apply --reviewed`, verify, a second apply; then `git revert`, apply, verify, a second apply |
 
 ## AI use
 
-Claude Code (Anthropic) wrote the C4 M0-M4, M6 and M7 scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`,
+Claude Code (Anthropic) wrote the C4 M0-M4, M6, M7 and M10a scripts, tests, `make_evidence.sh`, `demo_metric_change.sh`,
 `rebuild_from_clone.sh`, `tests/run_all.sh`, the ADR-004, ADR-008 and ADR-009 drafts, `proposals/root-readme-rebuild.md` and the M3-M7
-updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
+and M10a updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
 demo (its two "demo:" commits) and every evidence command in Docker on this machine.
-DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers) and reviews the code.
+DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers, the IPv6 answers of
+2026-12-12) and reviews the code.
