@@ -219,7 +219,8 @@ def tx_on(live): live["tx_checksum"][("iot-b", "iot-b0")] = "on"
 expect("TX checksum on", run(tx_on), ["~ update tx-checksum iot-b/iot-b0  on -> off   [C3 area]"])
 
 def addrs(live):
-    live["addresses"]["research-a"] = [(d, a) for d, a in live["addresses"]["research-a"] if d != "rs-a0"]
+    live["addresses"]["research-a"] = [(d, a) for d, a in live["addresses"]["research-a"]
+                                       if (d, a) != ("rs-a0", "10.62.10.11/24")]   # M10a: the IPv4 address only
     live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))         # on an interface the intent names: owned
     live["addresses"]["vtep-b"].append(("br-st", "192.0.2.1/24"))     # a bridge the intent names: owned
     live["addresses"]["vtep-a"].append(("lo", "10.62.255.99/32"))     # lo is not named by the intent
@@ -326,7 +327,8 @@ expect_writes("commands: link mtu, master, up (C2 area); the IoT port's master i
 def mixed(live):                                                   # one of each step, in a scrambled order
     live["routes"]["r1"] = [r for r in live["routes"]["r1"] if r["dst"] != "10.62.255.1/32"]
     live["addresses"]["r1"].append(("r1-a", "10.62.0.99/30"))
-    live["addresses"]["research-a"] = [(x, a) for x, a in live["addresses"]["research-a"] if x != "rs-a0"]
+    live["addresses"]["research-a"] = [(x, a) for x, a in live["addresses"]["research-a"]
+                                       if (x, a) != ("rs-a0", "10.62.10.11/24")]   # M10a: the IPv4 address only
     live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
     del live["links"]["vtep-b"]["br-rs"]
     live["links"]["vtep-b"]["vb-rs0"]["master"] = None
@@ -380,6 +382,131 @@ report(any("apply.env has no STATEFUL" in r for r in p.refusals), "commands: no 
        " || ".join(p.refusals) or "not refused")
 expect_writes("commands: unexpected objects only = no command, no C3 call", run(extra_chain), [])
 
+# 9b. M10a: IPv6 for tenant hosts (CLAUDE.md "IPv6 dual-stack", tenant-only half).
+import render as R                  # noqa: E402
+desired6 = BASE[0]
+v6 = sorted((a["ns"], a["dev"], a["address"]) for a in desired6["addresses"] if ":" in a["address"])
+want6 = sorted([(ns, "lo", "::1/128") for ns in desired6["namespaces"]] +
+               [("startup-a", "st-a0", "fd00:4962:10::11/64"), ("startup-b", "st-b0", "fd00:4962:10::12/64"),
+                ("research-a", "rs-a0", "fd00:4962:10::11/64"), ("research-b", "rs-b0", "fd00:4962:10::12/64")])
+report(v6 == want6, "M10a desired-state: ::1/128 on every lo, IPv6 on the startup and research hosts, none on IoT",
+       f"{len(v6)} IPv6 addresses: " + ", ".join(f"{n}/{d} {a}" for n, d, a in v6 if d != "lo"))
+
+odd = copy.deepcopy(INTENT)                 # the same addresses in other text forms (as good-ipv6-text-forms.yaml)
+for t in odd["tenants"]["tenant"]:
+    for h in t["host"]:
+        if h.get("ipv6-address") == "fd00:4962:10::11":
+            h["ipv6-address"] = "FD00:4962:10::11"
+        elif h.get("ipv6-address") == "fd00:4962:10::12":
+            h["ipv6-address"] = "Fd00:4962:0010:0000:0000:0000:0000:0012"
+report(R.render_desired_state(odd)["addresses"] == desired6["addresses"], "M10a canonical text: upper case and "
+       "unshortened IPv6 in the intent render the same as the short lower-case form", "desired-state addresses equal")
+
+def no_v6(live):
+    live["addresses"]["startup-a"] = [(d, a) for d, a in live["addresses"]["startup-a"] if a != "fd00:4962:10::11/64"]
+p6 = run(no_v6)
+expect("M10a host IPv6 missing = create", p6, ["+ create address startup-a/st-a0  fd00:4962:10::11/64"])
+expect_writes("M10a commands: IPv6 create = addr replace only (no IPv4 address, no route)", p6,
+              ["ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0"])
+
+def extra_v6(live):
+    live["addresses"]["startup-a"].append(("st-a0", "fd00:4962:10::99/64"))
+p6 = run(extra_v6)
+expect("M10a extra IPv6 on a host interface = delete", p6, ["- delete address startup-a/st-a0  fd00:4962:10::99/64"])
+expect_writes("M10a commands: IPv6 delete = addr del only (no IPv4 address, no route)", p6,
+              ["ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0"])
+
+def v6_on_iot(live):                      # building-iot has no IPv6 in the intent
+    live["addresses"]["iot-a"].append(("iot-a0", "fd00:4962:30::11/64"))
+expect("M10a IPv6 on an IoT host (none in the intent) = delete", run(v6_on_iot),
+       ["- delete address iot-a/iot-a0  fd00:4962:30::11/64"])
+
+def no_lo6(live):
+    live["addresses"]["r2"] = [(d, a) for d, a in live["addresses"]["r2"] if a != "::1/128"]
+expect("M10a ::1/128 missing from lo = create", run(no_lo6), ["+ create address r2/lo  ::1/128"])
+
+def extra_lo6(live):
+    live["addresses"]["vtep-a"].append(("lo", "fd00:4962:ff::1/128"))
+expect("M10a another IPv6 on lo = unexpected (M10b adds the VTEP loopback)", run(extra_lo6),
+       ["! unexpected address vtep-a/lo  fd00:4962:ff::1/128 (not managed; not deleted)"])
+
+def v4_and_v6(live):                       # an IPv4 change and an IPv6 change on the same interface
+    live["addresses"]["research-a"] = [(d, a) for d, a in live["addresses"]["research-a"]
+                                       if a != "fd00:4962:10::11/64"]
+    live["addresses"]["research-a"].append(("rs-a0", "10.62.10.99/24"))
+expect_writes("M10a IPv4 and IPv6 on one interface: each is its own action (the IPv6 create does not touch IPv4)",
+              run(v4_and_v6), ["ip -n research-a addr replace fd00:4962:10::11/64 dev rs-a0",
+                               "ip -n research-a addr del 10.62.10.99/24 dev rs-a0"])
+
+# live.read_addresses() on real "ip -j" output (shapes from M10a step 0): IPv4 unchanged, fe80:: skipped, ::1 kept,
+# a tentative address listed, IPv6 in c4/ipv6.py's text form.
+SAMPLE = {
+    ("-4",): [{"ifname": "lo", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host"}]},
+              {"ifname": "st-a0", "addr_info": [{"family": "inet", "local": "10.62.10.11", "prefixlen": 24,
+                                                 "scope": "global"}]}],
+    ("-6",): [{"ifname": "lo", "addr_info": [{"family": "inet6", "local": "::1", "prefixlen": 128, "scope": "host",
+                                              "protocol": "kernel_lo"}]},
+              {"ifname": "st-a0", "addr_info": [
+                  {"family": "inet6", "local": "fd00:4962:10::11", "prefixlen": 64, "scope": "global",
+                   "tentative": True},
+                  {"family": "inet6", "local": "fd00:4962:10:0:0:0:0:99", "prefixlen": 64, "scope": "global"},
+                  {"family": "inet6", "local": "fe80::8051:42ff:feae:da27", "prefixlen": 64, "scope": "link",
+                   "protocol": "kernel_ll"}]}],
+}
+seen = []
+real_json = L._json
+L._json = lambda argv, vtep=None: (seen.append(argv), SAMPLE[(argv[3],)])[1]
+try:
+    got = L.read_addresses("startup-a")
+finally:
+    L._json = real_json
+want = [("lo", "127.0.0.1/8"), ("st-a0", "10.62.10.11/24"), ("lo", "::1/128"), ("st-a0", "fd00:4962:10::11/64"),
+        ("st-a0", "fd00:4962:10::99/64")]
+report(got == want and seen == [["ip", "-n", "startup-a", "-4", "-j", "addr", "show"],
+                                ["ip", "-n", "startup-a", "-6", "-j", "addr", "show"]],
+       "M10a live.read_addresses: IPv4 read as before; IPv6 read with -6, fe80:: skipped, ::1 kept, tentative listed, "
+       "text form canonical", f"{got}; commands: {[' '.join(a) for a in seen]}")
+
+# VERIFY's DAD wait (c4/verify.py check_dad), with "ip -6 -j addr show" and the clock mocked: live, CHECK and RENDER
+# take longer than DAD (about 2 s, M10a step 0), so on the real network the wait finds nothing tentative.
+import json as _json                # noqa: E402
+import tempfile                     # noqa: E402
+import types                        # noqa: E402
+import verify as V                  # noqa: E402
+
+def dad_run(states, wait=10):
+    """states: one list of addr_info flags per poll, for one address on startup-a/st-a0. Returns (result, polls)."""
+    polls = []
+    clock = [0.0]
+    def fake_run(argv, capture_output, text):
+        flags = states[min(len(polls) // 2, len(states) - 1)]       # 2 namespaces read per poll
+        polls.append(argv)
+        info = dict({"family": "inet6", "local": "fd00:4962:10::11", "prefixlen": 64, "scope": "global"}, **flags)
+        out = [{"ifname": "st-a0", "addr_info": [info]}] if argv[2] == "startup-a" else []
+        return types.SimpleNamespace(returncode=0, stdout=_json.dumps(out), stderr="")
+    real = (V.subprocess.run, V.time.sleep, V.time.monotonic, K.DAD_WAIT_SECONDS)
+    V.subprocess.run = fake_run
+    V.time.sleep = lambda s: clock.__setitem__(0, clock[0] + s)
+    V.time.monotonic = lambda: clock[0]
+    K.DAD_WAIT_SECONDS = wait
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "desired-state.json"), "w") as f:
+                _json.dump({"namespaces": ["startup-a", "startup-b"]}, f)
+            return V.check_dad(d), len(polls)
+    finally:
+        V.subprocess.run, V.time.sleep, V.time.monotonic, K.DAD_WAIT_SECONDS = real
+
+r, n = dad_run([{"tentative": True}] * 4 + [{}])
+report(r[0] == "PASS" and "waited 2.0 s" in r[1] and n == 10, "M10a VERIFY DAD: tentative for 2 s, then done = PASS",
+       f"{r}; {n} reads (5 polls x 2 namespaces)")
+r, n = dad_run([{"tentative": True}], wait=3)
+report(r[0] == "FAIL" and "not finished after 3 s" in r[1] and "startup-a/st-a0 fd00:4962:10::11/64" in r[1],
+       "M10a VERIFY DAD: still tentative at the timeout = FAIL naming the address", f"{r}")
+r, n = dad_run([{"tentative": True, "dadfailed": True}])
+report(r[0] == "FAIL" and "DAD failed" in r[1] and n == 2, "M10a VERIFY DAD: dadfailed = FAIL at once (no wait)",
+       f"{r}; {n} reads")
+
 # 9. live.py: nft JSON is compared without metainfo and handles.
 raw = [{"metainfo": {"version": "1.0.9"}}] + [
     {k: dict(body, handle=i + 1)} for i, o in enumerate(BASE[2]["vtep-a"]) for k, body in o.items()]
@@ -388,7 +515,8 @@ report(L._strip_nft(raw) == BASE[2]["vtep-a"], "nft JSON: metainfo and handles s
 
 # 10. live.py refuses every command that is not on the read-only list.
 reads = [["ip", "netns", "list"], ["ip", "-n", "vtep-a", "-d", "-j", "link", "show"],
-         ["ip", "-n", "r1", "-4", "-j", "addr", "show"], ["ip", "-n", "r1", "-j", "route", "show"],
+         ["ip", "-n", "r1", "-4", "-j", "addr", "show"], ["ip", "-n", "r1", "-6", "-j", "addr", "show"],
+         ["ip", "-n", "r1", "-j", "route", "show"],
          ["ip", "netns", "exec", "vtep-a", "nft", "-j", "list", "tables"],
          ["ip", "netns", "exec", "vtep-a", "nft", "-j", "-s", "list", "table", "inet", "c3_underlay"],
          ["ip", "netns", "exec", "iot-a", "ethtool", "-k", "iot-a0"],
@@ -400,6 +528,8 @@ reads = [["ip", "netns", "list"], ["ip", "-n", "vtep-a", "-d", "-j", "link", "sh
 writes = [["ip", "-n", "vtep-a", "route", "replace", "10.62.255.2/32", "via", "10.62.0.10"],
           ["ip", "-n", "vtep-a", "link", "set", "vx-st", "down"], ["ip", "netns", "add", "x"],
           ["ip", "-n", "vtep-a", "addr", "add", "10.0.0.1/24", "dev", "lo"],
+          ["ip", "-n", "startup-a", "-6", "addr", "add", "fd00:4962:10::99/64", "dev", "st-a0"],
+          ["ip", "-n", "startup-a", "-6", "addr", "del", "fd00:4962:10::11/64", "dev", "st-a0"],
           ["ip", "netns", "exec", "vtep-a", "nft", "-f", "/tmp/x.nft"],
           ["ip", "netns", "exec", "vtep-a", "nft", "flush", "table", "inet", "c3_underlay"],
           ["ip", "netns", "exec", "iot-a", "ethtool", "-K", "iot-a0", "tx", "off"],

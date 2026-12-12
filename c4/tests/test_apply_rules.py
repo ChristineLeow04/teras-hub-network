@@ -101,7 +101,8 @@ report(ok and fake.calls == [(["sh", "c3/way2-openflow/apply.sh"], {"STATEFUL": 
 def mixed(live):
     live["routes"]["r1"] = [r for r in live["routes"]["r1"] if r["dst"] != "10.62.255.1/32"]
     live["sysctls"][("r2", "net.ipv4.ip_forward")] = "0"
-    live["addresses"]["research-a"] = [(x, a) for x, a in live["addresses"]["research-a"] if x != "rs-a0"]
+    live["addresses"]["research-a"] = [(x, a) for x, a in live["addresses"]["research-a"]
+                                       if (x, a) != ("rs-a0", "10.62.10.11/24")]   # M10a: the IPv4 address only
     live["ovs"]["vtep-a"]["fail_mode"] = "standalone"
 
 
