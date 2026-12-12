@@ -46,5 +46,5 @@ The hook checks selected patterns. Each clone must enable it locally.
 
 
 
-Decision record: \[ADR-010](../docs/adr/ADR-010-c6-credential-check.md).
+Decision record: \[ADR-006](../docs/adr/ADR-006-c6-credential-check.md).
 
