@@ -4,7 +4,7 @@
 # so running it twice leaves exactly the same rules (no duplicates).
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/../policy.env"
+. "${POLICY_ENV:-$HERE/../policy.env}"
 
 # "1001 1002 1003" -> "1001, 1002, 1003" for an nft set
 vni_set=$(echo "$ALLOWED_VNIS" | sed 's/ /, /g')

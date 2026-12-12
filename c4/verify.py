@@ -74,7 +74,8 @@ def check_policy(build):
 
 
 def check_topology():
-    rc, out = sh(["sh", "c2/tests/test_topology.sh"])
+    rc, out = sh(["sh", "c2/tests/test_topology.sh"],
+                 {"IOT_BRIDGE_EXPECTED": "ovs-iot"})
     fails = re.findall(r"^\[FAIL\] (.*)$", out, re.M)
     passes = len(re.findall(r"^\[PASS\] ", out, re.M))
     other = [f for f in fails if f not in KNOWN_FAILS]

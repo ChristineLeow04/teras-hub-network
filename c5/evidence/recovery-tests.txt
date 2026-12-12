@@ -1,0 +1,19 @@
+1. Single missing R1 route
+
+Plan: 1 to create, 0 to update, 0 to delete, 0 unexpected.
+C5: Plan contains only the approved R1 route repair.
+VERIFY OK (exit 0): 7 checks passed (1 with KNOWN-FAIL).
+5 packets transmitted, 5 received, 0% packet loss, time 4183ms
+C5: Repair verified. Start-up connectivity restored.
+
+2. Healthy rerun
+
+R1 healthy links: 2 / 2
+R2 healthy links: 2 / 2
+Start-up network: 0% packet loss
+C5: No repair requested.
+
+3. Two missing routes
+
+Plan: 2 to create, 0 to update, 0 to delete, 0 unexpected.
+C5: Plan is outside the allowed repair. Automatic repair stopped.

@@ -93,7 +93,8 @@ def standalone(live): live["ovs"]["vtep-b"]["fail_mode"] = "standalone"
 
 rec = record_of(run(standalone))
 ok, fake, lines = run_execute(rec)
-report(ok and fake.calls == [(["sh", "c3/way2-openflow/apply.sh"], {"STATEFUL": "1"})],
+report(ok and fake.calls == [(["sh", "c3/way2-openflow/apply.sh"],
+                             {"STATEFUL": "1", "POLICY_ENV": "/workspace/c4/build/policy.env"})],
        "execute: C3-area change = only C3's script, once, with STATEFUL from apply.env",
        " | ".join(P.command_text(*c) for c in fake.calls))
 
@@ -112,7 +113,7 @@ texts = [P.command_text(c[0], c[1]) for c in fake.calls]
 report(ok and texts == ["ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1",
                         "ip -n research-a addr replace 10.62.10.11/24 dev rs-a0",
                         "ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1",
-                        "STATEFUL=1 sh c3/way2-openflow/apply.sh"],
+                        "STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh"],
        "execute: C2 commands in write order, C3's script last", " | ".join(texts))
 
 edited = copy.deepcopy(rec)
@@ -131,7 +132,7 @@ report(not ok and len(fake.calls) == 2
        and "  exit: 2" in text and "  stderr: RTNETLINK answers: File exists" in text
        and "Applied (1):\n  ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1" in text
        and "Not applied (2):\n  ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1\n"
-           "  STATEFUL=1 sh c3/way2-openflow/apply.sh" in text
+           "  STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh" in text
        and "No rollback" in text,
        "failure at command 2: stops; 1 applied, the failed one, 2 not applied (incl. C3's script)",
        f"{len(fake.calls)} commands run")

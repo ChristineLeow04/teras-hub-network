@@ -135,7 +135,7 @@ hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <
     show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
     cmds=$(printf '%s\n' "$aout" | sed -n '/^-- APPLY: [0-9]/,$ s/^  + //p')   # every write command APPLY ran, in order
     c2n=$(printf '%s\n' "$aout" | grep -E '^  \+ ip ' | grep -c .)
-    c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] sh c3/way2-openflow/apply.sh$' && echo yes || echo no)
+    c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] POLICY_ENV=/workspace/c4/build/policy\.env sh c3/way2-openflow/apply\.sh$' && echo yes || echo no)
     if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; else ran="none"; fi
     echo "  apply exit $arc; ran: $c2n C2-area command(s), C3's script: $c3"
     fixed=no; fb=no; clean=-
