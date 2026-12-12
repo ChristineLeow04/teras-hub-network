@@ -277,7 +277,8 @@ replaces, in a throwaway container); `tests/test_plan_drift.sh` (each hand chang
 and VERIFY; case 5, an extra nft chain, is never deleted by APPLY: the test checks that, then removes it as cleanup;
 M6: cases 6-14 run the bridge, VXLAN (create and re-create), address (create and delete), MTU, link up, master and
 `ip_forward` commands live; M10a: cases 15-16, a host IPv6 address removed and an extra IPv6 address, each followed by a
-second apply that must have nothing to apply);
+second apply that must have nothing to apply; case 17, VERIFY's DAD wait live: an extra IPv6 address, then the wait
+straight away, which must wait > 0 s and pass; one apply deletes the address);
 `demo_metric_change.sh` (r2 200 -> 250 and back with `git revert`, real commits).
 
 ## DRIFT (M6)

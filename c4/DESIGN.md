@@ -516,7 +516,7 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 | `c4/tests/test_render_live.sh` (exists, [T1]) | rendered `routes` equal the live routes (read-only) | `c4/evidence/pipeline-render.txt` |
 | `c4/tests/test_plan_rules.py` (M3-M4, built; 55/0; M10a: 69/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line (incl. owned addresses, the VTEP /32 on `lo`, and a changed nft rule's create/delete pair); each refusal (incl. a VXLAN or bridge rename); M4: the write commands, their order, the C3 call (§6.5); the read-only command list | `c4/evidence/pipeline-plan.txt` |
 | `c4/tests/test_plan_live.sh` (M3, built; 8/0) | PLAN on `teras-c4`, read-only: real intent 0 changes; paths swapped = 4 route updates; TCP 23 = 2 flow creates and refused (N3); `nftables` refused; lock held in `teras-c4` = PLAN and `pipeline.sh render` (throwaway container) each exit 2 after 10 s; no container = exit 2; live state identical before and after | `c4/evidence/pipeline-plan.txt` |
-| `c4/tests/test_plan_drift.sh` (M3-M6, built) | the 5 hand changes of plan §5.8 are detected (§8); M4: each undone by one `apply`, then PLAN empty and VERIFY; M6: detected by `drift`, plus cases 6-10 (C2-area write commands live); M10a: cases 15 (a host IPv6 address removed) and 16 (an extra IPv6 address), each followed by a second `apply` that must have nothing to apply | `c4/evidence/plan-hand-changes.txt` |
+| `c4/tests/test_plan_drift.sh` (M3-M6, built) | the 5 hand changes of plan §5.8 are detected (§8); M4: each undone by one `apply`, then PLAN empty and VERIFY; M6: detected by `drift`, plus cases 6-10 (C2-area write commands live); M10a: cases 15 (a host IPv6 address removed) and 16 (an extra IPv6 address), each followed by a second `apply` that must have nothing to apply; after M10a: case 17, VERIFY's DAD wait live (an extra IPv6 address, then `verify.check_dad` at once: it must wait > 0 s, then pass; one `apply` deletes the address) | `c4/evidence/plan-hand-changes.txt` |
 | `c4/tests/test_drift_rules.py`, `test_drift_live.sh` (M6) | DRIFT (§8) | `c4/evidence/pipeline-drift.txt` |
 | `c4/tests/test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `c4/demo_metric_change.sh` (M4) | APPLY (§6.5) | `pipeline-apply.txt`, `pipeline-metric-change.txt` |
 
@@ -744,7 +744,8 @@ The rules are in `CLAUDE.md` "IPv6 dual-stack"; the schema side is C1's M9a (`c1
 - **VERIFY** waits until no IPv6 address is `tentative` (check 7, at most `constants.DAD_WAIT_SECONDS` = 10 s, with the
   addresses still tentative named in the failure), then pings IPv6 inside each tenant (check 8) and proves isolation
   by MAC (check 9). On the live network CHECK and RENDER take longer than DAD, so the wait usually finds nothing; the
-  waiting, timeout and `dadfailed` paths are tested on data in `test_plan_rules.py`.
+  waiting, timeout and `dadfailed` paths are tested on data in `test_plan_rules.py`, and the waiting path also live in
+  `test_plan_drift.sh` case 17 (an extra IPv6 address, then the same `check_dad` straight away: it waits > 0 s, then passes).
 - **Bootstrap:** C2's scripts build IPv4 only, so after `bash c4/bootstrap.sh` one `bash c4/pipeline.sh apply` adds the
   4 host IPv6 addresses (the README's rebuild steps already run it; `make_evidence.sh` runner-smoke and the bootstrap
   fallback of `test_plan_drift.sh` run it too).
