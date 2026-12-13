@@ -24,6 +24,9 @@ Rules (design review 2026-12-06):
     - The nft peer comes from accept-vxlan-from: more than one address is refused, and each VTEP must
       accept exactly the other VTEP's address (the two must agree). C3 writes the peer as the other
       VTEP's *_IP, so this check is what makes that equivalent to the intent.
+    - A VTEP with an IPv6 value in its address fields (constants.VTEP_ADDRESS_FIELDS) or in accept-vxlan-from is
+      refused until M10b: the nft file keeps C3's "VXLAN over IPv6 not in use" rule, which is right only while
+      policy.env has no VTEP_*_IP6 (ADR-011).
     - VTEP routes: destination = the other VTEP's address /32, one route per path, via the path router's
       address on the link between this VTEP and that router, with the path's metric.
       Router routes: on each path router, to each VTEP's address /32, via that VTEP's address on their link
@@ -76,6 +79,15 @@ def _vteps(data):
     a, b = vteps
     for this, other in ((a, b), (b, a)):
         peers = _list(this.get("accept-vxlan-from"))
+        # ADR-011 stage 1: the nft file always has C3's "VXLAN over IPv6 not in use" rule, because policy.env has no
+        # VTEP_A_IP6/VTEP_B_IP6. Until M10b renders both, refuse an IPv6 value in the VTEP's underlay address fields,
+        # by exact name (K.VTEP_ADDRESS_FIELDS), or in accept-vxlan-from. Tenant host IPv6 (M9a) is not under a VTEP.
+        v6 = [f"{f} {this[f]}" for f in K.VTEP_ADDRESS_FIELDS if ":" in str(this.get(f) or "")]
+        v6 += [f"accept-vxlan-from {p}" for p in peers if ":" in str(p)]
+        if v6:
+            raise RenderRefused(f"VTEP {this['name']} has IPv6 ({', '.join(v6)}): RENDER does not render VTEP IPv6 "
+                                f"yet (M10b). policy.env has no VTEP_A_IP6/VTEP_B_IP6 and the nft file keeps "
+                                f"\"{K.NFT_V6_OFF_COMMENT}\" (ADR-011 stage 1); render both first")
         if len(peers) != 1:
             raise RenderRefused(f"VTEP {this['name']}: accept-vxlan-from must have exactly one address "
                                 f"(C3's nft rule takes one peer), it has {len(peers)}: {', '.join(peers)}")
@@ -300,6 +312,9 @@ def render_nft(data):
             (K.NFT_PEER_COMMENT, [dport, {"match": {"op": "!=", "left": {"payload": {"protocol": "ip",
                                                                                    "field": "saddr"}},
                                                      "right": peer}}]),
+            # The intent has no IPv6 VTEP addresses yet, so C3 drops all VXLAN that arrives over IPv6.
+            (K.NFT_V6_OFF_COMMENT, [dport, {"match": {"op": "==", "left": {"meta": {"key": "nfproto"}},
+                                                       "right": "ipv6"}}]),
             (K.NFT_VNI_COMMENT, [dport, {"match": {"op": "!=", "left": {"payload": dict(K.NFT_VNI_PAYLOAD)},
                                                     "right": vnis[0] if len(vnis) == 1 else {"set": vnis}}}]),
         ]

@@ -41,6 +41,12 @@ OVS_DATAPATH_DEVICE = "ovs-netdev"      # tun device the userspace datapath crea
 NFT_UNDERLAY_CHAIN = "input"            # "chain input { type filter hook input priority 0; policy accept; }"
 NFT_UNDERLAY_CHAIN_SPEC = {"type": "filter", "hook": "input", "prio": 0, "policy": "accept"}   # way1:20-21
 NFT_PEER_COMMENT = "c3: VXLAN from unknown VTEP"   # way1-nftables/apply.sh:23
+NFT_V6_OFF_COMMENT = "c3: VXLAN over IPv6 not in use"   # way1-nftables/apply.sh vxlan6_rule (VTEP_*_IP6 unset)
+                                                        # ADR-011 stage 1; render._vteps() refuses VTEP IPv6 until M10b
+# The VTEP underlay address fields render._vteps() checks for an IPv6 value (with accept-vxlan-from), by exact name.
+# "address" is the only one in the YANG today (group-ipv4, teras-hub-intent.yang:153-158); "ipv6-address" is the name
+# the host list uses for IPv6 (:341), kept here for M9b. If M9b names the VTEP's IPv6 leaf differently, add it here.
+VTEP_ADDRESS_FIELDS = ("address", "ipv6-address")
 NFT_VNI_COMMENT = "c3: unknown VNI"                # way1-nftables/apply.sh:26
 NFT_VNI_PAYLOAD = {"base": "th", "offset": 96, "len": 24}   # "@th,96,24" (way1:24-26)
 
@@ -56,21 +62,31 @@ C3_IOT_HOST_INTERFACE = "{host}0"       # "ethtool -K ${host}0 tx off" (way2:76)
 # c4/build/ovs-iot.flows from it, PLAN compares the switch with that file, APPLY never writes from it.
 # {port} is each IOT_ALLOWED_TCP_PORTS value, in policy.env order. If C3 changes apply.sh, change these too:
 # c4/tests/test_render_matches_c3.sh fails until they agree.
-C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh:22-33)
-    ("table=0,priority=100,ip,actions=ct(table=1)",
+C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh, ADR-011: IPv6 too)
+    ("table=0,priority=110,icmp6,icmp_type=133,actions=NORMAL",   # IPv6 neighbour discovery, before ct
+     "table=0,priority=110,icmp6,icmp_type=134,actions=NORMAL",
+     "table=0,priority=110,icmp6,icmp_type=135,actions=NORMAL",
+     "table=0,priority=110,icmp6,icmp_type=136,actions=NORMAL",
+     "table=0,priority=100,ip,actions=ct(table=1)",
+     "table=0,priority=100,ipv6,actions=ct(table=1)",
      "table=0,priority=10,arp,actions=NORMAL",
      "table=0,priority=0,actions=drop",
      "table=1,priority=100,ct_state=+trk+est,actions=NORMAL",
      "table=1,priority=100,ct_state=+trk+rel,actions=NORMAL",
-     "table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL"),
-    ("table=1,priority=90,ct_state=+trk+new,tcp,tp_dst={port},actions=ct(commit),NORMAL",),
+     "table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL",
+     "table=1,priority=90,ct_state=+trk+new,icmp6,actions=ct(commit),NORMAL"),
+    ("table=1,priority=90,ct_state=+trk+new,tcp,tp_dst={port},actions=ct(commit),NORMAL",
+     "table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst={port},actions=ct(commit),NORMAL"),
     ("table=1,priority=0,actions=drop",),
 )
-C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:35-43)
+C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh, ADR-011: IPv6 too)
     ("priority=300,arp,actions=NORMAL",
-     "priority=300,icmp,actions=NORMAL"),
+     "priority=300,icmp,actions=NORMAL",
+     "priority=300,icmp6,actions=NORMAL"),
     ("priority=300,tcp,tp_dst={port},actions=NORMAL",
-     "priority=300,tcp,tp_src={port},actions=NORMAL"),
+     "priority=300,tcp,tp_src={port},actions=NORMAL",
+     "priority=300,tcp6,tp_dst={port},actions=NORMAL",
+     "priority=300,tcp6,tp_src={port},actions=NORMAL"),
     ("priority=0,actions=drop",),
 )
 

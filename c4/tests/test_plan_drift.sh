@@ -346,18 +346,26 @@ dad_case() {
 [ "$FALLBACK" = no ] && dad_case
 
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
-# "set-fail-mode standalone" makes OVS replace C3's 8 flows with its own "priority=0 actions=NORMAL", so PLAN shows the
-# fail mode AND the flow table (10 lines). Its reverse command (the fallback) is C3's own script, because
+# "set-fail-mode standalone" makes OVS replace C3's 15 flows (8 at M3; ADR-011 stage 1 added ND, ipv6, icmp6 and tcp6)
+# with its own "priority=0 actions=NORMAL", so PLAN shows the fail mode AND the flow table (17 lines: 1 update, 15
+# creates, 1 delete; 10 lines at M3). Its reverse command (the fallback) is C3's own script, because
 # "set-fail-mode secure" does not bring C3's flows back (M3).
 CASE1_PLAN='  ~ update      ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]
+  + create      flow vtep-b/ovs-iot  priority=110,icmp6,icmp_type=133 actions=NORMAL   [C3 area]
+  + create      flow vtep-b/ovs-iot  priority=110,icmp6,icmp_type=134 actions=NORMAL   [C3 area]
+  + create      flow vtep-b/ovs-iot  priority=110,icmp6,icmp_type=135 actions=NORMAL   [C3 area]
+  + create      flow vtep-b/ovs-iot  priority=110,icmp6,icmp_type=136 actions=NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  priority=100,ip actions=ct(table=1)   [C3 area]
+  + create      flow vtep-b/ovs-iot  priority=100,ipv6 actions=ct(table=1)   [C3 area]
   + create      flow vtep-b/ovs-iot  priority=10,arp actions=NORMAL   [C3 area]
   - delete      flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  priority=0 actions=drop   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=100,ct_state=+est+trk actions=NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=100,ct_state=+rel+trk actions=NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL   [C3 area]
+  + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,icmp6 actions=ct(commit),NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL   [C3 area]
+  + create      flow vtep-b/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp6,tp_dst=554 actions=ct(commit),NORMAL   [C3 area]
   + create      flow vtep-b/ovs-iot  table=1 priority=0 actions=drop   [C3 area]'
 [ "$FALLBACK" = no ] && hand_change "1. fail mode standalone on vtep-b (runs last)" \
     'OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone' \

@@ -10,6 +10,7 @@ Exit code: 0 if every case behaved as expected, 1 otherwise.
 """
 import copy
 import os
+import re
 import sys
 
 sys.dont_write_bytecode = True
@@ -152,32 +153,100 @@ expect_refused("OVS bridge for another tenant", d, "exactly 1 OVS bridge is supp
 
 # 10. M3: ovs-iot.flows follows C3's two branches and the TCP ports.
 flows = render.render_flows(BASE)
-report(flows[-2:] == ["table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL",
-                      "table=1,priority=0,actions=drop"] and len(flows) == 8,
-       "flows, stateful, port 554", f"{len(flows)} flows, last two {flows[-2:]}")
+report(flows[-3:] == ["table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL",
+                      "table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst=554,actions=ct(commit),NORMAL",
+                      "table=1,priority=0,actions=drop"] and len(flows) == 15,
+       "flows, stateful, port 554", f"{len(flows)} flows, last three {flows[-3:]}")
 d = copy.deepcopy(BASE)
 d["access-policy"]["stateful"] = False
 d["access-policy"]["restricted-tenant"][0]["allow"].append({"name": "telnet", "protocol": "tcp", "port": 23})
 flows = render.render_flows(d)
-want = ["priority=300,arp,actions=NORMAL", "priority=300,icmp,actions=NORMAL",
+want = ["priority=300,arp,actions=NORMAL", "priority=300,icmp,actions=NORMAL", "priority=300,icmp6,actions=NORMAL",
         "priority=300,tcp,tp_dst=23,actions=NORMAL", "priority=300,tcp,tp_src=23,actions=NORMAL",
+        "priority=300,tcp6,tp_dst=23,actions=NORMAL", "priority=300,tcp6,tp_src=23,actions=NORMAL",
         "priority=300,tcp,tp_dst=554,actions=NORMAL", "priority=300,tcp,tp_src=554,actions=NORMAL",
+        "priority=300,tcp6,tp_dst=554,actions=NORMAL", "priority=300,tcp6,tp_src=554,actions=NORMAL",
         "priority=0,actions=drop"]
 report(flows == want, "flows, stateless, ports 23 554", f"{flows}")
 
-# 11. M3: nft comparison file: peer from accept-vxlan-from, VNIs sorted, C3's comments.
+# 11. M3: nft comparison file: peer from accept-vxlan-from, VNIs sorted, C3's comments. ADR-011 stage 1: between
+#     them, C3's "meta nfproto ipv6" rule (the intent has no VTEP IPv6 addresses, so all VXLAN over IPv6 is dropped).
 nft = render.render_nft(BASE)
 rules = [o["rule"] for o in nft["vtep-a"]["nftables"] if "rule" in o]
 peer = rules[0]["expr"][1]["match"]["right"]
-vnis = rules[1]["expr"][1]["match"]["right"]
+v6off = rules[1]["expr"][1]
+vnis = rules[2]["expr"][1]["match"]["right"]
 report(peer == "10.62.255.2" and vnis == {"set": [1001, 1002, 1003]}
-       and [r["comment"] for r in rules] == ["c3: VXLAN from unknown VTEP", "c3: unknown VNI"],
-       "nft vtep-a: peer 10.62.255.2, VNIs 1001-1003", f"peer {peer}, vnis {vnis}")
+       and v6off == {"match": {"op": "==", "left": {"meta": {"key": "nfproto"}}, "right": "ipv6"}}
+       and [r["comment"] for r in rules] == ["c3: VXLAN from unknown VTEP", "c3: VXLAN over IPv6 not in use",
+                                          "c3: unknown VNI"],
+       "nft vtep-a: peer 10.62.255.2, VXLAN over IPv6 dropped, VNIs 1001-1003",
+       f"peer {peer}, v6 rule {v6off}, vnis {vnis}")
 d = copy.deepcopy(BASE)
 d["access-policy"]["allowed-vni"] = [1001]
-one = [o["rule"] for o in render.render_nft(d)["vtep-a"]["nftables"] if "rule" in o][1]["expr"][1]["match"]["right"]
+one = [o["rule"] for o in render.render_nft(d)["vtep-a"]["nftables"] if "rule" in o][2]["expr"][1]["match"]["right"]
 report(one == 1001, "nft, one allowed VNI: a plain value, not a set (as nft -j lists it; probe_nft_single_vni.sh)",
        f"{one}")
+# A VTEP with IPv6 (M10b, not built): RENDER must refuse, not keep the "VXLAN over IPv6 not in use" rule silently.
+d = copy.deepcopy(BASE)
+d["underlay"]["vtep"][0]["ipv6-address"] = "fd00:4962:ff::1"
+expect_refused("VTEP with IPv6 (M10b not rendered yet)", d, "VTEP IPv6 yet (M10b)")
+
+
+def yang_statements(body):
+    """Top-level statements of a YANG block as (words before { or ;, sub-block text or None). Quoted strings and
+    comments must already be blanked (yang_vtep), so braces inside them do not count."""
+    out, start, depth, head, sub = [], 0, 0, None, 0
+    for i, ch in enumerate(body):
+        if ch == "{":
+            if depth == 0:
+                head, sub = body[start:i].split(), i + 1
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                out.append((head, body[sub:i]))
+                start = i + 1
+        elif ch == ";" and depth == 0:
+            out.append((body[start:i].split(), None))
+            start = i + 1
+    return out
+
+
+def yang_vtep(text):
+    """({leaf kind and name under module/container underlay/list vtep}, type of leaf address) from the YANG text."""
+    text = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'|//[^\n]*|/\*.*?\*/', '""', text, flags=re.S)
+
+    def child(stmts, kind, name):
+        return next(b for h, b in stmts if h[:2] == [kind, name])
+    module = next(b for h, b in yang_statements(text) if h[:1] == ["module"])
+    vtep = yang_statements(child(yang_statements(child(yang_statements(module), "container", "underlay")),
+                                 "list", "vtep"))
+    nodes = {f"{h[0]} {h[1]}" for h, _b in vtep
+             if h[0] in ("leaf", "leaf-list", "list", "container", "choice", "uses", "anydata", "anyxml")}
+    address_type = [h[1] for h, _b in yang_statements(child(vtep, "leaf", "address")) if h[:1] == ["type"]]
+    return nodes, address_type
+
+
+# 11b. M10b tripwire (ADR-011 stage 1): the guard in render._vteps() checks VTEP_ADDRESS_FIELDS by exact name, so the
+#     VTEP list in the YANG must still be exactly these leaves, with address an IPv4 type. Any change fails here.
+#     The same parser must notice an added leaf (a copy of the YANG with "leaf ipv6-address" in list vtep).
+WANT_VTEP = ({"leaf name", "leaf address", "leaf-list accept-vxlan-from"}, ["group-ipv4"])
+yang_text = open(os.path.join(REPO, "c1", "yang", "teras-hub-intent.yang"), encoding="utf-8").read()
+try:
+    got_vtep = yang_vtep(yang_text)
+except StopIteration:                 # module, container underlay, list vtep or leaf address not found
+    got_vtep = (set(), [])
+mutated = yang_text.replace("    list vtep {\n", "    list vtep {\n      leaf ipv6-address { type group-ipv6; }\n", 1)
+try:
+    mutant_seen = mutated != yang_text and yang_vtep(mutated) != WANT_VTEP
+except StopIteration:
+    mutant_seen = False
+report(got_vtep == WANT_VTEP and mutant_seen, "YANG underlay/vtep leaves: name, address (group-ipv4), accept-vxlan-from",
+       f"{sorted(got_vtep[0])}, address type {got_vtep[1]}; an added leaf is detected: {mutant_seen}"
+       if got_vtep == WANT_VTEP and mutant_seen else
+       f"VTEP leaves changed: update render._vteps() / VTEP_ADDRESS_FIELDS for IPv6 (M10b). Found {sorted(got_vtep[0])}, "
+       f"address type {got_vtep[1]} (parser self-check on an added leaf: {mutant_seen})")
 
 # 12. M3: desired state: the restricted tenant's ports have no kernel master under openflow; others do.
 ds = render.render_desired_state(BASE)
