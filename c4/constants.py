@@ -23,46 +23,46 @@ POLICY_ENV_VTEPS = 2                 # policy.env has keys for exactly two VTEPs
 POLICY_ENV_RESTRICTED_TENANTS = 1    # ... and for exactly one restricted tenant (IOT_*)
 
 # --- C3 Way 1 / underlay rules (c3/way1-nftables/apply.sh; used by both ways) ----------------
-NFT_UNDERLAY_FAMILY = "inet"         # "table inet c3_underlay" (way1-nftables/apply.sh:17-19)
+NFT_UNDERLAY_FAMILY = "inet"         # "table inet c3_underlay" (way1-nftables/apply.sh:27-29)
 NFT_UNDERLAY_TABLE = "c3_underlay"
-NFT_IOT_FAMILY = "netdev"            # Way 1 only: "table netdev c3_iot" (way1-nftables/apply.sh:37-39)
+NFT_IOT_FAMILY = "netdev"            # Way 1 only: "table netdev c3_iot" (way1-nftables/apply.sh:48-50)
 NFT_IOT_TABLE = "c3_iot"
 
 # --- C3 Way 2 (c3/way2-openflow/apply.sh) ---------------------------------------------------
-OVS_RUNDIR = "/var/run/c3-ovs/{vtep}"   # one OVS instance per VTEP (apply.sh:49); also OVS_DBDIR, OVS_LOGDIR
-OVS_DATAPATH_TYPE = "netdev"            # userspace datapath, no OVS kernel module (apply.sh:65)
-OVS_CONTROLLER = None                   # "del-controller ovs-iot" (apply.sh:66): no controller
-OPENFLOW_VERSION = "OpenFlow13"         # "ovs-ofctl -O OpenFlow13" (apply.sh:77)
-IOT_HOST_TX_CHECKSUM = "off"            # "ethtool -K <host>0 tx off" on the IoT hosts (apply.sh:76)
+OVS_RUNDIR = "/var/run/c3-ovs/{vtep}"   # one OVS instance per VTEP (apply.sh:62); also OVS_DBDIR, OVS_LOGDIR
+OVS_DATAPATH_TYPE = "netdev"            # userspace datapath, no OVS kernel module (apply.sh:78)
+OVS_CONTROLLER = None                   # "del-controller ovs-iot" (apply.sh:79): no controller
+OPENFLOW_VERSION = "OpenFlow13"         # "ovs-ofctl -O OpenFlow13" (apply.sh:90)
+IOT_HOST_TX_CHECKSUM = "off"            # "ethtool -K <host>0 tx off" on the IoT hosts (apply.sh:89)
 
 OVS_VSCTL_TIMEOUT = "--timeout=2"       # as c3/way2-openflow/remove.sh:8 uses it
 OVS_DATAPATH_DEVICE = "ovs-netdev"      # tun device the userspace datapath creates in each VTEP namespace, next
                                         # to one tun device per bridge (seen in teras-c4, M3 step 0); not tracked
 NFT_UNDERLAY_CHAIN = "input"            # "chain input { type filter hook input priority 0; policy accept; }"
-NFT_UNDERLAY_CHAIN_SPEC = {"type": "filter", "hook": "input", "prio": 0, "policy": "accept"}   # way1:20-21
-NFT_PEER_COMMENT = "c3: VXLAN from unknown VTEP"   # way1-nftables/apply.sh:23
-NFT_V6_OFF_COMMENT = "c3: VXLAN over IPv6 not in use"   # way1-nftables/apply.sh vxlan6_rule (VTEP_*_IP6 unset)
+NFT_UNDERLAY_CHAIN_SPEC = {"type": "filter", "hook": "input", "prio": 0, "policy": "accept"}   # way1:30-31
+NFT_PEER_COMMENT = "c3: VXLAN from unknown VTEP"   # way1-nftables/apply.sh:33
+NFT_V6_OFF_COMMENT = "c3: VXLAN over IPv6 not in use"   # way1-nftables/apply.sh:19,34 (vxlan6_rule, VTEP_*_IP6 unset)
                                                         # ADR-011 stage 1; render._vteps() refuses VTEP IPv6 until M10b
 # The VTEP underlay address fields render._vteps() checks for an IPv6 value (with accept-vxlan-from), by exact name.
 # "address" is the only one in the YANG today (group-ipv4, teras-hub-intent.yang:153-158); "ipv6-address" is the name
 # the host list uses for IPv6 (:341), kept here for M9b. If M9b names the VTEP's IPv6 leaf differently, add it here.
 VTEP_ADDRESS_FIELDS = ("address", "ipv6-address")
-NFT_VNI_COMMENT = "c3: unknown VNI"                # way1-nftables/apply.sh:26
-NFT_VNI_PAYLOAD = {"base": "th", "offset": 96, "len": 24}   # "@th,96,24" (way1:24-26)
+NFT_VNI_COMMENT = "c3: unknown VNI"                # way1-nftables/apply.sh:37
+NFT_VNI_PAYLOAD = {"base": "th", "offset": 96, "len": 24}   # "@th,96,24" (way1:35-37)
 
 # Values C3's scripts hard-code. PLAN refuses an intent that differs: "not supported by C3's apply.sh;
 # needs a C3 change" (design Q1).
-C3_VXLAN_DSTPORT = 4789                 # "udp dport 4789" (way1-nftables/apply.sh:23,26)
-C3_OVS_BRIDGE = "ovs-iot"               # way2-openflow/apply.sh:65-77, remove.sh:8
-C3_IOT_VXLAN = "vx-iot"                 # way2-openflow/apply.sh:67, remove.sh:9, way1-nftables/apply.sh:52
-C3_IOT_HOSTS = {"vtep-a": "iot-a", "vtep-b": "iot-b"}   # "host=$( [ $ns = vtep-a ] && echo iot-a || echo iot-b )" (way2:75)
-C3_IOT_HOST_INTERFACE = "{host}0"       # "ethtool -K ${host}0 tx off" (way2:76)
+C3_VXLAN_DSTPORT = 4789                 # "udp dport 4789" (way1-nftables/apply.sh:19,33,37)
+C3_OVS_BRIDGE = "ovs-iot"               # way2-openflow/apply.sh:78-90, remove.sh:8
+C3_IOT_VXLAN = "vx-iot"                 # way2-openflow/apply.sh:80, remove.sh:9, way1-nftables/apply.sh:65
+C3_IOT_HOSTS = {"vtep-a": "iot-a", "vtep-b": "iot-b"}   # "host=$( [ $ns = vtep-a ] && echo iot-a || echo iot-b )" (way2:88)
+C3_IOT_HOST_INTERFACE = "{host}0"       # "ethtool -K ${host}0 tx off" (way2:89)
 
-# C3's flow table (c3/way2-openflow/apply.sh:21-43), copied for COMPARISON ONLY (design N1): RENDER writes
+# C3's flow table (c3/way2-openflow/apply.sh:23-57), copied for COMPARISON ONLY (design N1): RENDER writes
 # c4/build/ovs-iot.flows from it, PLAN compares the switch with that file, APPLY never writes from it.
 # {port} is each IOT_ALLOWED_TCP_PORTS value, in policy.env order. If C3 changes apply.sh, change these too:
 # c4/tests/test_render_matches_c3.sh fails until they agree.
-C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh, ADR-011: IPv6 too)
+C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh:25-43; ADR-011 stage 1: ND, IPv6 too)
     ("table=0,priority=110,icmp6,icmp_type=133,actions=NORMAL",   # IPv6 neighbour discovery, before ct
      "table=0,priority=110,icmp6,icmp_type=134,actions=NORMAL",
      "table=0,priority=110,icmp6,icmp_type=135,actions=NORMAL",
@@ -79,7 +79,7 @@ C3_FLOWS_STATEFUL = (                   # STATEFUL=1 (apply.sh, ADR-011: IPv6 to
      "table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst={port},actions=ct(commit),NORMAL"),
     ("table=1,priority=0,actions=drop",),
 )
-C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh, ADR-011: IPv6 too)
+C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:44-57; ADR-011: IPv6 too)
     ("priority=300,arp,actions=NORMAL",
      "priority=300,icmp,actions=NORMAL",
      "priority=300,icmp6,actions=NORMAL"),

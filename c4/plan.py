@@ -111,22 +111,22 @@ def compare_refusals(plan, desired, apply_env, live):
     c3 = "not supported by C3's apply.sh; needs a C3 change"
     if v["vxlan_dstport"] != K.C3_VXLAN_DSTPORT:
         plan.refuse(f"{c3}: underlay vxlan-dstport is {v['vxlan_dstport']}, C3 hard-codes {K.C3_VXLAN_DSTPORT} "
-                    f"(c3/way1-nftables/apply.sh:23,26)")
+                    f"(c3/way1-nftables/apply.sh:19,33,37)")
     if v["ovs_bridge"] != K.C3_OVS_BRIDGE:
         plan.refuse(f"{c3}: OVS bridge name is {v['ovs_bridge']}, C3 hard-codes {K.C3_OVS_BRIDGE} "
-                    f"(c3/way2-openflow/apply.sh:65-77)")
+                    f"(c3/way2-openflow/apply.sh:78-90)")
     if v["iot_vxlan_interface"] != K.C3_IOT_VXLAN:
         plan.refuse(f"{c3}: the restricted tenant's vxlan-interface is {v['iot_vxlan_interface']}, C3 hard-codes "
-                    f"{K.C3_IOT_VXLAN} (c3/way2-openflow/apply.sh:67)")
+                    f"{K.C3_IOT_VXLAN} (c3/way2-openflow/apply.sh:80)")
     for h in v["iot_hosts"]:
         want_name = K.C3_IOT_HOSTS.get(h["vtep"])
         if h["name"] != want_name:
             plan.refuse(f"{c3}: the restricted tenant's host on {h['vtep']} is {h['name']}, C3 hard-codes "
-                        f"{want_name} (c3/way2-openflow/apply.sh:75)")
+                        f"{want_name} (c3/way2-openflow/apply.sh:88)")
         want_if = K.C3_IOT_HOST_INTERFACE.format(host=h["name"])
         if h["interface"] != want_if:
             plan.refuse(f"{c3}: host {h['name']}'s interface is {h['interface']}, C3 uses {want_if} "
-                        f"(c3/way2-openflow/apply.sh:76)")
+                        f"(c3/way2-openflow/apply.sh:89)")
     for ns in desired["namespaces"]:
         if ns not in live["namespaces"]:
             plan.refuse(f"needs rebuild: namespace {ns} is in the intent but not in the network (design Q3)")

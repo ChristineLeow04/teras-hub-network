@@ -297,7 +297,7 @@ def render_flows(data):
 
 def render_nft(data):
     """{vtep name: nft JSON} for COMPARISON ONLY: the inet c3_underlay table C3's batch writes
-    (c3/way1-nftables/apply.sh:19-28), in the form "nft -j -s list table" prints it, without handles and
+    (c3/way1-nftables/apply.sh:26-39), in the form "nft -j -s list table" prints it, without handles and
     metainfo (PLAN strips those from the live output before comparing)."""
     a, b = _vteps(data)
     vnis = sorted(int(v) for v in _list(data["access-policy"].get("allowed-vni")))

@@ -153,7 +153,7 @@ in `teras-c4` equal these files: `diff-flows` exit 0 and equal JSON on both VTEP
 
 The last four were added in the code beyond the draft's list (the OVS-bridge rule at M3, because C3's script builds
 exactly one bridge, `ovs-iot`). The one-host rule applies to the restricted tenant only (it fills
-`IOT_PORT_A`/`IOT_PORT_B`), not to every tenant. Unit tests: `c4/tests/test_render_rules.py` (25 cases, incl. one allowed VNI; evidence
+`IOT_PORT_A`/`IOT_PORT_B`), not to every tenant. Unit tests: `c4/tests/test_render_rules.py` (27 cases, incl. one allowed VNI and, since ADR-011 stage 1, a VTEP with IPv6 refused until M10b and a check that the YANG VTEP list still has only name, address (group-ipv4) and accept-vxlan-from; evidence
 `c4/evidence/pipeline-render.txt`). "A"/"B" = VTEP names sorted [T1] `render.py:69`. VXLAN `remote` = the other VTEP;
 nft peer = `accept-vxlan-from`. An intent rejected by CHECK is refused again inside RENDER (`render.py:389-404`), and
 an `OUTDIR` outside `c4/build/` is exit 2 (`render.py:341-344,384-387`).
@@ -560,7 +560,7 @@ that is the only test allowed to change `teras-c4` by hand.
 
 | Hand change (plan §5.8; M6: cases 6-14 added) | Seen by | Line PLAN prints (M3: real, `c4/tests/test_plan_drift.sh`, evidence `c4/evidence/plan-hand-changes.txt`; M6: the same lines from `drift`) | Fixed by one `apply` through (M4: real, same test) |
 |---|---|---|---|
-| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **10 lines, not one** (M3 finding, below): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 8 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
+| `OVS_RUNDIR=/var/run/c3-ovs/vtep-b ovs-vsctl set-fail-mode ovs-iot standalone` | `get-fail-mode`, `diff-flows` | **17 lines, not one** (M3 finding, below; 10 lines with C3's 8 flows at M3, 17 since ADR-011 stage 1): `~ update ovs-bridge vtep-b/ovs-iot  fail-mode standalone -> secure   [C3 area]`, a `+ create flow vtep-b/ovs-iot ...` for each of C3's 15 flows, and `- delete flow vtep-b/ovs-iot  priority=0 actions=NORMAL   [C3 area]` | C3's script (fail mode and `replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
 | add a telnet flow | `diff-flows` vs `ovs-iot.flows` | `- delete flow vtep-a/ovs-iot  table=1 priority=90,ct_state=+new+trk,tcp,tp_dst=23 actions=ct(commit),NORMAL   [C3 area]` | C3's script (`replace-flows`): M4, one apply, 0 C2 commands, PLAN empty |
 | `ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 50` | `route show` | `- delete route vtep-a 10.62.255.2/32 via 10.62.0.10 metric 50` | C4 (`route del`): M4, one apply, 1 C2 command, C3's script not called, PLAN empty |
 | delete the VTEP peer rule | `nft -j -s list table` vs `nft/vtep-a.c3_underlay.json` | `+ create nft-rule vtep-a/inet c3_underlay/input  "c3: VXLAN from unknown VTEP"   [C3 area]` (M3: the v4 text had `~ update nft ...`) | C3's script (flush + rewrite): M4, one apply, 0 C2 commands, PLAN empty |
