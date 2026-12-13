@@ -17,17 +17,27 @@ for ns in vtep-a vtep-b; do ip netns exec "$ns" nft delete table netdev c3_iot 2
 # 2. The flow table, generated from the policy.
 #    Default: stateless (like Way 1). STATEFUL=1 sh apply.sh: use OVS connection tracking,
 #    so only NEW connections TO the allowed ports are accepted, plus replies to them.
+#    IPv6 gets the same policy as IPv4: ICMPv6 like ICMP, and the same TCP ports. IPv6 neighbour
+#    discovery (ICMPv6 types 133-136) does the job ARP does for IPv4, so it is always allowed,
+#    before connection tracking (conntrack does not treat ND as part of a connection).
 FLOWS=/tmp/c3-iot-flows.txt
+ND_TYPES="133 134 135 136"   # router solicitation/advertisement, neighbour solicitation/advertisement
 if [ "${STATEFUL:-0}" = 1 ]; then
     {
+        for t in $ND_TYPES; do
+            echo "table=0,priority=110,icmp6,icmp_type=$t,actions=NORMAL"
+        done
         echo "table=0,priority=100,ip,actions=ct(table=1)"
+        echo "table=0,priority=100,ipv6,actions=ct(table=1)"
         echo "table=0,priority=10,arp,actions=NORMAL"
         echo "table=0,priority=0,actions=drop"
         echo "table=1,priority=100,ct_state=+trk+est,actions=NORMAL"
         echo "table=1,priority=100,ct_state=+trk+rel,actions=NORMAL"
         echo "table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL"
+        echo "table=1,priority=90,ct_state=+trk+new,icmp6,actions=ct(commit),NORMAL"
         for p in $IOT_ALLOWED_TCP_PORTS; do
             echo "table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=$p,actions=ct(commit),NORMAL"
+            echo "table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst=$p,actions=ct(commit),NORMAL"
         done
         echo "table=1,priority=0,actions=drop"
     } > "$FLOWS"
@@ -35,9 +45,12 @@ else
     {
         echo "priority=300,arp,actions=NORMAL"
         echo "priority=300,icmp,actions=NORMAL"
+        echo "priority=300,icmp6,actions=NORMAL"
         for p in $IOT_ALLOWED_TCP_PORTS; do
             echo "priority=300,tcp,tp_dst=$p,actions=NORMAL"
             echo "priority=300,tcp,tp_src=$p,actions=NORMAL"
+            echo "priority=300,tcp6,tp_dst=$p,actions=NORMAL"
+            echo "priority=300,tcp6,tp_src=$p,actions=NORMAL"
         done
         echo "priority=0,actions=drop"
     } > "$FLOWS"
