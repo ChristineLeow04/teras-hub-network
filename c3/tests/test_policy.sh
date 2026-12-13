@@ -4,7 +4,7 @@
 # Run inside the teras-c2 container, after c2/setup_underlay.sh and c2/setup_overlays.sh.
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/../policy.env"
+. "${POLICY_ENV:-$HERE/../policy.env}"
 PASS=0; FAIL=0
 
 result() {  # result "description" <0 if behaved as policy wants>

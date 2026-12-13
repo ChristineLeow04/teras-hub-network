@@ -26,7 +26,7 @@ flowchart LR
         APPLY["4 APPLY, needs INTENT_CLEAN=yes<br/>re-runs CHECK, RENDER, PLAN<br/>apply: prints the plan, applies it<br/>apply --reviewed: must equal plan.json,<br/>then deletes plan.json"]
         C2W["C2 area, written by C4<br/>routes, addresses, bridges,<br/>VXLAN, ports, MTU, ip_forward"]
         C3W["C3 area, one call<br/>c3/way2-openflow/apply.sh<br/>replace-flows, nft flush + rewrite"]
-        VERIFY["5 VERIFY<br/>test_policy 7/7, test_topology 30/30<br/>(or 2 KNOWN-FAIL), 4 links HEALTHY<br/>fail-mode secure, no controller, OVS up<br/>then PLAN last: 0 diffs, 0 unexpected"]
+        VERIFY["5 VERIFY<br/>test_policy 7/7, test_topology 30/30<br/>(IOT_BRIDGE_EXPECTED=ovs-iot), 4 links HEALTHY<br/>fail-mode secure, no controller, OVS up<br/>then PLAN last: 0 diffs, 0 unexpected"]
     end
 
     NET[("Live network in teras-c4<br/>10 namespaces, r1 primary 100, r2 backup 200<br/>VXLAN 1001, 1002, 1003<br/>nft c3_underlay, OVS ovs-iot secure")]
@@ -70,7 +70,7 @@ What each brief requirement looks like in the diagram:
 | Rebuild from the repository | the rebuild diagram below |
 
 Not drawn, to keep one page: which C3 call APPLY makes depends on `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py`
-(built at M3, `False`); see [../DESIGN.md](../DESIGN.md) §6.3.
+(built at M3; `True` since C3 merged the diff on 2026-12-12); see [../DESIGN.md](../DESIGN.md) §6.3.
 
 ## Rebuild (optional second box)
 
@@ -82,7 +82,7 @@ flowchart LR
     RM --> RUN["docker run teras-c4<br/>privileged, network none<br/>repo read-only, c4/build writable"]
     RUN --> NETB["C2 setup_underlay.sh<br/>setup_overlays.sh<br/>C3 Way 2 STATEFUL=1"]
     NETB --> PIPEB["bash c4/pipeline.sh apply<br/>(plain apply, no saved plan)<br/>pipeline converges"]
-    PIPEB --> OK["37 tests or 35 + 2 KNOWN-FAIL<br/>0 differences"]
+    PIPEB --> OK["37 tests<br/>0 differences"]
     RM -- "no label" --> STOP["STOP<br/>container not touched"]
 ```
 

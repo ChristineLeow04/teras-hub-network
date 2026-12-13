@@ -1,7 +1,7 @@
 #!/bin/sh
 # Remove Way 2: put br-iot's ports back on the Linux bridge and stop the OVS instances.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/../policy.env"
+. "${POLICY_ENV:-$HERE/../policy.env}"
 for pair in "vtep-a $IOT_PORT_A" "vtep-b $IOT_PORT_B"; do
     set -- $pair; ns="$1"; iot_port="$2"
     export OVS_RUNDIR=/var/run/c3-ovs/$ns OVS_DBDIR=/var/run/c3-ovs/$ns OVS_LOGDIR=/var/run/c3-ovs/$ns

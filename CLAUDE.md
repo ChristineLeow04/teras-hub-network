@@ -13,9 +13,9 @@ network namespaces inside one privileged Docker container (`teras-c2`). Address 
 | C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); M0-M5 built, not yet merged to `main` |
 | C2 | Underlay and tenants | `c2/` | teammate; built |
 | C3 | One job, two ways | `c3/` | teammate; built (access control; Way 2 chosen) |
-| C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M4, M6, M7 built (bootstrap, CHECK, RENDER, PLAN, APPLY, VERIFY, DRIFT, rebuild from a fresh clone); `test` stage not started |
-| C5 | Monitoring and one automatic fix | not created | not started |
-| C6 | Security | not created | not started |
+| C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M4, M6, M7, M10a built (bootstrap, CHECK, RENDER, PLAN, APPLY, VERIFY, DRIFT, rebuild from a fresh clone, IPv6 tenant-only); `test` stage not started |
+| C5 | Monitoring and one automatic fix | `c5/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
+| C6 | Security | `c6/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
 
 Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). ADRs live in `docs/adr/`.
 There is no root `README.md` yet. `c2/` and `c3/` are read-only for Claude Code (see Group rules).
@@ -53,7 +53,8 @@ docker exec -it teras-c2 sh          # if it already exists: docker start teras-
 apk add --no-cache iproute2 iputils tcpdump bash nftables openvswitch ethtool   # C2 + C3
 apk add --no-cache iperf3 coreutils netcat-openbsd    # only for c3/measure and c3/tests/attack_sport554.sh
 sh c2/setup_underlay.sh && sh c2/setup_overlays.sh    # build; expect 10 namespaces (ip netns list)
-sh c2/tests/test_topology.sh                          # expect PASS 30 (28 while Way 2 is applied)
+sh c2/tests/test_topology.sh                          # expect PASS 30 (28 while Way 2 is applied; with Way 2 run
+                                                      #   IOT_BRIDGE_EXPECTED=ovs-iot sh c2/tests/test_topology.sh -> 30)
 sh c2/tests/check_underlay_health.sh                  # read-only; 4 links HEALTHY
 STATEFUL=1 sh c3/way2-openflow/apply.sh               # apply C3 Way 2 (the chosen implementation)
 sh c3/tests/test_policy.sh                            # expect PASS 7, FAIL 0
@@ -64,7 +65,8 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
 - C4 pipeline: `bash c4/pipeline.sh <stage>` (container `teras-c4`). Run from Git Bash on the host, not inside
   `teras-c2`; `bash c4/bootstrap.sh` creates `teras-c4`. Teammates keep using `teras-c2` for C2/C3.
 - Each test script is one suite with no per-test selector. To check one thing, run its command from the script.
-- Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`".
+- Way 2 makes 2 C2 checks fail on purpose: "`va-iot0`/`vb-iot0` belongs to `br-iot`", unless the test is told the
+  bridge: `IOT_BRIDGE_EXPECTED=ovs-iot` (C2, 8681445). C4's VERIFY passes it, so VERIFY has no KNOWN-FAIL any more.
 - `c3/tests/test_policy.sh` is **not read-only**: it briefly creates `rogue` (in r2) and `badvni` (in vtep-a)
   VXLAN devices, then deletes them. `apply.sh` re-runs Way 1, which flushes `c3_underlay` and resets its counters.
 - Namespace state does not survive a container restart. Do not run cleanup while someone else is using the topology.
@@ -92,11 +94,15 @@ sh c2/cleanup_topology.sh                             # cleanup: delete all 10 n
   `c4/proposals/`; DaoPhang sends them, and their owners apply them.
 - **Git and `c2/`/`c3/`:** Claude Code may run `git pull` and `git merge main`, which bring in the owners' own changes
   to `c2/` and `c3/`. If a pull or merge gives a conflict in `c2/` or `c3/`, stop and ask DaoPhang; never resolve it.
-  Never commit any change to `c2/` or `c3/` other than what comes from `main`.
+  Never commit any change to `c2/`, `c3/`, `c5/` or `c6/` other than what comes from `main` or from a teammate branch
+  DaoPhang explicitly tells me to merge; their files must arrive unchanged.
 - **No secrets.** No passwords, tokens or keys in any file or commit. Read credentials from environment
   variables, provide a `.env.example`, and never commit `.env`.
 - **Evidence is real.** Files in any `evidence/` folder come from real runs on our network. Never invent,
   edit or "tidy" output.
+- **Never run evidence while another Claude Code session is open** (`make_evidence.sh`, `rebuild_from_clone.sh`,
+  `demo_metric_change.sh`, C1's `make_evidence.sh`). On 2026-12-12 a second session started during an evidence run and
+  its scratch folder `%TEMP%\claude\s\...` vanished with the run's terminal log (the evidence files were not hit).
 - **ADRs** go in `docs/adr/`, numbered by component: ADR-001 C1, 002 C2, 003 C3, 004 C4, 005 C5, 006 C6, and
   ADR-007 onwards for extras. Each needs at least two real options, evidence, cost, and what would make us
   change it. Write each one when the decision is made and commit it with the change.
@@ -142,3 +148,34 @@ the code and tell the owner.
   `ietf-inet-types`), and gets a heads-up to the group.
 - Ask the owner before deciding anything listed as a blocker in section 3 of the plan.
 - Quote YAML values that PyYAML could mistype (IP addresses, `NO`, `010`, `1.10`).
+
+## IPv6 dual-stack (DaoPhang's decisions, 2026-12-12)
+
+Block `fd00:4962::/32` (group table: `docs/design.md` §11 on branch `rechecking-latest-design`). IPv4 stays as it is.
+
+| Object | IPv4 | IPv6 | Half |
+|---|---|---|---|
+| startup and research hosts (shared on purpose) | `10.62.10.11/24`, `.12/24` | `fd00:4962:10::11/64`, `::12/64` | a |
+| building-iot hosts | `10.62.30.11/24`, `.12/24` | `fd00:4962:30::11/64`, `::12/64` (schema only, see below) | a |
+| `lo` in every namespace (kernel-made) | `127.0.0.1/8` | `::1/128` | a |
+| VTEP loopbacks | `10.62.255.1/32`, `.2/32` | `fd00:4962:ff::1/128`, `::2/128` | b |
+| links vtep-a-r1, vtep-b-r1, vtep-a-r2, vtep-b-r2 | `10.62.0.0/30` ... `.12/30` | `fd00:4962:0:1::/64` ... `fd00:4962:0:4::/64` (lower IPv4 end = `::1`, higher = `::2`) | b |
+| VTEP and router routes | metric 100 (r1) / 200 (r2) to the /32s | the same metrics, to the /128s | b |
+| router forwarding | `net.ipv4.ip_forward=1` | `net.ipv6.conf.all.forwarding=1` | b |
+
+- **VXLAN tunnels stay on IPv4** (huiminn7 records it in ADR-011). `accept-vxlan-from` and C3's `ip saddr` rule stay IPv4.
+- **building-iot:** the schema supports IoT IPv6, but the intent gives building-iot no IPv6 until C3's flows allow
+  ND. C3's OVS flows drop all IPv6, including ND. Do NOT draft a C3 diff: row 5c of the group's IPv6 task
+  table is C3's (huiminn7): IoT allows ICMPv6 incl. ND and TCP 554 over IPv6, with nft and OVS rules. Report it to
+  DaoPhang.
+- **YANG:** new revision `2026-12-12`; `2026-12-06` copied to `c1/yang/old/`. Optional leaves `ipv6-address` and
+  `ipv6-prefix-length`. The `fd00:4962:` pattern is written case-insensitively by hand (`[fF][dD]00:4962:...`, XSD regex
+  has no flags), and `c1/semantic_check.py` still checks containment in `fd00:4962::/32` with `ipaddress`.
+- **No `nodad`.** IPv6 addresses are written as C2 writes IPv4; VERIFY waits (with a timeout) until no address is
+  `tentative`, then tests.
+- **`disable_ipv6`:** if the check shows `net.ipv6.conf.*.disable_ipv6=1`, C4 owns that sysctl like `ip_forward`
+  (report it to DaoPhang to tell C2).
+- **Isolation over IPv6:** startup and research share `::11`/`::12`, so a ping6 that succeeds proves nothing. The test
+  must check that the reply came from the right host (for example the neighbour MAC).
+- **Milestones:** M9 = C1, M10 = C4. Do M9a + M10a (tenant-only) first. Start M9b + M10b (full dual-stack) only after
+  M9a + M10a pass and ADR-011 is decided. Stop for approval at the end of each.

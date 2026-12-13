@@ -3,36 +3,25 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:40:02 UTC
+2026-12-12 06:02:24 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
+commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 (exit=0)
 
 # pyang reports every change that is not backward compatible (RFC 7950 section 11) as an error.
 # A non-zero exit here is expected when a revision tightens the rules on purpose; see c1/README.md.
-$ grep -n '^  revision' c1/yang/old/teras-hub-intent@2026-12-05.yang c1/yang/teras-hub-intent.yang
-c1/yang/old/teras-hub-intent@2026-12-05.yang:18:  revision 2026-12-05 {
-c1/yang/teras-hub-intent.yang:18:  revision 2026-12-06 {
-c1/yang/teras-hub-intent.yang:36:  revision 2026-12-05 {
+$ grep -n '^  revision' c1/yang/old/teras-hub-intent@2026-12-06.yang c1/yang/teras-hub-intent.yang
+c1/yang/old/teras-hub-intent@2026-12-06.yang:18:  revision 2026-12-06 {
+c1/yang/old/teras-hub-intent@2026-12-06.yang:36:  revision 2026-12-05 {
+c1/yang/teras-hub-intent.yang:18:  revision 2026-12-12 {
+c1/yang/teras-hub-intent.yang:37:  revision 2026-12-06 {
+c1/yang/teras-hub-intent.yang:55:  revision 2026-12-05 {
 (exit=0)
-$ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 pyang --strict -P /usr/share/yang/modules/libyang --check-update-from c1/yang/old/teras-hub-intent@2026-12-05.yang c1/yang/teras-hub-intent.yang
-c1/yang/teras-hub-intent.yang:195: error: the base type has illegally changed from string to leafref
-c1/yang/teras-hub-intent.yang:256: error: the mandatory node bridge is illegally added
-c1/yang/teras-hub-intent.yang:262: error: the mandatory node vxlan-interface is illegally added
-c1/yang/teras-hub-intent.yang:301: error: the mandatory node vtep is illegally added
-c1/yang/teras-hub-intent.yang:309: error: the mandatory node interface is illegally added
-c1/yang/teras-hub-intent.yang:315: error: the mandatory node vtep-port is illegally added
-c1/yang/teras-hub-intent.yang:333: error: a new must expression cannot be added
-c1/yang/teras-hub-intent.yang:339: error: a new must expression cannot be added
-c1/yang/teras-hub-intent.yang:375: error: a new must expression cannot be added
-c1/yang/teras-hub-intent.yang:380: error: a new must expression cannot be added
-c1/yang/teras-hub-intent.yang:396: error: the unique 'protocol port' is illegally added
-c1/yang/teras-hub-intent.yang:425: error: a new must expression cannot be added
-c1/yang/teras-hub-intent.yang:457: error: the mandatory node tenant is illegally added
-(exit=1)
+$ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 pyang --strict -P /usr/share/yang/modules/libyang --check-update-from c1/yang/old/teras-hub-intent@2026-12-06.yang c1/yang/teras-hub-intent.yang
+(exit=0)

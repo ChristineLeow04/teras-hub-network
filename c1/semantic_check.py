@@ -18,7 +18,9 @@ a rule id in square brackets, for example "[peering-symmetric]"; the tests match
 Rules implemented (plan section 4.3, "Rules YANG cannot easily express"), in the order they run:
     [host-subnet]             all hosts in one tenant are in one network (address/prefix-length),
                               and no host uses the network or broadcast address of that network
-                              (that part only for prefix lengths up to 30)
+                              (that part only for prefix lengths up to 30); the same for IPv6
+                              (ipv6-address/ipv6-prefix-length), where the unusable address is the
+                              subnet-router anycast address (prefix lengths up to 126)
     [underlay-not-in-tenant]  no VTEP address (underlay/vtep/address) and no link end address
                               (underlay/link/end/address) is inside a tenant network
     [peering-symmetric]       if VTEP A accepts VXLAN from VTEP B, B also accepts it from A
@@ -29,6 +31,8 @@ Rules implemented (plan section 4.3, "Rules YANG cannot easily express"), in the
                               and same prefix length)
     [interface-unique]        no interface name is used twice on the same node (link ends, tenant
                               bridges and VXLAN interfaces, VTEP ports, OVS bridges, host interfaces)
+    [ipv6-in-block]           every host ipv6-address is inside fd00:4962::/32 (YANG checks it with
+                              a pattern too; this check uses Python's ipaddress module)
 """
 import argparse
 import ipaddress
@@ -57,6 +61,8 @@ def _as_dict(value):
 
 
 DEFAULT_PREFIX_LENGTH = 24   # the YANG default of tenants/tenant/host/prefix-length
+DEFAULT_IPV6_PREFIX_LENGTH = 64   # the YANG default of tenants/tenant/host/ipv6-prefix-length
+GROUP_IPV6_BLOCK = ipaddress.IPv6Network("fd00:4962::/32")   # the group's IPv6 block (typedef group-ipv6)
 
 
 def _tenants(data):
@@ -114,39 +120,109 @@ def _host_interface(host):
         return None
 
 
+def _host_interface6(host):
+    """A host's IPv6 address with its prefix length, e.g. IPv6Interface('fd00:4962:10::11/64').
+
+    Returns None if the host has no ipv6-address (it is optional) or it cannot be read
+    (cannot happen after YANG: group-ipv6 and ipv6-prefix-length 8..128).
+    """
+    if host.get("ipv6-address") is None:
+        return None
+    prefix_length = host.get("ipv6-prefix-length", DEFAULT_IPV6_PREFIX_LENGTH)
+    try:
+        return ipaddress.IPv6Interface(f"{host.get('ipv6-address')}/{prefix_length}")
+    except ValueError:
+        return None
+
+
 def check_host_subnet(data):
     """[host-subnet] All hosts in one tenant are in one network, on a usable address.
 
+    Checked once for IPv4 (address/prefix-length) and once for IPv6 (ipv6-address/
+    ipv6-prefix-length, hosts that have one).
     A host's network comes from address/prefix-length (10.62.10.11/24 -> 10.62.10.0/24).
     The first host of a tenant sets the tenant's network; every other host must give the
     same network (same network address and same prefix length).
-    A host must not use the network address (first) or broadcast address (last) of its
+    IPv4: a host must not use the network address (first) or broadcast address (last) of its
     network. This part is checked only for prefix lengths up to 30 (decided by the owner):
     in a /31 both addresses are usable (RFC 3021), and two /32 hosts in one tenant are
     always in two networks, so the one-network part already rejects them.
+    IPv6 has no broadcast address. A host must not use the subnet-router anycast address
+    (the network address, RFC 4291 section 2.6.1), checked for prefix lengths up to 126:
+    a /127 uses both addresses (RFC 6164), and /128 hosts are rejected by the one-network part.
     """
     messages = []
     for tenant in _tenants(data):
-        first = None                                          # (host name, interface) of the first host
-        for host in [_as_dict(h) for h in _as_list(tenant.get("host"))]:
-            iface = _host_interface(host)
-            if iface is None:
+        hosts = [_as_dict(h) for h in _as_list(tenant.get("host"))]
+        messages.extend(_one_network(tenant, hosts, _host_interface, _usable_ipv4))
+        messages.extend(_one_network(tenant, hosts, _host_interface6, _usable_ipv6))
+    return messages
+
+
+def _usable_ipv4(where, iface):
+    """[host-subnet] messages for an IPv4 host on the network or broadcast address."""
+    net = iface.network
+    messages = []
+    if net.prefixlen <= 30 and iface.ip == net.network_address:
+        messages.append(f"[host-subnet] {where} {iface} uses the network address of {net}")
+    if net.prefixlen <= 30 and iface.ip == net.broadcast_address:
+        messages.append(f"[host-subnet] {where} {iface} uses the broadcast address of {net}")
+    return messages
+
+
+def _usable_ipv6(where, iface):
+    """[host-subnet] message for an IPv6 host on the subnet-router anycast address."""
+    net = iface.network
+    if net.prefixlen <= 126 and iface.ip == net.network_address:
+        return [f"[host-subnet] {where} {iface} uses the subnet-router anycast address of {net} "
+                f"(RFC 4291 section 2.6.1)"]
+    return []
+
+
+def _one_network(tenant, hosts, interface_of, usable):
+    """[host-subnet] for one tenant and one address family (interface_of gives the address or None)."""
+    messages = []
+    first = None                                              # (host name, interface) of the first host
+    for host in hosts:
+        iface = interface_of(host)
+        if iface is None:
+            continue
+        where = f"tenants/tenant[{tenant.get('name')}]/host[{host.get('name')}]"
+        if first is None:
+            first = (host.get("name"), iface)
+        elif iface.network != first[1].network:
+            messages.append(
+                f"[host-subnet] {where} {iface} is in network {iface.network}, but "
+                f"host[{first[0]}] {first[1]} is in network {first[1].network}: all hosts "
+                f"of one tenant must be in one network")
+        messages.extend(usable(where, iface))
+    return messages
+
+
+def check_ipv6_in_block(data):
+    """[ipv6-in-block] Every IPv6 address is inside the group block fd00:4962::/32.
+
+    YANG's group-ipv6 pattern already checks this. This rule checks it again with Python's
+    ipaddress module, which reads every text form, in case a libyang version does not apply the
+    pattern (as libyang 3 did not for group-ipv4 when it was based on ipv4-address-no-zone).
+    M9a: host ipv6-address only (the underlay has no IPv6 yet).
+    """
+    messages = []
+    for tenant in _tenants(data):
+        for host in _hosts(tenant):
+            text = host.get("ipv6-address")
+            if text is None:
                 continue
-            where = f"tenants/tenant[{tenant.get('name')}]/host[{host.get('name')}]"
-            if first is None:
-                first = (host.get("name"), iface)
-            elif iface.network != first[1].network:
-                messages.append(
-                    f"[host-subnet] {where} {iface} is in network {iface.network}, but "
-                    f"host[{first[0]}] {first[1]} is in network {first[1].network}: all hosts "
-                    f"of one tenant must be in one network")
-            net = iface.network
-            if net.prefixlen <= 30 and iface.ip == net.network_address:
-                messages.append(
-                    f"[host-subnet] {where} {iface} uses the network address of {net}")
-            if net.prefixlen <= 30 and iface.ip == net.broadcast_address:
-                messages.append(
-                    f"[host-subnet] {where} {iface} uses the broadcast address of {net}")
+            where = f"tenants/tenant[{tenant.get('name')}]/host[{host.get('name')}] ipv6-address {text}"
+            try:
+                ip = ipaddress.IPv6Address(str(text))
+            except ValueError:
+                messages.append(f"[ipv6-in-block] {where} is not an IPv6 address")
+                continue
+            if ip.scope_id is not None:                           # Python 3.9+ reads "addr%zone"
+                messages.append(f"[ipv6-in-block] {where} has a zone (%{ip.scope_id}); an intent address has none")
+            elif ip not in GROUP_IPV6_BLOCK:
+                messages.append(f"[ipv6-in-block] {where} is outside the group block {GROUP_IPV6_BLOCK}")
     return messages
 
 
@@ -362,7 +438,7 @@ def check_interface_unique(data):
 # All rules, in the order they run. Add a new rule here and give it its own rule id.
 RULES = [check_host_subnet, check_underlay_not_in_tenant, check_peering_symmetric,
          check_tenant_vni_allowed, check_paths_separate, check_link_same_subnet,
-         check_interface_unique]
+         check_interface_unique, check_ipv6_in_block]
 
 
 def semantic_check(data):

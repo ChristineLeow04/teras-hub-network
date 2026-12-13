@@ -46,6 +46,8 @@ C3 area.
   equal `c3/policy.env`'s; otherwise PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)`. When C3
   merges the diff, the setting is flipped to `True` in its own commit and APPLY passes
   `POLICY_ENV=/workspace/c4/build/policy.env`.
+  Update 2026-12-12: C3 merged the diff (2c179df) and 14024da set `C3_POLICY_ENV_SUPPORTED = True`; both came into
+  `c1-c4` with the merge of `team-c2-c3-integration` (3b5e9e0). The decision itself is unchanged.
 - C3-area extras: extra flows and extra rules in chain `input` are removed by C3's script (`replace-flows`, `flush
   table`). Extra chains in `c3_underlay` and extra `ovs-iot` ports are `! unexpected`; VERIFY fails until someone
   removes them by hand.

@@ -11,7 +11,8 @@
 #                                               #   pipeline-bad-intent pipeline-render render-matches-c3
 #                                               #   pipeline-plan pipeline-apply pipeline-verify pipeline-drift
 #                                               #   plan-hand-changes
-# runner-smoke RE-CREATES the network container (c4/bootstrap.sh); the other files need it running.
+# runner-smoke RE-CREATES the network container (c4/bootstrap.sh), then (M10a) runs one "bash c4/pipeline.sh apply",
+# which adds the hosts' IPv6 addresses (C2's scripts build IPv4 only); the other files need the container running.
 # plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change with one
 # "bash c4/pipeline.sh apply"; its reverse command and then bootstrap are fallbacks only), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
@@ -57,13 +58,17 @@ ev_runner_smoke() {
     run 'docker exec "$C" sh -c "grep \" /workspace\" /proc/mounts | cut -d\" \" -f2,4 | cut -d, -f1"'
     run 'docker exec "$C" sh -c "apk info -v 2>/dev/null | grep -E \"^(iproute2|iputils|tcpdump|bash|nftables|openvswitch|ethtool|iperf3|coreutils|netcat-openbsd|python3|py3-yaml|libyang)-[0-9]\" | sort"'
     echo
-    echo "## 3. C2 checks (expect 10 namespaces; 28/30 with Way 2: the two va-iot0/vb-iot0-in-br-iot checks; 4 links HEALTHY)"
+    echo "## 3. C2 checks (expect 10 namespaces; 30/30 with IOT_BRIDGE_EXPECTED=ovs-iot, as VERIFY runs it; 4 links HEALTHY)"
     run 'docker exec "$C" ip netns list'
-    run 'docker exec "$C" sh c2/tests/test_topology.sh'
+    run 'docker exec -e IOT_BRIDGE_EXPECTED=ovs-iot "$C" sh c2/tests/test_topology.sh'
     run 'docker exec "$C" sh c2/tests/check_underlay_health.sh'
     echo
     echo "## 4. C3 policy test (expect PASS 7, FAIL 0)"
     run 'docker exec "$C" sh c3/tests/test_policy.sh'
+    echo
+    echo "## 5. M10a: one apply. C2's scripts build IPv4 only; the intent also gives the startup and research hosts IPv6"
+    echo "#     addresses, which only C4 writes (expect 4 address creates; the other evidence files start from here)"
+    run 'bash c4/pipeline.sh apply'
 }
 
 ev_runner_probes() {

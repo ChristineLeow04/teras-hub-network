@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:39:44 UTC
+2026-12-12 06:02:01 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
+commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 (exit=0)
 
 ## 1. Pipeline image (the evidence that counts)
@@ -33,6 +33,14 @@ PASS c1/tests/semantic/bad-interface-duplicate.yaml: YANG-valid (validate.py exi
     | [interface-unique] interface name vx-st is used 2 times on node vtep-a: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
     | [interface-unique] interface name vx-st is used 2 times on node vtep-b: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
     | SEMANTIC FAIL: c1/tests/semantic/bad-interface-duplicate.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-ipv6-host-anycast.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
+    | [host-subnet] tenants/tenant[startup]/host[startup-a] fd00:4962:10::/64 uses the subnet-router anycast address of fd00:4962:10::/64 (RFC 4291 section 2.6.1)
+    | [host-subnet] tenants/tenant[research]/host[research-a] fd00:4962:10::/64 uses the subnet-router anycast address of fd00:4962:10::/64 (RFC 4291 section 2.6.1)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-ipv6-host-anycast.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-ipv6-host-different-networks.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
+    | [host-subnet] tenants/tenant[startup]/host[startup-b] fd00:4962:11::12/64 is in network fd00:4962:11::/64, but host[startup-a] fd00:4962:10::11/64 is in network fd00:4962:10::/64: all hosts of one tenant must be in one network
+    | [host-subnet] tenants/tenant[research]/host[research-b] fd00:4962:11::12/64 is in network fd00:4962:11::/64, but host[research-a] fd00:4962:10::11/64 is in network fd00:4962:10::/64: all hosts of one tenant must be in one network
+    | SEMANTIC FAIL: c1/tests/semantic/bad-ipv6-host-different-networks.yaml (2 problem(s))
 PASS c1/tests/semantic/bad-link-different-subnets.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [link-same-subnet] only
     | [link-same-subnet] underlay/link[vtep-b-r1]/end[vtep-b] 10.62.0.18/30 is in network 10.62.0.16/30, but end[r1] 10.62.0.5/30 is in network 10.62.0.4/30: both ends of a link must be in one network (same network address and prefix length)
     | SEMANTIC FAIL: c1/tests/semantic/bad-link-different-subnets.yaml (1 problem(s))
@@ -62,8 +70,22 @@ PASS c1/tests/semantic/bad-underlay-in-tenant.yaml: YANG-valid (validate.py exit
 PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
     | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
     | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
+PASS c1/tests/semantic/test_ipv6_in_block.py: [ipv6-in-block] on data, every case as expected
+    | PASS fd00:4962:10::11                           accepted expected (inside the block, short form); got: no message
+    | PASS FD00:4962:10::11                           accepted expected (inside the block, upper case); got: no message
+    | PASS fd00:4962:0010:0000:0000:0000:0000:0011    accepted expected (inside the block, not shortened); got: no message
+    | PASS fd00:4962:ffff:ffff:ffff:ffff:ffff:ffff    accepted expected (last address of the block); got: no message
+    | PASS fd00:4963:10::11                           rejected expected (next /32); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4963:10::11 is outside the group block fd00:4962::/32']
+    | PASS fd00:4961:ffff:ffff:ffff:ffff:ffff:ffff    rejected expected (last address before the block); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4961:ffff:ffff:ffff:ffff:ffff:ffff is outside the group block fd00:4962::/32']
+    | PASS 2001:db8::11                               rejected expected (documentation prefix); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address 2001:db8::11 is outside the group block fd00:4962::/32']
+    | PASS fd00::4962:10:11                           rejected expected (4962 in another group (fd00:0:0:0:0:4962:10:11)); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00::4962:10:11 is outside the group block fd00:4962::/32']
+    | PASS ::ffff:10.62.10.11                         rejected expected (IPv4-mapped address); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address ::ffff:10.62.10.11 is outside the group block fd00:4962::/32']
+    | PASS fd00:4962:10::11%st-a0                     rejected expected (inside the block but with a zone (YANG's pattern rejects it too)); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4962:10::11%st-a0 has a zone (%st-a0); an intent address has none']
+    | PASS not-an-address                             rejected expected (not an IPv6 address); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address not-an-address is not an IPv6 address']
+    | PASS None                                       accepted expected (no ipv6-address (IPv6 is optional)); got: no message
+    | test_ipv6_in_block: PASS 12 / FAIL 0
 
-SUMMARY: PASS 11 / FAIL 0
+SUMMARY: PASS 14 / FAIL 0
 (exit=0)
 
 ## 2. Course container with libyang 3 (reference only)
@@ -85,6 +107,14 @@ PASS c1/tests/semantic/bad-interface-duplicate.yaml: YANG-valid (validate.py exi
     | [interface-unique] interface name vx-st is used 2 times on node vtep-a: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
     | [interface-unique] interface name vx-st is used 2 times on node vtep-b: tenants/tenant[startup]/vxlan-interface; tenants/tenant[research]/vxlan-interface
     | SEMANTIC FAIL: c1/tests/semantic/bad-interface-duplicate.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-ipv6-host-anycast.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
+    | [host-subnet] tenants/tenant[startup]/host[startup-a] fd00:4962:10::/64 uses the subnet-router anycast address of fd00:4962:10::/64 (RFC 4291 section 2.6.1)
+    | [host-subnet] tenants/tenant[research]/host[research-a] fd00:4962:10::/64 uses the subnet-router anycast address of fd00:4962:10::/64 (RFC 4291 section 2.6.1)
+    | SEMANTIC FAIL: c1/tests/semantic/bad-ipv6-host-anycast.yaml (2 problem(s))
+PASS c1/tests/semantic/bad-ipv6-host-different-networks.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [host-subnet] only
+    | [host-subnet] tenants/tenant[startup]/host[startup-b] fd00:4962:11::12/64 is in network fd00:4962:11::/64, but host[startup-a] fd00:4962:10::11/64 is in network fd00:4962:10::/64: all hosts of one tenant must be in one network
+    | [host-subnet] tenants/tenant[research]/host[research-b] fd00:4962:11::12/64 is in network fd00:4962:11::/64, but host[research-a] fd00:4962:10::11/64 is in network fd00:4962:10::/64: all hosts of one tenant must be in one network
+    | SEMANTIC FAIL: c1/tests/semantic/bad-ipv6-host-different-networks.yaml (2 problem(s))
 PASS c1/tests/semantic/bad-link-different-subnets.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [link-same-subnet] only
     | [link-same-subnet] underlay/link[vtep-b-r1]/end[vtep-b] 10.62.0.18/30 is in network 10.62.0.16/30, but end[r1] 10.62.0.5/30 is in network 10.62.0.4/30: both ends of a link must be in one network (same network address and prefix length)
     | SEMANTIC FAIL: c1/tests/semantic/bad-link-different-subnets.yaml (1 problem(s))
@@ -114,6 +144,20 @@ PASS c1/tests/semantic/bad-underlay-in-tenant.yaml: YANG-valid (validate.py exit
 PASS c1/tests/semantic/bad-vni-not-allowed.yaml: YANG-valid (validate.py exit 0); semantic_check.py exit 1 with [tenant-vni-allowed] only
     | [tenant-vni-allowed] tenants/tenant[building-iot] has vni 1003, which is not in access-policy/allowed-vni [1001, 1002]: the pipeline would drop this tenant's VXLAN traffic
     | SEMANTIC FAIL: c1/tests/semantic/bad-vni-not-allowed.yaml (1 problem(s))
+PASS c1/tests/semantic/test_ipv6_in_block.py: [ipv6-in-block] on data, every case as expected
+    | PASS fd00:4962:10::11                           accepted expected (inside the block, short form); got: no message
+    | PASS FD00:4962:10::11                           accepted expected (inside the block, upper case); got: no message
+    | PASS fd00:4962:0010:0000:0000:0000:0000:0011    accepted expected (inside the block, not shortened); got: no message
+    | PASS fd00:4962:ffff:ffff:ffff:ffff:ffff:ffff    accepted expected (last address of the block); got: no message
+    | PASS fd00:4963:10::11                           rejected expected (next /32); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4963:10::11 is outside the group block fd00:4962::/32']
+    | PASS fd00:4961:ffff:ffff:ffff:ffff:ffff:ffff    rejected expected (last address before the block); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4961:ffff:ffff:ffff:ffff:ffff:ffff is outside the group block fd00:4962::/32']
+    | PASS 2001:db8::11                               rejected expected (documentation prefix); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address 2001:db8::11 is outside the group block fd00:4962::/32']
+    | PASS fd00::4962:10:11                           rejected expected (4962 in another group (fd00:0:0:0:0:4962:10:11)); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00::4962:10:11 is outside the group block fd00:4962::/32']
+    | PASS ::ffff:10.62.10.11                         rejected expected (IPv4-mapped address); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address ::ffff:10.62.10.11 is outside the group block fd00:4962::/32']
+    | PASS fd00:4962:10::11%st-a0                     rejected expected (inside the block but with a zone (YANG's pattern rejects it too)); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address fd00:4962:10::11%st-a0 has a zone (%st-a0); an intent address has none']
+    | PASS not-an-address                             rejected expected (not an IPv6 address); got: ['[ipv6-in-block] tenants/tenant[startup]/host[startup-a] ipv6-address not-an-address is not an IPv6 address']
+    | PASS None                                       accepted expected (no ipv6-address (IPv6 is optional)); got: no message
+    | test_ipv6_in_block: PASS 12 / FAIL 0
 
-SUMMARY: PASS 11 / FAIL 0
+SUMMARY: PASS 14 / FAIL 0
 (exit=0)

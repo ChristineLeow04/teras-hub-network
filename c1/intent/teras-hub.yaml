@@ -2,6 +2,8 @@
 # Checked against c1/yang/teras-hub-intent.yang by c1/validate.py. Never change the live
 # network by hand; every change goes check -> render -> plan -> apply -> verify.
 # Quote IP addresses (PyYAML guesses types).
+# IPv6 (CLAUDE.md "IPv6 dual-stack"): startup and research hosts only, from fd00:4962::/32 (the same
+# addresses in both, like IPv4). building-iot has no IPv6 until C3's flows allow IPv6 neighbour discovery.
 # Values come from c2/setup_underlay.sh, c2/setup_overlays.sh and c3/policy.env.
 # Defaults from the YANG module, not repeated here: underlay vxlan-dstport 4789 and
 # tenant mtu 1450 (c2/setup_overlays.sh: "dstport 4789", "mtu 1450").
@@ -49,15 +51,15 @@ tenants:
       bridge: br-st
       vxlan-interface: vx-st
       host:
-        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
-        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0, ipv6-address: "fd00:4962:10::11", ipv6-prefix-length: 64 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0, ipv6-address: "fd00:4962:10::12", ipv6-prefix-length: 64 }
     - name: research
       vni: 1002
       bridge: br-rs
       vxlan-interface: vx-rs
       host:                      # same addresses as startup, on purpose
-        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
-        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0, ipv6-address: "fd00:4962:10::11", ipv6-prefix-length: 64 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0, ipv6-address: "fd00:4962:10::12", ipv6-prefix-length: 64 }
     - name: building-iot
       vni: 1003
       bridge: br-iot

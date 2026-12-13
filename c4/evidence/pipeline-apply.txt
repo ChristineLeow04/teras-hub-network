@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:46:30 UTC
+2026-12-12 14:28:14 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 ## 1. APPLY's rules with a FAKE runner (c4/tests/test_apply_rules.py, no network): the guard, exactly plan.json's
@@ -25,8 +25,8 @@ PASS guard: no INTENT_CLEAN refused: INTENT_CLEAN is missing, not yes: commit c1
 PASS guard: a test intent refused: INTENT is c1/tests/bad-fail-mode-standalone.yaml: APPLY runs only from c1/intent/teras-hub.yaml
 PASS guard: every reason at once: 3 reasons
 PASS execute: r2 metric 250 = the 4 commands of plan.json in order, no C3 call: ip -n vtep-a route replace 10.62.255.2/32 via 10.62.0.10 metric 250 | ip -n vtep-a route del 10.62.255.2/32 via 10.62.0.10 metric 200 | ip -n vtep-b route replace 10.62.255.1/32 via 10.62.0.13 metric 250 | ip -n vtep-b route del 10.62.255.1/32 via 10.62.0.13 metric 200
-PASS execute: C3-area change = only C3's script, once, with STATEFUL from apply.env: STATEFUL=1 sh c3/way2-openflow/apply.sh
-PASS execute: C2 commands in write order, C3's script last: ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1 | ip -n research-a addr replace 10.62.10.11/24 dev rs-a0 | ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1 | STATEFUL=1 sh c3/way2-openflow/apply.sh
+PASS execute: C3-area change = only C3's script, once, with STATEFUL from apply.env: STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
+PASS execute: C2 commands in write order, C3's script last: ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1 | ip -n research-a addr replace 10.62.10.11/24 dev rs-a0 | ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1 | STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
 PASS execute: derives nothing (runs the record it is given): true
 PASS failure at command 2: stops; 1 applied, the failed one, 2 not applied (incl. C3's script): 2 commands run
     | 
@@ -38,7 +38,7 @@ PASS failure at command 2: stops; 1 applied, the failed one, 2 not applied (incl
     |   ip netns exec r2 sysctl -qw net.ipv4.ip_forward=1
     | Not applied (2):
     |   ip -n r1 route replace 10.62.255.1/32 via 10.62.0.1
-    |   STATEFUL=1 sh c3/way2-openflow/apply.sh
+    |   STATEFUL=1 POLICY_ENV=/workspace/c4/build/policy.env sh c3/way2-openflow/apply.sh
     | No rollback (design Q21). Fix the cause and run apply again: it plans from the live state, so it carries on from here.
 PASS failure at the first command: nothing else runs: 1 command run
 PASS failure of C3's script: the 3 C2 commands stay applied: 4 commands run
@@ -137,27 +137,27 @@ $ bash c4/tests/test_apply_live.sh
     | vtep-b: udp dport 4789 ip saddr != 10.62.255.1 counter packets 9 bytes 966 drop comment "c3: VXLAN from unknown VTEP" # handle 2
     | vtep-b: udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter packets 8 bytes 888 drop comment "c3: unknown VNI" # handle 4
   OVS flow durations before:
-    | vtep-a priority=100,ip duration=143.812s
-    | vtep-a priority=10,arp duration=143.812s
-    | vtep-a priority=0 duration=143.811s
-    | vtep-a priority=100,ct_state=+est+trk duration=143.810s
-    | vtep-a priority=100,ct_state=+rel+trk duration=143.809s
-    | vtep-a priority=90,ct_state=+new+trk,icmp duration=143.808s
-    | vtep-a priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=143.808s
-    | vtep-a priority=0 duration=143.808s
-    | vtep-b priority=100,ip duration=143.555s
-    | vtep-b priority=10,arp duration=143.554s
-    | vtep-b priority=0 duration=143.553s
-    | vtep-b priority=100,ct_state=+est+trk duration=143.553s
-    | vtep-b priority=100,ct_state=+rel+trk duration=143.553s
-    | vtep-b priority=90,ct_state=+new+trk,icmp duration=143.552s
-    | vtep-b priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=143.552s
-    | vtep-b priority=0 duration=143.552s
+    | vtep-a priority=100,ip duration=123.852s
+    | vtep-a priority=10,arp duration=123.851s
+    | vtep-a priority=0 duration=123.850s
+    | vtep-a priority=100,ct_state=+est+trk duration=123.850s
+    | vtep-a priority=100,ct_state=+rel+trk duration=123.850s
+    | vtep-a priority=90,ct_state=+new+trk,icmp duration=123.849s
+    | vtep-a priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=123.849s
+    | vtep-a priority=0 duration=123.849s
+    | vtep-b priority=100,ip duration=123.630s
+    | vtep-b priority=10,arp duration=123.630s
+    | vtep-b priority=0 duration=123.629s
+    | vtep-b priority=100,ct_state=+est+trk duration=123.628s
+    | vtep-b priority=100,ct_state=+rel+trk duration=123.628s
+    | vtep-b priority=90,ct_state=+new+trk,icmp duration=123.628s
+    | vtep-b priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=123.627s
+    | vtep-b priority=0 duration=123.627s
   $ bash c4/pipeline.sh apply      (run 1)
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-    |   = 120 resources unchanged
+    | PLAN  intent c1/intent/teras-hub.yaml @ da81a23
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | APPLY: nothing to apply (no write command run).
     | removed c4/build/plan.json
@@ -166,8 +166,8 @@ PASS apply run 1: nothing to apply, no write command, C3's script not called (ex
   $ bash c4/pipeline.sh apply      (run 2)
     | -- APPLY: c4/build/ onto the live network
     | -- PLAN: c4/build/ against the live network (read-only)
-    | PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-    |   = 120 resources unchanged
+    | PLAN  intent c1/intent/teras-hub.yaml @ da81a23
+    |   = 134 resources unchanged
     | Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
     | APPLY: nothing to apply (no write command run).
     | next: bash c4/pipeline.sh verify
@@ -180,22 +180,22 @@ PASS apply run 2: nothing to apply, no write command, C3's script not called (ex
     | vtep-b: udp dport 4789 ip saddr != 10.62.255.1 counter packets 9 bytes 966 drop comment "c3: VXLAN from unknown VTEP" # handle 2
     | vtep-b: udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter packets 8 bytes 888 drop comment "c3: unknown VNI" # handle 4
   OVS flow durations after:
-    | vtep-a priority=100,ip duration=149.034s
-    | vtep-a priority=10,arp duration=149.034s
-    | vtep-a priority=0 duration=149.033s
-    | vtep-a priority=100,ct_state=+est+trk duration=149.032s
-    | vtep-a priority=100,ct_state=+rel+trk duration=149.031s
-    | vtep-a priority=90,ct_state=+new+trk,icmp duration=149.030s
-    | vtep-a priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=149.030s
-    | vtep-a priority=0 duration=149.030s
-    | vtep-b priority=100,ip duration=148.777s
-    | vtep-b priority=10,arp duration=148.776s
-    | vtep-b priority=0 duration=148.775s
-    | vtep-b priority=100,ct_state=+est+trk duration=148.775s
-    | vtep-b priority=100,ct_state=+rel+trk duration=148.775s
-    | vtep-b priority=90,ct_state=+new+trk,icmp duration=148.774s
-    | vtep-b priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=148.774s
-    | vtep-b priority=0 duration=148.774s
+    | vtep-a priority=100,ip duration=128.071s
+    | vtep-a priority=10,arp duration=128.070s
+    | vtep-a priority=0 duration=128.069s
+    | vtep-a priority=100,ct_state=+est+trk duration=128.069s
+    | vtep-a priority=100,ct_state=+rel+trk duration=128.069s
+    | vtep-a priority=90,ct_state=+new+trk,icmp duration=128.068s
+    | vtep-a priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=128.068s
+    | vtep-a priority=0 duration=128.068s
+    | vtep-b priority=100,ip duration=127.848s
+    | vtep-b priority=10,arp duration=127.848s
+    | vtep-b priority=0 duration=127.847s
+    | vtep-b priority=100,ct_state=+est+trk duration=127.846s
+    | vtep-b priority=100,ct_state=+rel+trk duration=127.846s
+    | vtep-b priority=90,ct_state=+new+trk,icmp duration=127.846s
+    | vtep-b priority=90,ct_state=+new+trk,tcp,tp_dst=554 duration=127.845s
+    | vtep-b priority=0 duration=127.845s
 PASS nft rule handles unchanged: C3's script did not run (it would flush and re-add the rules)
 PASS nft counters did not go back (no reset)
 
@@ -211,14 +211,14 @@ PASS 2a. --reviewed without a saved plan: refused (exit 1)
 PASS 2b. --reviewed with the same plan: applied (nothing to apply), plan.json removed (exit 0)
   $ bash c4/pipeline.sh plan; (edit c4/build/plan.json: "unchanged" + 1); bash c4/pipeline.sh apply --reviewed
     | APPLY REFUSED (exit 1): network or intent changed since PLAN, run plan again. The new plan differs from the reviewed c4/build/plan.json in:
-    |   unchanged: saved 121, new 120
+    |   unchanged: saved 135, new 134
     | Nothing was written.
 PASS 2c. --reviewed with a stale saved plan: refused (exit 1)
 
 ## 3. committed-intent guard
-  $ docker exec -w /workspace -e COMMIT=42ecfc7 -e INTENT_CLEAN=no teras-c4 sh c4/run.sh apply
+  $ docker exec -w /workspace -e COMMIT=da81a23 -e INTENT_CLEAN=no teras-c4 sh c4/run.sh apply
     | == C4 pipeline: stage apply
-    |    commit:       42ecfc7
+    |    commit:       da81a23
     |    intent clean: no
     |    intent:       c1/intent/teras-hub.yaml
     | APPLY REFUSED (exit 1): committed-intent guard (design 2). Nothing was written.
@@ -235,7 +235,7 @@ PASS guard: INTENT_CLEAN=no: refused before CHECK (exit 1)
 PASS guard: no COMMIT (run.sh without pipeline.sh): refused before CHECK (exit 1)
   $ INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh apply
     | == C4 pipeline: stage apply
-    |    commit:       42ecfc7
+    |    commit:       da81a23
     |    intent clean: yes
     |    intent:       c1/tests/bad-fail-mode-standalone.yaml
     | APPLY REFUSED (exit 1): committed-intent guard (design 2). Nothing was written.
@@ -251,11 +251,11 @@ SUMMARY: PASS 11 / FAIL 0
 $ cat c4/build/apply.log
 -- APPLY --reviewed: c4/build/ onto the live network
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 42ecfc7
-  = 120 resources unchanged
+PLAN  intent c1/intent/teras-hub.yaml @ da81a23
+  = 134 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 APPLY REFUSED (exit 1): network or intent changed since PLAN, run plan again. The new plan differs from the reviewed c4/build/plan.json in:
-  unchanged: saved 121, new 120
+  unchanged: saved 135, new 134
 Nothing was written.
 (exit=0)
 $ git status --short -- c1 c2 c3 c4 ":!c4/evidence"

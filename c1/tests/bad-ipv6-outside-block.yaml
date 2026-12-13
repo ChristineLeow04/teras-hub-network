@@ -1,0 +1,88 @@
+# Schema test (bad file): every startup and research ipv6-address fd00:4962:10::* -> fd00:4963:10::* (outside
+# fd00:4962::/32; all four change together, so the shared-address and all-or-none rules still hold).
+# Rule that must reject it: pattern in typedef group-ipv6 (error-message: An IPv6 address must be inside ...).
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
+# expect: An IPv6 address must be inside the group block fd00:4962::/32.
+# expect: /teras-hub-intent:tenants/tenant[name='startup']/host[name='startup-a']/ipv6-address
+# Why 8: one pattern error for each of the four addresses; libyang then drops each bad address, so each of those
+# hosts' ipv6-prefix-length also fails its 'when "../ipv6-address"' (a follow-on line for the same broken value,
+# like the 'Mandatory node' line in bad-address-outside-block.yaml).
+# errors: 8
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0, ipv6-address: "fd00:4963:10::11", ipv6-prefix-length: 64 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0, ipv6-address: "fd00:4963:10::12", ipv6-prefix-length: 64 }
+    - name: research
+      vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0, ipv6-address: "fd00:4963:10::11", ipv6-prefix-length: 64 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0, ipv6-address: "fd00:4963:10::12", ipv6-prefix-length: 64 }
+    - name: building-iot
+      vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      tenant: building-iot
+      fail-mode: secure

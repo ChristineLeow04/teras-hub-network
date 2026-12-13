@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 15:44:46 UTC
+2026-12-12 14:26:49 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 42ecfc7 C4 rebuild_from_clone.sh: give git, bash and docker the same C:/... form of the temp folder (with MSYS_NO_PATHCONV=1 Git for Windows read /tmp/... as C:\tmp and cloned there); check bash sees the clone
+commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
 (exit=0)
 
 # Sections 1-3 and 6 only read. Sections 4 and 5 write only in a throwaway namespace c4-probe;
@@ -21,20 +21,20 @@ teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b
 $ docker exec "$C" sh -c "for n in \$(ip netns list | cut -d\" \" -f1 | sort); do echo == \$n; ip -n \$n -br link show; ip -n \$n -br -4 addr show; ip -n \$n route show; done"
 == iot-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-iot-a0@if18      UP             62:b8:78:4a:c6:01 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+iot-a0@if18      UP             2a:b5:3a:5b:a8:6b <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 iot-a0@if18      UP             10.62.30.11/24 
 10.62.30.0/24 dev iot-a0 proto kernel scope link src 10.62.30.11 
 == iot-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-iot-b0@if20      UP             9a:a7:12:88:94:37 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+iot-b0@if20      UP             1a:e6:f1:e3:10:57 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 iot-b0@if20      UP             10.62.30.12/24 
 10.62.30.0/24 dev iot-b0 proto kernel scope link src 10.62.30.12 
 == r1
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-r1-a@if3         UP             fe:4c:c1:9a:90:a5 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-r1-b@if4         UP             ee:70:e9:27:34:63 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r1-a@if3         UP             ca:34:eb:a8:84:74 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r1-b@if4         UP             9e:f9:9c:46:f4:38 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 r1-a@if3         UP             10.62.0.2/30 
 r1-b@if4         UP             10.62.0.5/30 
@@ -44,8 +44,8 @@ r1-b@if4         UP             10.62.0.5/30
 10.62.255.2 via 10.62.0.6 dev r1-b 
 == r2
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-r2-a@if7         UP             02:10:23:aa:65:46 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-r2-b@if8         UP             ba:3f:74:0a:16:17 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r2-a@if7         UP             2e:29:f7:e6:cb:77 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+r2-b@if8         UP             a2:d6:e6:db:63:6c <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 r2-a@if7         UP             10.62.0.10/30 
 r2-b@if8         UP             10.62.0.13/30 
@@ -55,43 +55,43 @@ r2-b@if8         UP             10.62.0.13/30
 10.62.255.2 via 10.62.0.14 dev r2-b 
 == research-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-rs-a0@if14       UP             12:21:f9:7b:d3:8c <BROADCAST,MULTICAST,UP,LOWER_UP> 
+rs-a0@if14       UP             36:34:0c:68:09:cb <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 rs-a0@if14       UP             10.62.10.11/24 
 10.62.10.0/24 dev rs-a0 proto kernel scope link src 10.62.10.11 
 == research-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-rs-b0@if16       UP             fa:62:ae:53:7e:bd <BROADCAST,MULTICAST,UP,LOWER_UP> 
+rs-b0@if16       UP             0e:c1:63:3c:c9:65 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 rs-b0@if16       UP             10.62.10.12/24 
 10.62.10.0/24 dev rs-b0 proto kernel scope link src 10.62.10.12 
 == startup-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-st-a0@if10       UP             1e:a8:7a:b3:47:c6 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+st-a0@if10       UP             92:06:4c:34:29:ca <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 st-a0@if10       UP             10.62.10.11/24 
 10.62.10.0/24 dev st-a0 proto kernel scope link src 10.62.10.11 
 == startup-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-st-b0@if12       UP             de:be:41:23:49:9d <BROADCAST,MULTICAST,UP,LOWER_UP> 
+st-b0@if12       UP             8a:dc:2c:0d:ad:73 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 
 st-b0@if12       UP             10.62.10.12/24 
 10.62.10.0/24 dev st-b0 proto kernel scope link src 10.62.10.12 
 == vtep-a
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-br-st            UP             5a:80:f3:a0:83:c7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-a-r1@if2         UP             4e:0c:2f:cc:75:7f <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-st            UNKNOWN        5a:80:f3:a0:83:c7 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-br-rs            UP             16:7f:b5:57:b4:ca <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-rs            UNKNOWN        26:48:59:e4:f7:2d <BROADCAST,MULTICAST,UP,LOWER_UP> 
-a-r2@if6         UP             a2:28:31:9b:dc:c8 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-st            UP             5e:fc:b7:b3:f9:38 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+a-r1@if2         UP             2e:9e:0d:49:c9:d1 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-st            UNKNOWN        c2:50:7a:6e:b7:48 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-rs            UP             82:d9:d1:70:4d:7e <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-rs            UNKNOWN        82:e9:fc:b9:ad:00 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+a-r2@if6         UP             d2:27:db:ea:14:50 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 br-iot           DOWN           00:00:00:00:00:00 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
-vx-iot           UNKNOWN        5a:b3:0d:06:a3:18 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-va-st0@if11      UP             86:87:93:b7:98:0f <BROADCAST,MULTICAST,UP,LOWER_UP> 
-ovs-netdev       DOWN           52:db:ab:06:fa:08 <BROADCAST,MULTICAST,PROMISC> 
-ovs-iot          UNKNOWN        e6:8c:05:cf:5b:4d <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-va-rs0@if15      UP             16:7f:b5:57:b4:ca <BROADCAST,MULTICAST,UP,LOWER_UP> 
-va-iot0@if19     UP             66:bf:a2:8a:f8:68 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+vx-iot           UNKNOWN        b6:68:a9:dd:ae:b7 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+va-st0@if11      UP             5e:fc:b7:b3:f9:38 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ovs-netdev       DOWN           9a:f5:0c:9d:c3:7e <BROADCAST,MULTICAST,PROMISC> 
+ovs-iot          UNKNOWN        82:a4:df:df:21:49 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+va-rs0@if15      UP             82:d9:d1:70:4d:7e <BROADCAST,MULTICAST,UP,LOWER_UP> 
+va-iot0@if19     UP             6a:ce:fb:b7:3f:f8 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 10.62.255.1/32 
 a-r1@if2         UP             10.62.0.1/30 
 a-r2@if6         UP             10.62.0.9/30 
@@ -101,19 +101,19 @@ a-r2@if6         UP             10.62.0.9/30
 10.62.255.2 via 10.62.0.10 dev a-r2 metric 200 
 == vtep-b
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
-br-st            UP             ba:87:1c:57:85:66 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-st            UNKNOWN        ba:87:1c:57:85:66 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-b-r1@if5         UP             e2:59:22:ff:6f:92 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-br-rs            UP             62:ab:97:73:38:98 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-rs            UNKNOWN        62:ab:97:73:38:98 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-st            UP             9a:23:dd:f8:b0:d8 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-st            UNKNOWN        ca:e9:43:c0:56:b0 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+b-r1@if5         UP             1e:fb:7a:23:ec:d6 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+br-rs            UP             8e:83:7b:b2:04:21 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-rs            UNKNOWN        ba:fd:32:78:b3:54 <BROADCAST,MULTICAST,UP,LOWER_UP> 
 br-iot           DOWN           00:00:00:00:00:00 <NO-CARRIER,BROADCAST,MULTICAST,UP> 
-b-r2@if9         UP             62:e6:a8:1c:db:16 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vx-iot           UNKNOWN        a6:b0:ab:b6:43:3c <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-ovs-netdev       DOWN           72:2f:3f:51:a2:30 <BROADCAST,MULTICAST,PROMISC> 
-ovs-iot          UNKNOWN        fe:c8:e3:7d:92:4a <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
-vb-st0@if13      UP             c2:d6:2b:f2:31:ae <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vb-rs0@if17      UP             8e:05:91:ea:c7:26 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-vb-iot0@if21     UP             e6:52:4b:de:15:21 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+b-r2@if9         UP             a2:65:98:e5:cd:82 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vx-iot           UNKNOWN        9e:cd:30:dc:cd:dc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+ovs-netdev       DOWN           ce:66:73:78:34:0c <BROADCAST,MULTICAST,PROMISC> 
+ovs-iot          UNKNOWN        1e:5d:c5:9c:a0:49 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+vb-st0@if13      UP             9a:23:dd:f8:b0:d8 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vb-rs0@if17      UP             8e:83:7b:b2:04:21 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+vb-iot0@if21     UP             6e:6c:81:41:33:0b <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
 lo               UNKNOWN        127.0.0.1/8 10.62.255.2/32 
 b-r1@if5         UP             10.62.0.6/30 
 b-r2@if9         UP             10.62.0.14/30 

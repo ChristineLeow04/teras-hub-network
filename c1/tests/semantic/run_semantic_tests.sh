@@ -4,6 +4,7 @@
 #   2. Each c1/tests/semantic/bad-*.yaml has a line "# expect: [rule-id]". For each one:
 #      validate.py must accept it (exit 0: YANG-valid), semantic_check.py must reject it
 #      (exit 1), and the output must name the expected rule id and no other rule id.
+#   3. c1/tests/semantic/test_ipv6_in_block.py: [ipv6-in-block] on data (no YANG-valid file reaches it).
 # One PASS/FAIL line per test with the reason, then the output of semantic_check.py (indented).
 # Exits 0 only if every test behaves as expected.
 # Writes nothing to the repo (works with the repo mounted read-only). Run it from the repo root:
@@ -74,6 +75,16 @@ for f in "$DIR"/bad-*.yaml; do
     esac
     show "$out"
 done
+
+# 3. Rules no YANG-valid file can reach with libyang 2 (YANG rejects such a file first), tested on data directly.
+f=c1/tests/semantic/test_ipv6_in_block.py
+out=$(python3 "$f" 2>&1); rc=$?
+case "$out" in
+    *Traceback*) bad "$f" "crashed (Python traceback)" ;;
+    *) if [ "$rc" -eq 0 ]; then ok "$f" "[ipv6-in-block] on data, every case as expected"
+       else bad "$f" "[ipv6-in-block] on data: a case did not behave as expected (exit $rc)"; fi ;;
+esac
+show "$out"
 
 echo
 echo "SUMMARY: PASS $PASS / FAIL $FAIL"

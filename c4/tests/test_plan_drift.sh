@@ -12,7 +12,8 @@
 #     the test checks that the chain is still there, then removes it with its own cleanup command (not a fallback);
 #   - FALLBACKS, used only if PLAN is not empty after that apply (or after case 5's cleanup): first the change's reverse
 #     command, then (if PLAN is still not empty, or a reverse command fails) "bash c4/bootstrap.sh" (re-creates
-#     teras-c4 from the repo), and stop;
+#     teras-c4 from the repo) followed by one "bash c4/pipeline.sh apply" (M10a: C2's scripts build IPv4 only; the
+#     apply adds the hosts' IPv6 addresses), and stop;
 #   - a trap runs every reverse command still pending if the script stops early (failure, Ctrl-C, kill).
 #
 # Before the first change, "bash c4/pipeline.sh plan" must give 0 changes (exit 0), else nothing is changed (exit 2).
@@ -38,6 +39,13 @@
 #  14. vx-st re-created with VNI 1099 by hand -> C2-area commands: link del, then the vxlan create with VNI 1001
 #                                 (step 3). (DaoPhang asked for VNI 1002; the kernel refuses a second VXLAN with
 #                                 vx-rs's VNI 1002 on the same local address and port, so DaoPhang chose 1099.)
+#  15. host IPv6 removed (M10a)  -> 1 C2-area command (ip addr replace of the IPv6 address, step 5); then a second
+#                                 apply must have nothing to apply
+#  16. extra IPv6 on st-a0 (M10a) -> 1 C2-area command (ip addr del of the IPv6 address, step 6); then a second apply
+#                                 must have nothing to apply
+#  17. VERIFY's DAD wait, live (after M10a): an extra IPv6 address on st-a0, then verify.check_dad at once in the same
+#                                 container shell -> it must wait > 0 s, then PASS; one apply deletes the address
+#                                 (1 C2-area command, ip addr del) and PLAN is empty again. Not in the summary table.
 #   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
 # Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
@@ -77,6 +85,7 @@ finish() {  # trap: run whatever reverse command is still pending, then bootstra
         echo "FALLBACK: re-creating $C with bash c4/bootstrap.sh"
         CONTAINER="$C" bash c4/bootstrap.sh > c4/build/test-plan-drift-bootstrap.log 2>&1
         tail -n 1 c4/build/test-plan-drift-bootstrap.log | sed 's/^/    | /'
+        CONTAINER="$C" bash c4/pipeline.sh apply 2>&1 | tail -n 1 | sed 's/^/    | /'   # M10a: adds the IPv6 addresses
     fi
 }
 trap finish EXIT
@@ -126,7 +135,7 @@ hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <
     show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
     cmds=$(printf '%s\n' "$aout" | sed -n '/^-- APPLY: [0-9]/,$ s/^  + //p')   # every write command APPLY ran, in order
     c2n=$(printf '%s\n' "$aout" | grep -E '^  \+ ip ' | grep -c .)
-    c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] sh c3/way2-openflow/apply.sh$' && echo yes || echo no)
+    c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] POLICY_ENV=/workspace/c4/build/policy\.env sh c3/way2-openflow/apply\.sh$' && echo yes || echo no)
     if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; else ran="none"; fi
     echo "  apply exit $arc; ran: $c2n C2-area command(s), C3's script: $c3"
     fixed=no; fb=no; clean=-
@@ -181,6 +190,20 @@ hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <
         if [ "$rc" -eq 0 ]; then verify=pass; ok "$name: VERIFY passes (exit 0)"; else verify="FAIL($rc)"; bad "$name: VERIFY exit $rc"; fi
     fi
     ROWS+=("$name|$arc|$c2n|$c3|$fixed|$clean|$fb|$verify|$(printf '%s\n' "$cmds" | sed '/^$/d' | paste -sd '\t' -)")
+}
+
+second_apply() {  # second_apply <name>: M10a, after an IPv6 case: one more apply must have nothing to apply
+    local name=$1 out rc
+    [ "$FALLBACK" = no ] || return
+    echo "  second apply: must have nothing to apply"
+    echo "    \$ bash c4/pipeline.sh apply"
+    out=$(bash c4/pipeline.sh apply 2>&1); rc=$?
+    show "$(printf '%s\n' "$out" | sed -n '/^-- APPLY:/,$p')"
+    if [ "$rc" -eq 0 ] && has "$out" "APPLY: nothing to apply (no write command run)."; then
+        ok "$name: a second apply had nothing to apply (exit 0)"
+    else
+        bad "$name: the second apply exit $rc, or it ran a write command"
+    fi
 }
 
 hand_change "2. a telnet flow added on vtep-a" \
@@ -260,6 +283,68 @@ hand_change "2. a telnet flow added on vtep-a" \
     '  ~ update      vxlan vtep-a/vx-st  id 1099 -> 1001 (delete and re-create)' \
     C2
 
+# Cases 15-16 (DaoPhang, M10a): IPv6 host addresses (tenant-only). The reverse commands are the same commands APPLY
+# writes. Each is followed by a second apply, which must have nothing to apply.
+[ "$FALLBACK" = no ] && hand_change "15. host IPv6 fd00:4962:10::11/64 removed from st-a0" \
+    'ip -n startup-a addr del fd00:4962:10::11/64 dev st-a0' \
+    'ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0' \
+    '  + create      address startup-a/st-a0  fd00:4962:10::11/64' \
+    C2
+second_apply "15. host IPv6 fd00:4962:10::11/64 removed from st-a0"
+[ "$FALLBACK" = no ] && hand_change "16. extra IPv6 fd00:4962:10::99/64 on st-a0" \
+    'ip -n startup-a addr add fd00:4962:10::99/64 dev st-a0' \
+    'ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0' \
+    '  - delete      address startup-a/st-a0  fd00:4962:10::99/64' \
+    C2
+second_apply "16. extra IPv6 fd00:4962:10::99/64 on st-a0"
+
+# Case 17 (DaoPhang, after M10a): VERIFY's DAD wait, live. In "pipeline.sh verify" CHECK and RENDER run before the
+# wait and take longer than DAD (about 2 s), so the wait always finds nothing tentative ("waited 0.0 s"). Here the
+# wait (verify.check_dad, the same function VERIFY check 7 calls) runs in the same container shell right after the
+# hand-added address, with nothing in between, so it must find the address tentative, wait > 0 s, then PASS.
+# The address is extra (not in the intent), so one apply deletes it; PLAN must then be empty. Reverse command
+# (fallback and trap): the same "ip addr del".
+dad_case() {
+    local name="17. VERIFY's DAD wait, live: extra IPv6 fd00:4962:10::77/64 on st-a0, wait called at once"
+    local add='ip -n startup-a addr add fd00:4962:10::77/64 dev st-a0'
+    local del='ip -n startup-a addr del fd00:4962:10::77/64 dev st-a0'
+    local wait_py="PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0, \"c4\"); import verify; s, m = verify.check_dad(\"c4/build\"); print(\"DAD WAIT:\", s, m)'"
+    local out rc waited aout arc
+    echo
+    echo "## $name"
+    [ -f c4/build/desired-state.json ] || { bad "$name: c4/build/desired-state.json is missing"; return; }
+    echo "  hand change, then the wait straight away (one container shell, no CHECK or RENDER in between):"
+    echo "    \$ $add && $wait_py"
+    PENDING+=("$del")
+    out=$(docker exec -w /workspace "$C" sh -c "$add && $wait_py" 2>&1); rc=$?
+    show "$out"
+    waited=$(printf '%s\n' "$out" | sed -n 's/^DAD WAIT: PASS .*(waited \([0-9.]*\) s of at most .*/\1/p')
+    if [ "$rc" -eq 0 ] && [ -n "$waited" ] && awk -v w="$waited" 'BEGIN { exit !(w > 0) }'; then
+        ok "$name: the wait found the address tentative, waited $waited s (> 0), then PASS"
+    else
+        bad "$name: expected \"DAD WAIT: PASS\" with waited > 0 s (exit $rc, waited '${waited:-none}')"
+    fi
+    echo "  undo: one apply (the address is not in the intent, so APPLY deletes it)"
+    echo "    \$ bash c4/pipeline.sh apply"
+    aout=$(bash c4/pipeline.sh apply 2>&1); arc=$?
+    show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
+    if plan_empty; then
+        PENDING=()
+        if [ "$arc" -eq 0 ] && has "$aout" "+ $del"; then
+            ok "$name: one apply removed the address (exit 0); PLAN is empty again"
+        else
+            bad "$name: PLAN is empty, but apply exit $arc or it did not run \"$del\""
+        fi
+    else
+        bad "$name: after apply (exit $arc) PLAN is not empty"
+        echo "  fallback: the reverse command"
+        run_reverse "$del"
+        PENDING=()
+        plan_empty || { bad "$name: PLAN still not empty after the reverse command: bootstrap fallback"; FALLBACK=yes; }
+    fi
+}
+[ "$FALLBACK" = no ] && dad_case
+
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
 # "set-fail-mode standalone" makes OVS replace C3's 8 flows with its own "priority=0 actions=NORMAL", so PLAN shows the
 # fail mode AND the flow table (10 lines). Its reverse command (the fallback) is C3's own script, because
@@ -306,6 +391,8 @@ if [ "$FALLBACK" = yes ]; then
     echo "    \$ CONTAINER=$C bash c4/bootstrap.sh"
     if CONTAINER="$C" bash c4/bootstrap.sh > c4/build/test-plan-drift-bootstrap.log 2>&1; then
         tail -n 1 c4/build/test-plan-drift-bootstrap.log | sed 's/^/    | /'
+        echo "    \$ bash c4/pipeline.sh apply   (M10a: C2's scripts build IPv4 only; this adds the IPv6 addresses)"
+        bash c4/pipeline.sh apply 2>&1 | tail -n 1 | sed 's/^/    | /'
         out=$(bash c4/pipeline.sh plan 2>&1); rc=$?
         [ "$rc" -eq 0 ] && echo "    PLAN empty after the fallback (exit 0)" || { echo "    PLAN still not empty after the fallback (exit $rc)"; show "$out"; }
     else

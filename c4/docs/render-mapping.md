@@ -10,8 +10,9 @@ was run for the draft. Copied from `../c4-design-draft/render-mapping.md` (verba
 - **Area / writer**: **C2 -> C4** = C4 writes the differing object itself; **C3 -> script** = C3's
   `way2-openflow/apply.sh` writes it, called by APPLY with `POLICY_ENV=c4/build/policy.env` when PLAN shows any C3-area
   change; **refuse** = PLAN refuses a change to this field (§6).
-- Until C3 applies `c3-policy-env-override.diff`, the C3 script is called only if the rendered `policy.env` values equal
-  `c3/policy.env`'s; otherwise PLAN refuses: `policy change needs c3-policy-env-override.diff (C3)` (N3).
+- Until C3 applied `c3-policy-env-override.diff` (merged 2026-12-12, 2c179df), the C3 script was called only if the
+  rendered `policy.env` values equal `c3/policy.env`'s; otherwise PLAN refused: `policy change needs
+  c3-policy-env-override.diff (C3)` (N3). Now `C3_POLICY_ENV_SUPPORTED` is `True` and that refusal is not given.
 - RENDER writes to `c4/build/`: `policy.env`, `apply.env`, `routes`, `desired-state.json` (the other C2-area objects
   and the C3 area's expected OVS settings), and the **comparison-only** files `ovs-iot.flows` and
   `nft/<vtep>.c3_underlay.json` (N1; PLAN compares with them, APPLY never writes from them). M3: all built,
@@ -61,6 +62,7 @@ Rows use startup; research and building-iot follow the same rule (values in brac
 | `tenant[].mtu` (YANG default `yang:272`) | `1450` | desired-state: MTU on host interfaces, VTEP ports, VXLAN interface | C2 -> C4 | `ip -n <ns> -d -j link show <if>` | `c2/setup_overlays.sh:54-58,75-76` | Hard-coded in `c3/tests/test_policy.sh:45`. |
 | `host[].name` (52-53, 59-60, 66-67) | `startup-a`, `startup-b` (`research-a/b`, `iot-a/b`) | desired-state: namespace | change: `needs rebuild`; IoT hosts also **refuse** (C3) | `ip netns list` | `c2/setup_overlays.sh:25-30` | `iot-a`/`iot-b` hard-coded in `c3/way2-openflow/apply.sh:75`, `remove.sh:13`, `test_policy.sh:31-37`. |
 | `host[].address` + `prefix-length` | `10.62.10.11/24`, `.12/24` (research: same, on purpose; iot: `10.62.30.11/24`, `.12/24`) | desired-state: address on the host interface | C2 -> C4 | `ip -n <host> -j addr show dev <if>` | `c2/setup_overlays.sh:44-45` with args `:85,90,95` | Tests hard-code `10.62.10.12`, `10.62.30.12`. |
+| `host[].ipv6-address` + `ipv6-prefix-length` (M10a) | `fd00:4962:10::11/64`, `::12/64` (research: same, on purpose; iot: none in the intent) | desired-state: address on the host interface, in `c4/ipv6.py`'s text form (compressed, lower case); `::1/128` on every `lo` | C4 (C2's scripts write no IPv6) | `ip -n <host> -6 -j addr show` (scope `link` skipped) | none (C2 writes no IPv6) | VERIFY: `c4/tests/test_ipv6_tenants.sh`, `test_isolation.sh` read the hosts from the intent. |
 | `host[].vtep` | `vtep-a` / `vtep-b` | desired-state: the VTEP namespace of the host's `vtep-port`; building-iot: which port is `IOT_PORT_A` / `IOT_PORT_B` | change: `needs rebuild` (moves a veth) | `ip -n <vtep> -d -j link show <port>` | `c2/setup_overlays.sh:35,41` | |
 | `host[].interface` | `st-a0`, `st-b0` (`rs-a0/b0`, `iot-a0/b0`) | desired-state: veth end in the host, MTU, `up`; IoT hosts: TX offload off | MTU/up: C2 -> C4; TX offload: C3 -> script (tracked, Q11); rename: `needs rebuild`, IoT also **refuse** (C3) | `ip -n <host> -d -j link show <if>`; `ip netns exec iot-a ethtool -k iot-a0` | `c2/setup_overlays.sh:32-34,38-40,54-55`; `c3/way2-openflow/apply.sh:76` | C3 derives the IoT interface as `${host}0` (`way2:76`). |
 | `host[].vtep-port` | `va-st0`, `vb-st0` (`va-rs0/vb-rs0`, `va-iot0/vb-iot0`) | desired-state: veth peer in the VTEP, MTU, master, `up`; building-iot: `policy.env` `IOT_PORT_A=va-iot0`, `IOT_PORT_B=vb-iot0`, port of `ovs-iot` | MTU/up/master: C2 -> C4 (IoT ports: no master); `ovs-iot` membership: C3 -> script; rename: `needs rebuild` | `ip -n <vtep> -d -j link show <port>`; `ovs-vsctl --timeout=2 list-ports ovs-iot` | `c2/setup_overlays.sh:33,39,57-61`; `c3/policy.env:14-15`; `c3/way2-openflow/apply.sh:67-70` | |
@@ -271,7 +273,7 @@ creating it otherwise (the new VXLAN's VNI clashes with the old one). A new devi
 Until C3 applies the diff: a C3-area change is needed (or `vx-iot` is re-created, N12) **and** the rendered `policy.env`
 values differ from `c3/policy.env`'s (same value comparison as `c4/tests/test_render.sh:55`). If the values are equal,
 APPLY calls C3's script as it is. Which branch APPLY takes is set by `C3_POLICY_ENV_SUPPORTED` in `c4/constants.py:80`
-(`False`, flipped in its own commit when C3 merges the diff). `c4/tests/test_render_matches_c3.sh` fails if the setting
+(`True` since C3 merged the diff on 2026-12-12; it was `False` before). `c4/tests/test_render_matches_c3.sh` fails if the setting
 and C3's `apply.sh` disagree about `POLICY_ENV` (P3). Example (TCP 23 added, `c4/evidence/pipeline-plan.txt`): two
 `+ create flow ... tp_dst=23` lines, then the refusal naming `IOT_ALLOWED_TCP_PORTS` with both values.
 

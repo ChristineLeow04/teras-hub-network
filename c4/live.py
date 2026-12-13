@@ -12,6 +12,7 @@ import os
 import subprocess
 
 import constants as K
+import ipv6 as IPV6        # M10a: one IPv6 text form (c4/ipv6.py)
 
 COMMANDS_RUN = []          # every command run, in order (plan.py --show-commands prints them)
 
@@ -33,7 +34,7 @@ def is_read_only(argv):
         return True
     if a[:2] == ["ip", "-n"] and len(a) > 3:
         rest = a[3:]
-        while rest and rest[0] in ("-d", "-j", "-4"):
+        while rest and rest[0] in ("-d", "-j", "-4", "-6"):
             rest = rest[1:]
         return len(rest) == 2 and rest[0] in ("link", "addr", "route") and rest[1] == "show"
     if a[:2] == ["ovs-appctl", "-t"] and len(a) == 4 and a[3] == "version":
@@ -93,11 +94,19 @@ def read_links(ns):
 
 
 def read_addresses(ns):
-    """[(dev, "a.b.c.d/len")] IPv4 only (IPv6 is out of scope, design Q31)."""
+    """[(dev, "address/len")]: IPv4 from "ip -n NS -4 -j addr show" (unchanged since M3), then (M10a) IPv6 from
+    "ip -n NS -6 -j addr show", in c4/ipv6.py's text form. IPv6 addresses with scope "link" (fe80::, which the kernel
+    makes on every interface, "protocol": "kernel_ll", M10a step 0) are skipped: they are owned by nobody. ::1/128 on
+    lo has scope "host" and is kept (desired-state.json expects it). A "tentative" address (DAD running) is listed."""
     out = []
     for dev in _json(["ip", "-n", ns, "-4", "-j", "addr", "show"]):
         for a in dev.get("addr_info", []):
             out.append((dev["ifname"], f"{a['local']}/{a['prefixlen']}"))
+    for dev in _json(["ip", "-n", ns, "-6", "-j", "addr", "show"]):
+        for a in dev.get("addr_info", []):
+            if a.get("family") != "inet6" or a.get("scope") == "link":
+                continue
+            out.append((dev["ifname"], IPV6.canonical(a["local"], a["prefixlen"])))
     return out
 
 

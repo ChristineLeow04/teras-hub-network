@@ -74,14 +74,20 @@ C3_FLOWS_STATELESS = (                  # STATEFUL unset or 0 (apply.sh:35-43)
     ("priority=0,actions=drop",),
 )
 
-# Does C3's way2-openflow/apply.sh read POLICY_ENV (c4/proposals/c3-policy-env-override.diff)? False while
-# POLICY_ENV appears nowhere in c3/. Flip it in its own commit when C3 merges the diff (design P3).
-# c4/tests/test_render_matches_c3.sh fails if this and C3's apply.sh disagree.
-C3_POLICY_ENV_SUPPORTED = False
+# Does C3's way2-openflow/apply.sh read POLICY_ENV (c4/proposals/c3-policy-env-override.diff)? True since C3 merged
+# it (2c179df, set by 14024da): PLAN and APPLY pass c4/build/policy.env to C3's script, so a policy change is no longer
+# refused (design P3, N3). c4/tests/test_render_matches_c3.sh fails if this and C3's apply.sh disagree.
+C3_POLICY_ENV_SUPPORTED = True
 
 # --- C2: values no intent field names --------------------------------------------------------
 LOOPBACK = "lo"                          # "ip -n <ns> link set lo up" (setup_underlay.sh:17, setup_overlays.sh:29)
 LOOPBACK_ADDRESS = "127.0.0.1/8"         # the kernel adds it to lo; expected in every namespace
+LOOPBACK_ADDRESS6 = "::1/128"            # M10a: the kernel adds it to lo when IPv6 is on (it is in all 10 namespaces:
+                                         # disable_ipv6=0, M10a step 0); expected in every namespace
+IPV6_DEFAULT_PREFIX_LENGTH = 64          # the YANG default of tenants/tenant/host/ipv6-prefix-length
+DAD_WAIT_SECONDS = 10                    # M10a: VERIFY waits up to this long until no IPv6 address is "tentative"
+                                         # (DAD after a plain "ip addr replace" took 1991 ms in M10a step 0; no nodad,
+                                         # DaoPhang 2026-12-12)
 ROUTER_SYSCTL = "net.ipv4.ip_forward"    # with ROUTER_IP_FORWARD above
 
 # --- C4 itself ------------------------------------------------------------------------------

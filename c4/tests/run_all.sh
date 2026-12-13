@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Run every C1 and C4 test suite (20) and print one result line per suite, then a final PASS or FAIL.
+# Run every C1 and C4 test suite (22) and print one result line per suite, then a final PASS or FAIL.
 # Run from Git Bash on the host (or any bash with Docker), from anywhere in the repo:
 #   bash c4/tests/run_all.sh
 #
 # Needs: the image teras-hub-runner:1 and a running teras-c4 (CONTAINER=<name> for another; create it with
-# bash c4/bootstrap.sh), and committed c1/intent and c1/yang (the APPLY and DRIFT tests refuse uncommitted intent).
+# bash c4/bootstrap.sh, then bash c4/pipeline.sh apply once: since M10a, C2's scripts build IPv4 only and that apply
+# adds the hosts' IPv6 addresses), and committed c1/intent and c1/yang (the APPLY and DRIFT tests refuse uncommitted
+# intent).
 # What it changes: c4/tests/test_plan_drift.sh CHANGES the live network in teras-c4 by hand and undoes every change
 # (the only script allowed to; see CLAUDE.md). Every other suite is read-only on the network. The suites write only
 # under c4/build/ (gitignored). The full output of every suite goes to c4/build/run_all.log.
@@ -85,6 +87,9 @@ suite c4-test_apply_live          bash c4/tests/test_apply_live.sh
 suite c4-test_drift_rules         IMG python3 c4/tests/test_drift_rules.py
 suite c4-test_drift_live          bash c4/tests/test_drift_live.sh
 suite c4-test_plan_drift          bash c4/tests/test_plan_drift.sh
+# M10a: C4's own network checks (VERIFY runs them too), inside the network container
+suite c4-test_ipv6_tenants        docker exec -w /workspace "$C" sh c4/tests/test_ipv6_tenants.sh
+suite c4-test_isolation           docker exec -w /workspace "$C" sh c4/tests/test_isolation.sh
 # The live network afterwards: VERIFY passes and DRIFT finds nothing
 suite c4-pipeline_verify          bash c4/pipeline.sh verify
 suite c4-pipeline_drift           bash c4/pipeline.sh drift

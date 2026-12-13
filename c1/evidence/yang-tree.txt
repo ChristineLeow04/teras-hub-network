@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-06 09:38:56 UTC
+2026-12-12 06:01:16 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit cadb272 C1, C4 runner: build the image with --provenance=false (stable image ID across cached rebuilds)
+commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:3cb1e9d9c268c5502b2a4449585f882fa4b976848c763f05c4d9634eb65cea02
+teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
 (exit=0)
 
 $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 pyang -f tree c1/yang/teras-hub-intent.yang
@@ -43,12 +43,14 @@ module: teras-hub-intent
   |     +--rw vxlan-interface    if-name
   |     +--rw mtu?               uint16
   |     +--rw host* [name]
-  |        +--rw name             short-name
-  |        +--rw address          group-ipv4
-  |        +--rw prefix-length?   uint8
-  |        +--rw vtep             -> /underlay/vtep/name
-  |        +--rw interface        if-name
-  |        +--rw vtep-port        if-name
+  |        +--rw name                  short-name
+  |        +--rw address               group-ipv4
+  |        +--rw prefix-length?        uint8
+  |        +--rw ipv6-address?         group-ipv6
+  |        +--rw ipv6-prefix-length?   uint8
+  |        +--rw vtep                  -> /underlay/vtep/name
+  |        +--rw interface             if-name
+  |        +--rw vtep-port             if-name
   +--rw access-policy
   |  +--rw implementation?      enumeration
   |  +--rw stateful?            boolean
