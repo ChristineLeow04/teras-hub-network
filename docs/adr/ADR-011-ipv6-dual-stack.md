@@ -72,5 +72,6 @@ stage 2 will do. Steps 3–4 were a test-only prototype script, not C2's code.
   C2 the underlay and tunnels plus the MTU choice; C5/C6 IPv6 checks. Every part needs new evidence.
 - During the move both families keep working: the IPv4 tests stay unchanged, so C4 VERIFY keeps reading
   "PASS: 7".
-- **We would change this decision (stop at option C) if:** stages 3–4 are not working and tested by a date the
-  group agrees; the MTU change breaks tenant traffic that we cannot fix; or the lecturer says tenant IPv6 is enough.
+- **We would change this decision (stop at option C) if:** the IPv6 underlay or the tunnels over IPv6 cannot pass
+  the same tests as IPv4 (C3 IPv6 policy test 10/10, C4 VERIFY 10/10); the MTU change breaks tenant traffic that we
+  cannot fix; or the lecturer says tenant IPv6 is enough.
