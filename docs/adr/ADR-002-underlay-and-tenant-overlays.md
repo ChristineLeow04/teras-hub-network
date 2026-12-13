@@ -128,3 +128,31 @@ Observed results:
 4. Integrate C2 network configuration into the group's
    validated configuration pipeline.
 5. Record fresh-container deployment prerequisites.
+
+## What Would Make Us Change the Decision
+
+We would reconsider the current routed underlay and isolated VXLAN
+tenant design if testing reveals cross-tenant traffic leakage,
+address conflicts between Startup and Research, or failure to meet
+agreed performance, MTU, or availability requirements.
+
+We would reconsider the IPv4-only underlay if the team approves
+full IPv6 underlay support through ADR-011, provided C1, C3 and
+C4 can support and verify the corresponding changes.
+
+The current tenant-only IPv6 approach remains appropriate because
+Startup and Research can communicate within their own VXLAN networks
+while keeping overlapping addresses isolated. Our tests confirmed
+IPv6 connectivity and correct tenant MAC identities. C4 VERIFY
+passed all 10 checks.
+
+We would enable IPv6 for Building IoT only after C3 supports
+ICMPv6 neighbour discovery and the required IPv6 TCP port 554
+policy, with corresponding approved changes in the C1 intent.
+
+We would also reconsider duplicate IPv6 declarations in C2
+bootstrap if C1 changes its addressing or an intent-driven
+bootstrap mechanism becomes available.
+
+Any future design change should be supported by reproducible
+tests, updated documentation, and agreement among component owners.

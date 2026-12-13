@@ -128,3 +128,63 @@ Evidence:
 - Approved route-change scope and rollback behavior.
 - Monitoring intervals, retry limits and cooldown.
 - End-to-end verification and failure handling.
+
+## 8. Tenant-only IPv6 Integration
+
+C2 bootstrap configures the following IPv6 host addresses
+from the approved C1 intent:
+
+| Tenant | Host A | Host B |
+|---|---|---|
+| Startup | fd00:4962:10::11/64 | fd00:4962:10::12/64 |
+| Research | fd00:4962:10::11/64 | fd00:4962:10::12/64 |
+
+Startup uses VNI 1001 and Research uses VNI 1002.
+Their overlapping addresses remain isolated through separate
+network namespaces, bridges and VXLAN interfaces.
+
+The VXLAN underlay remains IPv4-only. Existing R1 and R2
+routes retain their metrics of 100 and 200 respectively.
+
+Building IoT IPv6 is deferred pending C3 policy support
+and a corresponding approved C1 intent update.
+
+### C4 Configuration Ownership
+
+C2 scripts perform initial network provisioning during bootstrap.
+C4 remains responsible for subsequent intent-driven changes.
+
+On 13 December 2026, C2 bootstrap and C3 Way 2 were applied
+successfully in the separate teras-c4-christine container.
+
+C4 PLAN reported:
+- 134 resources unchanged
+- 0 to create
+- 0 to update
+- 0 to delete
+- 0 unexpected
+
+C4 APPLY reported:
+- Nothing to apply
+- No write commands executed
+
+C4 VERIFY reported:
+- 10 checks passed
+- C2 topology: 30 passed, 0 failed
+- Underlay health: 4 healthy links
+- IPv6 tenant connectivity: 4 passed, 0 failed
+- IPv4/IPv6 MAC-based isolation: 8 passed, 0 failed
+
+These results confirm convergence for the tested configuration.
+
+### Reproduction
+
+From Git Bash in the repository root:
+
+    CONTAINER=teras-c4-christine bash c4/bootstrap.sh
+    CONTAINER=teras-c4-christine bash c4/pipeline.sh apply
+    CONTAINER=teras-c4-christine bash c4/pipeline.sh verify
+
+Do not rerun the C2 overlay setup script on a live topology
+after C3 Way 2 has moved IoT interfaces to ovs-iot.
+Use the C4 pipeline for subsequent approved changes.

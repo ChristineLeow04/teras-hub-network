@@ -96,6 +96,16 @@ create_tenant building-iot 1003 \
     iot-a iot-b iot-a0 iot-b0 \
     va-iot0 vb-iot0 br-iot vx-iot
 
+# Tenant-only IPv6 configuration from C1 intent.
+# Startup and Research deliberately share IPv6 addresses.
+# Each tenant remains isolated by its own namespace, bridge and VXLAN VNI.
+# Building IoT IPv6 is deferred until C3 policy support is ready.
+
+ip -n startup-a -6 addr replace fd00:4962:10::11/64 dev st-a0
+ip -n startup-b -6 addr replace fd00:4962:10::12/64 dev st-b0
+ip -n research-a -6 addr replace fd00:4962:10::11/64 dev rs-a0
+ip -n research-b -6 addr replace fd00:4962:10::12/64 dev rs-b0
+
 echo "================================="
 echo "All three overlays configured."
 echo "================================="
