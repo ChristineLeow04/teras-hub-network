@@ -11,6 +11,7 @@ Use a dedicated C4 lab and run one pipeline operation at a time.
 ```bash
 export CONTAINER=teras-c4-c5-lab
 bash c4/bootstrap.sh
+bash c4/pipeline.sh apply
 bash c4/pipeline.sh verify
 ```
 

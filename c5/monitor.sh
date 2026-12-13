@@ -21,7 +21,15 @@ packet_loss=$(printf '%s\n' "$ping_report" | awk -F ', ' '/packet loss/ {
 echo "Teras Hub network health"
 echo "R1 healthy links: $r1_healthy / 2"
 echo "R2 healthy links: $r2_healthy / 2"
-echo "Start-up network: ${packet_loss:-measurement unavailable}"
+ipv6_report=$(LC_ALL=C ip netns exec startup-a ping -6 -c 5 -W 1 fd00:4962:10::12 2>&1)
+ipv6_loss=$(printf '%s\n' "$ipv6_report" | awk -F ', ' '/packet loss/ {
+    for (i = 1; i <= NF; i++)
+        if ($i ~ /packet loss/)
+            print $i
+}')
+
+echo "Start-up IPv4: ${packet_loss:-measurement unavailable}"
+echo "Start-up IPv6: ${ipv6_loss:-measurement unavailable}"
 
 if [ "$r1_healthy" -lt 2 ]; then
     echo "WARNING: Primary path R1 has an unhealthy link."
