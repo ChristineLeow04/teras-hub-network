@@ -185,3 +185,79 @@ docs/adr/ADR-002-underlay-and-tenant-overlays.md
   baseline routing isolation, not full firewall policy.
 - C4 API integration and C5 bounded remediation
   require further group integration and testing.
+
+## 12. Tenant-only IPv6 Support
+
+C2 bootstrap now configures IPv6 addresses for the Startup and
+Research tenants, following the approved C1 intent.
+
+| Host | Interface | IPv6 address |
+|---|---|---|
+| startup-a | st-a0 | fd00:4962:10::11/64 |
+| startup-b | st-b0 | fd00:4962:10::12/64 |
+| research-a | rs-a0 | fd00:4962:10::11/64 |
+| research-b | rs-b0 | fd00:4962:10::12/64 |
+
+Startup and Research deliberately share the same IPv4 and IPv6
+addresses. Their separate namespaces, bridges and VXLAN VNIs
+provide tenant isolation.
+
+The IPv4 underlay remains unchanged:
+- R1 primary route metric: 100
+- R2 backup route metric: 200
+- VXLAN UDP port: 4789
+- Tenant MTU: 1450
+- VXLAN VNIs: 1001, 1002 and 1003
+
+Building IoT IPv6 remains deferred until C3 supports IPv6
+neighbour discovery and the required IPv6 TCP 554 policy,
+followed by an approved C1 intent update.
+
+### IPv6 Verification Results
+
+The implementation was tested on 13 December 2026 using
+a separate Docker container, teras-c4-christine.
+
+Results:
+- All four tenant IPv6 addresses were assigned correctly.
+- Startup IPv6 connectivity: 0% packet loss.
+- Research IPv6 connectivity: 0% packet loss.
+- IPv6 tenant connectivity tests: 4 PASS, 0 FAIL.
+- IPv4/IPv6 MAC-based tenant isolation: 8 PASS, 0 FAIL.
+- C2 topology tests: 30 PASS, 0 FAIL.
+- C2 underlay health: 4 healthy links.
+- C3 policy tests: 7 PASS, 0 FAIL.
+- C4 VERIFY: 10 checks passed.
+- C4 PLAN: 134 resources unchanged, 0 changes.
+- C4 APPLY: nothing to apply.
+
+These results demonstrate connectivity within the two IPv6
+tenants and isolation for the tested IPv4 and IPv6 traffic.
+The MAC-based tests verify that responses come from hosts
+within the correct tenant rather than the other tenant
+using overlapping addresses.
+
+### Integration with C4
+
+C2 sets up the initial IPv6 addresses during bootstrap.
+C4 remains responsible for subsequent intent-driven changes.
+
+Since C2 bootstrap configures the addresses already declared
+in the C1 intent, C4 PLAN recognizes them as unchanged.
+The tested APPLY operation required no additional writes.
+
+To reproduce the verification, from Git Bash in the repo root:
+
+    CONTAINER=teras-c4-christine bash c4/bootstrap.sh
+    CONTAINER=teras-c4-christine bash c4/pipeline.sh apply
+    CONTAINER=teras-c4-christine bash c4/pipeline.sh verify
+
+Use a separate C4-managed container name to avoid replacing
+a teammate's test environment.
+
+### AI Use
+
+OpenAI ChatGPT provided implementation guidance, commands
+and documentation assistance. OpenAI Codex prepared a proposed
+implementation for manual review. The C2 owner manually
+applied the changes and executed the Docker verification tests.
