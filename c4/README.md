@@ -5,13 +5,15 @@ Design: [DESIGN.md](DESIGN.md) (v4, final, updated for M3, M4, M6 and M10a; fiel
 diagram in [docs/diagram.md](docs/diagram.md)).
 Decisions: [ADR-004](../docs/adr/ADR-004-c4-where-the-pipeline-runs.md) (where the pipeline runs and how it is started),
 [ADR-008](../docs/adr/ADR-008-c4-who-writes-the-c3-area.md) (C4 writes the C2 area, C3's `apply.sh` writes the C3 area),
-[ADR-009](../docs/adr/ADR-009-c4-drift-is-report-only.md) (DRIFT reports; a person runs `apply` to correct).
+[ADR-009](../docs/adr/ADR-009-c4-drift-is-report-only.md) (DRIFT reports; a person runs `apply` to correct),
+[ADR-012](../docs/adr/ADR-012-curveball-leaked-api-token.md) (curveball: the network API with short-lived, scoped,
+audited tokens).
 
 Every change to the network goes CHECK -> RENDER -> PLAN -> APPLY -> VERIFY, starting from the intent in
 `c1/intent/teras-hub.yaml`. C4 reads the intent and the YANG module from `c1/`; it never keeps its own copy.
 Done so far: **M0** (image and bootstrap), **M1** (CHECK), **M2** (RENDER), **M3** (PLAN, read-only), **M4** (APPLY,
 VERIFY), **M6** (DRIFT, report only), **M7** (rebuild from a fresh clone, below), **M10a** (IPv6 for the tenant hosts,
-below). Not built yet: the `test` stage, M10b (the IPv6 underlay).
+below), and the **curveball** network API (below, ADR-012). Not built yet: the `test` stage, M10b (the IPv6 underlay).
 
 ## Layout
 
@@ -31,9 +33,10 @@ below). Not built yet: the `test` stage, M10b (the IPv6 underlay).
 | `drift.py` | DRIFT: the committed-intent guard, then PLAN's comparison under the header `DRIFT`; report only (no network write, no `plan.json`) | M6 |
 | `demo_metric_change.sh` | the M4 demo: two real commits (r2 metric 200 -> 250, then its `git revert`), each through plan, apply, verify | M4 |
 | `rebuild_from_clone.sh` | the M7 run: a fresh clone from GitHub, the README's rebuild steps with `CONTAINER=teras-c4-rebuild`, a no-cache image build as a probe; then removes that container and the clone | M7 |
+| `api.py`, `api_auth.py`, `api_client.py`, `api.sh`, `.env.example` | curveball (ADR-012): the network API in `teras-c4` (127.0.0.1:8470), its token, role, approval and audit rules, the client, the host wrapper, and the template for `c4/.env` (the client secrets, never committed) | curveball |
 | `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
 | `constants.py` | values the pipeline needs that are not in the intent (`datapath_type`, OpenFlow 1.3, table names, C3's flow tables, the lock, APPLY's write order; M10a: `::1/128`, the IPv6 default prefix length, the DAD wait) | M2-M4, M10a |
-| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6); `test_ipv6_tenants.sh`, `test_isolation.sh`, `tenant_hosts.py` (M10a); `run_all.sh` (runs every C1 and C4 suite) | M1-M4, M6, M10a |
+| `tests/` | `test_check.sh`, `test_check_untouched.sh`, `test_render_rules.py`, `test_render.sh`, `test_render_live.sh` (M1-M2); `test_plan_rules.py`, `test_plan_live.sh`, `test_render_matches_c3.sh`, `test_plan_drift.sh`, `probe_nft_batch.sh`, `probe_nft_single_vni.sh` (M3); `test_apply_rules.py`, `test_apply_live.sh`, `probe_route_replace.sh`, `plan_fixture.py` (M4); `test_drift_rules.py`, `test_drift_live.sh` (M6); `test_ipv6_tenants.sh`, `test_isolation.sh`, `tenant_hosts.py` (M10a); `test_api_rules.py`, `test_api_live.sh`, case 18 of `test_plan_drift.sh` (curveball); `run_all.sh` (runs every C1 and C4 suite) | M1-M4, M6, M10a, curveball |
 | `make_evidence.sh` | regenerates every file in `evidence/` except `pipeline-metric-change.txt` (the demo writes that) and `pipeline-rebuild.txt` (`rebuild_from_clone.sh` writes that), printing the exact commands | M0-M4, M6 |
 | `proposals/` | diffs and notes for C2 and C3 (never applied by us; DaoPhang sends them) | not yet sent |
 | `build/` | generated files (gitignored by the `build/` line in `.gitignore`) | |
@@ -299,6 +302,47 @@ Tests: `tests/test_drift_rules.py` (no network, a fake comparison: the guard, ev
 `plan.json`); `tests/test_drift_live.sh` (no drift, a saved `plan.json` kept, the guard, no container, lock busy; writes
 nothing to the network); `tests/test_plan_drift.sh` (each hand change reported by `drift`, then one `apply`).
 
+## Network API (curveball: a leaked API token, ADR-012)
+
+A minimal API in `teras-c4` (Python standard library, `c4/api.py`) runs the pipeline stages for callers that hold a
+token. It listens on 127.0.0.1:8470 inside the container only (`--network none`, ADR-004). DaoPhang's decisions
+(2026-12-18) and the options compared are in ADR-012.
+
+```sh
+cp c4/.env.example c4/.env          # then put a long random secret in each line (never commit c4/.env)
+bash c4/api.sh start                # bootstrap.sh does this too; the API reads its settings on every request
+bash c4/pipeline.sh apply           # installs the API settings from the intent (PLAN: "+ create api-settings")
+bash c4/pipeline.sh approve         # host only: approve the committed intent for APPLY and DRIFT through the API
+bash c4/api.sh run viewer plan      # log in as viewer, then GET /api/v1/plan
+bash c4/api.sh run netops apply     # log in as netops, then POST /api/v1/apply (the approved commit only)
+bash c4/api.sh token TOKEN plan     # call with a given token (the incident replay); bash c4/api.sh audit 20
+```
+
+- **Settings come from the intent** (`api` in `c1/intent/teras-hub.yaml`): `token-lifetime` 900 s (YANG allows 60 to
+  3600), the clients with their role and the NAME of the variable holding their secret, and `revoked-token`. RENDER
+  writes `build/api-settings.json`; PLAN compares it with `build/api/settings.json` and shows `+ create` / `~ update
+  api-settings` with one command (`install -D ...`, write step 10); APPLY installs it; DRIFT reports a hand edit; VERIFY
+  check 10 asks the running API for the hash of the settings it serves and checks a wrong secret gets 401.
+- **Tokens**: `POST /api/v1/auth/token` with a client and its secret gives `<12-hex ID>.<secret part>`, valid for
+  `token-lifetime`. Refused (401): expired, revoked (ID in `revoked-token`), client no longer in the intent, unknown,
+  forged or malformed. The role is read from the intent at each request: `viewer` may run plan, verify, drift;
+  `netops` also apply (403 otherwise). `build/api/tokens.json` holds only the SHA-256 of each secret part.
+- **Committed intent only**: the API runs APPLY and DRIFT with `COMMIT=<approved commit>` and `INTENT_CLEAN=yes` only
+  while `c1/intent` and `c1/yang` on disk are exactly what `bash c4/pipeline.sh approve` copied from HEAD
+  (`build/approved/`); otherwise 409. A request body is never applied.
+- **Audit**: every request is one JSON line in `build/api/audit.log`: time, method, path, HTTP status, token ID,
+  client, role, the stage's exit code, the approved commit and the reason. Never a token or a secret.
+- **Revoking a token**: add its ID (from the audit log) to `api/revoked-token`, commit, `approve`, `apply`, `verify`.
+- Answers: 200 (stage exit 0 or 3), 409 (stage exit 1, or no approved intent), 503 (exit 2, e.g. lock busy;
+  `Retry-After: 10`), 401, 403, 404, 405, 400. `bash c4/api.sh` and `c4/api_client.py` exit 0, 3, 1 or 2 the same way.
+
+Tests: `tests/test_api_rules.py` (no network, a fake clock: login, expiry, revocation, roles, approval, PLAN's
+`api-settings` actions, the stage environment without secrets); `tests/test_api_live.sh` (the running API: health,
+401 for a wrong secret, a viewer plan, 403 for a viewer apply, 401 for missing, malformed and forged tokens, 409 without
+approval, a netops apply and drift, no secret in the audit log, token store or process list);
+`tests/test_plan_drift.sh` case 18 (the token lifetime raised to 3 days by hand in the running API's settings: DRIFT
+reports it, one apply puts it back).
+
 ## Evidence
 
 All evidence files are written by `bash c4/make_evidence.sh`, except `pipeline-metric-change.txt` (written by
@@ -328,5 +372,9 @@ Claude Code (Anthropic) wrote the C4 M0-M4, M6, M7 and M10a scripts, tests, `mak
 `rebuild_from_clone.sh`, `tests/run_all.sh`, the ADR-004, ADR-008 and ADR-009 drafts, `proposals/root-readme-rebuild.md` and the M3-M7
 and M10a updates to DESIGN.md from DaoPhang's plan and answers, and ran every test, the
 demo (its two "demo:" commits) and every evidence command in Docker on this machine.
+For the curveball (leaked API token), Claude Code wrote the network API (`api.py`, `api_auth.py`, `api_client.py`,
+`api.sh`, `.env.example`), its integration in RENDER, PLAN, APPLY, VERIFY, `pipeline.sh approve` and `bootstrap.sh`,
+the tests (`test_api_rules.py`, `test_api_live.sh`, `test_plan_drift.sh` case 18) and the ADR-012 draft, and ran the
+tests in Docker on this machine.
 DaoPhang made the decisions (ADR-004, ADR-008, design review 2026-12-06, the M3 answers, the IPv6 answers of
-2026-12-12) and reviews the code.
+2026-12-12, the curveball answers of 2026-12-18) and reviews the code.

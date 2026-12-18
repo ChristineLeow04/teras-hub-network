@@ -629,7 +629,8 @@ the suggested section is `c4/proposals/root-readme-rebuild.md`, for DaoPhang to 
 | Hand changes detected | DRIFT | §8 (M4: fixed by one `apply`; M6: detected by the `drift` stage) | `c4/evidence/plan-hand-changes.txt` (each hand change: `drift`, `apply`, VERIFY), `c4/evidence/pipeline-drift.txt` (the stage itself) | hand change, then `bash c4/pipeline.sh drift`, then `bash c4/pipeline.sh apply`, then `verify` |
 | Bad intent rejected | CHECK | §3; PLAN's live read identical before and after | `c4/evidence/pipeline-bad-intent.txt` | `INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check` |
 | Rebuild from the repository | REBUILD | §9 (M7: `c4/rebuild_from_clone.sh`, the README's steps in a fresh clone from GitHub) | `c4/evidence/pipeline-rebuild.txt` | fresh clone, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift` |
-| C4 ADRs | - | ADR-004: where the pipeline runs and how it starts (incl. the guard); ADR-008: Option C; ADR-009: drift is report only (M6) | `docs/adr/` | [decided N10] |
+| Changes through an API; Step 3 curveball (leaked token) | API + all stages | §15: the network API runs the stages for token holders; tokens expire, are scoped by role, revoked through the intent and audited (ADR-012) | `c4/tests/test_api_rules.py`, `test_api_live.sh`, `test_plan_drift.sh` case 18; incident-replay evidence still to produce | `bash c4/api.sh run netops apply`; a leaked token refused after expiry or revocation |
+| C4 ADRs | - | ADR-004: where the pipeline runs and how it starts (incl. the guard); ADR-008: Option C; ADR-009: drift is report only (M6); ADR-012: the network API (curveball) | `docs/adr/` | [decided N10] |
 
 ---
 
@@ -756,3 +757,26 @@ The rules are in `CLAUDE.md` "IPv6 dual-stack"; the schema side is C1's M9a (`c1
   4 host IPv6 addresses (the README's rebuild steps already run it; `make_evidence.sh` runner-smoke and the bootstrap
   fallback of `test_plan_drift.sh` run it too).
 - `disable_ipv6` is 0 in all 10 namespaces (checked 2026-12-12), so C4 does not own that sysctl.
+
+## 15. Network API (curveball: a leaked API token, DaoPhang's decisions 2026-12-18, ADR-012)
+
+- **What it is:** `c4/api.py`, Python standard library, inside `teras-c4` on 127.0.0.1:8470 (`--network none` and
+  ADR-004 unchanged). Endpoints: `POST /api/v1/auth/token`, `GET /api/v1/plan`, `/verify`, `/drift`, `POST
+  /api/v1/apply`, `GET /api/v1/health`. Each stage endpoint runs `sh c4/run.sh <stage>` exactly as `pipeline.sh` would
+  inside the container, under the same lock; the stage gets the API's environment without the client secrets.
+- **Settings are intent** (`api` container, C1 revision 2026-12-12): RENDER -> `build/api-settings.json`; PLAN's
+  `compare_api()` (pure; called by `make_plan` after `compare()`, so the fixture-based PLAN tests are unchanged) gives
+  `+ create` / `~ update api-settings` with one command, `install -D -m 0644 build/api-settings.json
+  build/api/settings.json`, in write step 10 (constants `APPLY_STEPS["api-settings"]`), area `C4`; APPLY runs it like
+  any other command; DRIFT reports a hand edit; VERIFY check 10 compares the hash the running API reports with the
+  installed file, and checks a wrong secret gets 401; VERIFY's PLAN (check 11) fails on any difference.
+- **Committed intent:** `bash c4/pipeline.sh approve` (host, git) copies `c1/intent` and `c1/yang` at HEAD into
+  `build/approved/<commit>/` and writes `build/approved/approved.json` (commit and SHA-256 of each file). The API passes
+  `COMMIT=<that commit>` and `INTENT_CLEAN=yes` only while the files on disk are exactly those (`api_auth.check_approval`);
+  APPLY and DRIFT are refused (409) otherwise, PLAN and VERIFY run with `INTENT_CLEAN=no` (they only print it).
+- **Tokens, roles, audit:** `c4/api_auth.py` (rules in its docstring). Expiry = the earlier of the lifetime when issued
+  and the lifetime now; revoked IDs and removed clients are refused; the role is read from the intent at each request.
+  `build/api/tokens.json` keeps hashes only; `build/api/audit.log` one JSON line per request, never a token or secret.
+- **Start:** `bash c4/api.sh start` (secrets from `c4/.env`, passed to `docker exec -e NAME` by name only);
+  `bootstrap.sh` step 4 starts it. Without settings (before the first apply) or without secrets, no login works.
+- **Not covered:** callers with a shell in `teras-c4` or on the host (they can run the CLI); C5 does not call the API.
