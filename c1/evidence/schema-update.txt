@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 06:02:24 UTC
+2026-12-18 04:03:54 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 95b58ed C1 M9a: README (IPv6 rules, values, revision 2026-12-12); CLAUDE.md IPv6 dual-stack section (DaoPhang's decisions, address plan, a/b milestones)
+commit b5beea4 demo: revert the revocation of the expired dummy tokens (git revert 4f16262)
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6b701668930b3d4205ba43f78b9e7fdeb655e8c0baca97a89f141b645c481e0d
+teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 (exit=0)
 
 # pyang reports every change that is not backward compatible (RFC 7950 section 11) as an error.
@@ -20,8 +20,8 @@ $ grep -n '^  revision' c1/yang/old/teras-hub-intent@2026-12-06.yang c1/yang/ter
 c1/yang/old/teras-hub-intent@2026-12-06.yang:18:  revision 2026-12-06 {
 c1/yang/old/teras-hub-intent@2026-12-06.yang:36:  revision 2026-12-05 {
 c1/yang/teras-hub-intent.yang:18:  revision 2026-12-12 {
-c1/yang/teras-hub-intent.yang:37:  revision 2026-12-06 {
-c1/yang/teras-hub-intent.yang:55:  revision 2026-12-05 {
+c1/yang/teras-hub-intent.yang:49:  revision 2026-12-06 {
+c1/yang/teras-hub-intent.yang:67:  revision 2026-12-05 {
 (exit=0)
 $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 pyang --strict -P /usr/share/yang/modules/libyang --check-update-from c1/yang/old/teras-hub-intent@2026-12-06.yang c1/yang/teras-hub-intent.yang
 (exit=0)
