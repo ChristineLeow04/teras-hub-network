@@ -5,9 +5,12 @@
 #   bash c4/api.sh start                 start the API in teras-c4 with the client secrets from c4/.env
 #   bash c4/api.sh stop | restart
 #   bash c4/api.sh status                GET /api/v1/health (settings hash, token lifetime, enabled clients)
-#   bash c4/api.sh login CLIENT          log in as CLIENT and print the token (used by the incident replay)
+#   bash c4/api.sh login CLIENT [--save FILE]  log in as CLIENT and print the token, or save it to FILE (a path inside
+#                                        the container under /workspace/c4/build, mode 0600) and print only its ID
 #   bash c4/api.sh run CLIENT STAGE      log in as CLIENT, then run STAGE (plan, verify, drift, apply) through the API
 #   bash c4/api.sh token TOKEN STAGE     run STAGE with a given token (for example a leaked one), no login
+#   bash c4/api.sh token-file FILE STAGE the same with the token read from FILE (inside the container), so it is on no
+#                                        command line
 #   bash c4/api.sh audit [N]             the last N lines (default 20) of the audit log, c4/build/api/audit.log
 #
 # Secrets: c4/.env (copy c4/.env.example; never commit it, .gitignore covers .env and .env.*). Each line NAME=VALUE.
@@ -22,7 +25,7 @@ C=${CONTAINER:-teras-c4}
 ENV_FILE=c4/.env
 
 usage() {
-    echo "usage: bash c4/api.sh start|stop|restart|status | login CLIENT | run CLIENT STAGE | token TOKEN STAGE | audit [N]" >&2
+    echo "usage: bash c4/api.sh start|stop|restart|status | login CLIENT [--save FILE] | run CLIENT STAGE | token TOKEN STAGE | token-file FILE STAGE | audit [N]" >&2
     exit 2
 }
 
@@ -101,12 +104,14 @@ case "${1:-}" in
     stop)    [ $# -eq 1 ] || usage; stop ;;
     restart) [ $# -eq 1 ] || usage; stop; start ;;
     status)  [ $# -eq 1 ] || usage; need_container; docker exec -w /workspace "$C" python3 c4/api_client.py health ;;
-    login)   [ $# -eq 2 ] || usage; need_container; load_secrets
-             docker exec -w /workspace "${SECRET_ARGS[@]}" "$C" python3 c4/api_client.py login "$2" ;;
+    login)   { [ $# -eq 2 ] || { [ $# -eq 4 ] && [ "$3" = --save ]; }; } || usage; need_container; load_secrets
+             docker exec -w /workspace "${SECRET_ARGS[@]}" "$C" python3 c4/api_client.py login "${@:2}" ;;
     run)     [ $# -eq 3 ] || usage; stage_ok "$3"; need_container; load_secrets
              docker exec -w /workspace "${SECRET_ARGS[@]}" "$C" python3 c4/api_client.py call "$3" --login "$2" ;;
     token)   [ $# -eq 3 ] || usage; stage_ok "$3"; need_container
              docker exec -w /workspace "$C" python3 c4/api_client.py call "$3" --token "$2" ;;
+    token-file) [ $# -eq 3 ] || usage; stage_ok "$3"; need_container
+             docker exec -w /workspace "$C" python3 c4/api_client.py call "$3" --token-file "$2" ;;
     audit)   [ $# -le 2 ] || usage; n=${2:-20}
              if [ -f c4/build/api/audit.log ]; then tail -n "$n" c4/build/api/audit.log; else echo "no audit log yet"; fi ;;
     *)       usage ;;
