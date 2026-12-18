@@ -32,7 +32,19 @@ module teras-hub-intent {
          startup; a tenant with IPv6 needs an mtu of at least 1280
          (RFC 8200).
        The VXLAN tunnels and the underlay stay IPv4 (DaoPhang's
-       decision, 2026-12-12).";
+       decision, 2026-12-12).
+       Curveball (leaked API token, ADR-012), added to this
+       unreleased revision on 2026-12-18:
+       - New optional container api: token-lifetime (seconds,
+         60..3600), the clients that may log in (name, role viewer
+         or netops, and the NAME of the environment variable that
+         holds the client's secret) and revoked-token (token IDs).
+       - Rules: a token must expire within one hour; token-lifetime
+         is required when there is a client; secret-env must look
+         like an environment variable name, and no two clients share
+         one. The secrets themselves are never in the intent.
+       The container is optional and every new rule is inside it, so
+       an intent without it stays valid.";
   }
   revision 2026-12-06 {
     description
@@ -117,6 +129,20 @@ module teras-hub-intent {
       "Linux interface name: at most 15 characters (IFNAMSIZ is 16,
        including the terminating NUL). Same character rule as
        short-name.";
+  }
+
+  typedef token-id {
+    type string {
+      pattern '[0-9a-f]{12}' {
+        error-message
+          "A token ID is 12 lower-case hexadecimal characters, as the
+           API's audit log prints it.";
+      }
+    }
+    description
+      "The public ID of an API token (the part before the dot). The
+       audit log records it; the token's secret part is never
+       logged or stored.";
   }
 
   container underlay {
@@ -566,6 +592,81 @@ module teras-hub-intent {
         description
           "OVS fail mode.";
       }
+    }
+  }
+
+  container api {
+    description
+      "The C4 network API (curveball, ADR-012): who may log in, which
+       role each client gets, how long a token lasts, and which
+       tokens are revoked. Secrets are never in the intent: each
+       client names the environment variable that holds its secret.
+       Without this container the API accepts no login.";
+    must "not(client) or token-lifetime" {
+      error-message
+        "token-lifetime is required when the API has a client: every
+         token must expire (ADR-012).";
+    }
+    leaf token-lifetime {
+      type uint32 {
+        range "60..3600" {
+          error-message
+            "A token must expire within one hour (token-lifetime 60 to
+             3600 seconds), so a leaked token stops working
+             (ADR-012).";
+        }
+      }
+      units "seconds";
+      description
+        "How long a token is valid after it is issued.";
+    }
+    list client {
+      key "name";
+      unique "secret-env";
+      description
+        "Clients that may ask POST /api/v1/auth/token for a token.";
+      leaf name {
+        type short-name;
+        description
+          "Client name, sent at login, for example netops.";
+      }
+      leaf role {
+        type enumeration {
+          enum viewer {
+            description
+              "May read: plan, verify, drift.";
+          }
+          enum netops {
+            description
+              "May read, and apply the approved intent.";
+          }
+        }
+        mandatory true;
+        description
+          "What the client's tokens may do.";
+      }
+      leaf secret-env {
+        type string {
+          length "1..64";
+          pattern '[A-Z][A-Z0-9_]*' {
+            error-message
+              "secret-env is the NAME of an environment variable
+               (capital letters, digits and _), never the secret
+               itself.";
+          }
+        }
+        mandatory true;
+        description
+          "Name of the environment variable that holds this client's
+           secret when the API starts (from c4/.env, never from
+           Git).";
+      }
+    }
+    leaf-list revoked-token {
+      type token-id;
+      description
+        "Token IDs the API must refuse, for example a leaked token's
+         ID taken from the audit log.";
     }
   }
 }

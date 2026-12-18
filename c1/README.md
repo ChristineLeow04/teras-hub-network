@@ -58,10 +58,12 @@ Anything other than 0 means the pipeline must not go on.
 the output contains every one (whitespace squeezed). The expect text is our YANG `error-message` where the rule has
 one, otherwise the data path plus the rule word, which is the same in libyang 2 and 3. Each bad file also has
 `# errors: N`: the output must contain exactly N lines starting with `libyang err` (equal on libyang 2 and 3), so a
-file that breaks a second rule fails the test. Two files expect 2 (`bad-address-outside-block`, `bad-name-too-long`):
-libyang drops the invalid value and then also reports it as missing (`Mandatory node "address"...`,
-`List instance is missing its key "name"`). That follow-on line points at the same broken value, not a second rule,
-and is accepted. `bad-duplicate-key` expects 0, because `validate.py` rejects it before yanglint runs.
+file that breaks a second rule fails the test. Four files expect 2 (`bad-address-outside-block`, `bad-name-too-long`,
+`bad-api-secret-in-intent`, `bad-api-token-lifetime-too-long`): libyang drops the invalid value and then also reports
+it as missing (`Mandatory node "address"...`, `List instance is missing its key "name"`, `Mandatory node
+"secret-env"...`, or our own "token-lifetime is required" `must`). That follow-on line points at the same broken
+value, not a second rule, and is accepted. `bad-duplicate-key` expects 0, because `validate.py` rejects it before
+yanglint runs.
 
 `semantic_check.py [INTENT]` checks rules YANG cannot easily express. It reads YAML like `validate.py` (duplicate keys
 rejected) and uses the same exit codes. C4 imports `semantic_check(data)` (a list of messages; empty = OK). Each
@@ -106,6 +108,9 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 | host IPv6 addresses `fd00:4962:10::11`/`::12` (startup and research) | `intent/teras-hub.yaml` | the group's IPv6 plan (CLAUDE.md "IPv6 dual-stack", `docs/design.md` section 11); C2 has no IPv6 yet. building-iot has none until C3's flows allow IPv6 neighbour discovery |
 | `ipv6-prefix-length` range 8..128, default 64 | YANG, host | mirrors the IPv4 host range (8..32); /64 is the group plan's tenant prefix |
 | mtu at least 1280 for a tenant with IPv6 | YANG, `must` on host `ipv6-address` | 1280 is the IPv6 minimum link MTU (RFC 8200 section 5) |
+| `api/token-lifetime` 900 s, range 60..3600 s | intent; YANG `api` | curveball (leaked API token, ADR-012): DaoPhang chose 15 minutes and the range 60..3600 s, a one-hour maximum (2026-12-18) |
+| `api/client` `viewer` and `netops`, secrets in `TERAS_API_VIEWER_SECRET` and `TERAS_API_NETOPS_SECRET` | intent | the roles planned for the C4 API in `docs/design.md` section 11; the variable names are C4's (values in `c4/.env`, never in Git) |
+| token ID: 12 lower-case hex characters | YANG typedef `token-id` | the form C4's API prints in its audit log |
 
 ## Schema revisions
 
@@ -138,6 +143,13 @@ never a new `must` or `unique` on an existing node, so `--check-update-from` exi
 `bad-ipv6-outside-block` expects 8 error lines: 4 pattern errors, and for each dropped address the follow-on
 `When condition "../ipv6-address" not satisfied` of the same host's `ipv6-prefix-length`.
 
+**Curveball (leaked API token, ADR-012), added to revision 2026-12-12 in place on 2026-12-18:** the module is
+still unreleased (not on `main`), so the new optional container `api` went into the current revision, with its
+description updated. Its rules are all inside `api`: `token-lifetime` 60..3600 seconds (a token must expire within one
+hour), `token-lifetime` required when there is a client, `secret-env` must look like an environment variable name,
+no two clients share one (`unique`), and revoked token IDs have the audit log's form. An intent without `api` is still
+valid (the API then accepts no login). The new schema tests are `tests/bad-api-*.yaml`.
+
 `--check-update-from` does not catch everything: it did not report that the OVS bridge `name` went from `short-name`
 (1 to 32 characters) to `if-name` (1 to 15), because both are strings. Review the diff of each revision by hand too.
 
@@ -162,6 +174,7 @@ exact command that ran, followed by its output and exit code. Each file also rec
 
 - [ADR-001: C1 schema approach](../docs/adr/ADR-001-c1-schema-approach.md)
 - [ADR-007: C1 underlay links model](../docs/adr/ADR-007-c1-underlay-links-model.md)
+- [ADR-012: curveball, leaked API token](../docs/adr/ADR-012-curveball-leaked-api-token.md) (the `api` container)
 
 ## AI use
 
@@ -177,4 +190,7 @@ semantic rules and tests (`semantic_check.py`, `tests/semantic/`).
 For M9a (IPv6 for tenant hosts), Claude Code wrote revision 2026-12-12 of the YANG module, the IPv6 parts of
 `semantic_check.py`, the intent and `good.yaml` changes, the new `tests/good-*.yaml`, `tests/bad-ipv6-*.yaml`,
 `tests/semantic/bad-ipv6-*.yaml` and `tests/semantic/test_ipv6_in_block.py`, and ran the tests in the pipeline image.
+For the curveball (leaked API token, ADR-012), Claude Code wrote the `api` container and `token-id` typedef in revision
+2026-12-12, the intent's `api` section and `good.yaml`, and the five `tests/bad-api-*.yaml`, and ran the C1 tests in
+the pipeline image; DaoPhang chose the values (token lifetime, range, where the settings live).
 DaoPhang reviews every file and must be able to explain each line.

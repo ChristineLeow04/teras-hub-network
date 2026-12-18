@@ -84,3 +84,14 @@ ovs:
     - name: ovs-iot
       tenant: building-iot
       fail-mode: secure
+
+# C4 network API (curveball: leaked API token, ADR-012). Every token expires after token-lifetime
+# seconds (YANG allows 60 to 3600). Each client names the environment variable that holds its secret;
+# the secrets are in c4/.env (never in Git, see c4/.env.example). To revoke a token, add its ID from the
+# API's audit log (c4/build/api/audit.log) to revoked-token, commit, approve and apply.
+api:
+  token-lifetime: 900            # 15 minutes (DaoPhang's decision, 2026-12-18)
+  client:
+    - { name: viewer, role: viewer, secret-env: TERAS_API_VIEWER_SECRET }
+    - { name: netops, role: netops, secret-env: TERAS_API_NETOPS_SECRET }
+  revoked-token: []
