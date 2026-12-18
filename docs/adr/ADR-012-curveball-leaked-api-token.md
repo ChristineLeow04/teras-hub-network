@@ -1,6 +1,6 @@
 # ADR-012: Curveball — A Leaked API Token
 
-- Status: Accepted (the decisions); evidence files from the incident replay still to be produced
+- Status: Accepted
 - Date: 2026-12-18
 - Component: C4 — A safe change pipeline, with C1 (intent schema) and C6 (security); extra ADR for the Step 3 curveball
 - Author: DaoPhang (decisions); drafted with Claude Code
@@ -78,8 +78,15 @@ changes keep running throughout, because issuing a new token is part of every ru
 - `bash c4/tests/run_all.sh` at commit `8d146d3`: 24 of 24 suites passed, including `test_plan_drift.sh` case 18 (the
   token lifetime raised to 259200 s by hand in the running API's settings: DRIFT showed `~ update api-settings ...
   token-lifetime 259200 -> 900`, one apply put it back, VERIFY passed).
-- Still to produce, in `c4/evidence/`: the incident replay (leaked dummy token, the 09:00 read and 09:05 change, the
-  audit log, the revocation through the pipeline) and the new checks catching the re-created problem.
+- `c4/evidence/curveball-leaked-token.txt` (`bash c4/demo_leaked_token.sh`, commits `4f16262` and `b5beea4`): two
+  dummy tokens "leak" (only their IDs are printed). Viewer: read 200, change 403. Netops: read 200, change 200 but only
+  the approved commit (nothing to apply), and 409 while the intent on disk has an unapproved edit. The audit lines of
+  both IDs, and DRIFT none: proof of what they did. Revocation through the intent (commit `4f16262`: plan
+  `~ update api-settings ... revoke`, applied through the API with a new netops token, VERIFY 11 checks): both get
+  401 "token revoked", a new token works. CHECK rejects a 3-day lifetime and a secret in the intent. After 900 s,
+  `git revert` (commit `b5beea4`): the tokens get 401 "token expired"; PLAN empty, DRIFT none.
+- `c1/evidence/schema-tests.txt`: the five `bad-api-*.yaml` rejected for their own rule, PASS 45 / FAIL 0 in the
+  pipeline image (libyang 2) and in the libyang 3 reference run; `c1/evidence/schema-update.txt`: `pyang --check-update-from` the 2026-12-06 revision passes.
 
 ## Consequences
 

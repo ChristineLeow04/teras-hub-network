@@ -32,6 +32,7 @@ below), and the **curveball** network API (below, ADR-012). Not built yet: the `
 | `ipv6.py` | the one text form for IPv6 addresses (Python `ipaddress`, compressed, lower case), used by RENDER and PLAN's live read | M10a |
 | `drift.py` | DRIFT: the committed-intent guard, then PLAN's comparison under the header `DRIFT`; report only (no network write, no `plan.json`) | M6 |
 | `demo_metric_change.sh` | the M4 demo: two real commits (r2 metric 200 -> 250, then its `git revert`), each through plan, apply, verify | M4 |
+| `demo_leaked_token.sh` | the curveball incident replay: two dummy tokens "leak"; what each role could do; the audit lines; revocation through the intent (a "demo:" commit), CHECK catching the re-created problem; after 900 s, `git revert` of the revocation (a second commit) and the tokens refused as expired | curveball |
 | `rebuild_from_clone.sh` | the M7 run: a fresh clone from GitHub, the README's rebuild steps with `CONTAINER=teras-c4-rebuild`, a no-cache image build as a probe; then removes that container and the clone | M7 |
 | `api.py`, `api_auth.py`, `api_client.py`, `api.sh`, `.env.example` | curveball (ADR-012): the network API in `teras-c4` (127.0.0.1:8470), its token, role, approval and audit rules, the client, the host wrapper, and the template for `c4/.env` (the client secrets, never committed) | curveball |
 | `lock.py` | the pipeline lock: `flock` on `build/.pipeline.lock`; `run.sh` holds it for each stage that writes `build/` (M4: and for APPLY, VERIFY; M6: DRIFT) | M3, M4, M6 |
@@ -346,7 +347,8 @@ reports it, one apply puts it back).
 ## Evidence
 
 All evidence files are written by `bash c4/make_evidence.sh`, except `pipeline-metric-change.txt` (written by
-`bash c4/demo_metric_change.sh`, because the demo makes commits) and `pipeline-rebuild.txt` (written by
+`bash c4/demo_metric_change.sh`, because the demo makes commits), `curveball-leaked-token.txt` (written by
+`bash c4/demo_leaked_token.sh`, which makes commits too) and `pipeline-rebuild.txt` (written by
 `bash c4/rebuild_from_clone.sh`, because it needs the pushed commit on GitHub). Every `$ ` line is the exact command that ran, followed by
 its output and exit code. Each file also records the date, the commit, any uncommitted `c1`/`c4` files and the image ID.
 
@@ -365,6 +367,7 @@ its output and exit code. Each file also records the date, the commit, any uncom
 | `evidence/pipeline-rebuild.txt` | M7 (not re-run at M10a: it clones the pushed commit, and M10a is not pushed), written by `rebuild_from_clone.sh`: a fresh clone from GitHub, the README's rebuild steps (bootstrap, apply, verify, drift, apply again), the clone unchanged; a no-cache image build as a probe |
 | `evidence/plan-hand-changes.txt` | M3-M6, M10a: 16 hand changes (plan §5.8, plus bridge, VXLAN, address, MTU, `ip_forward`, link up, master, VXLAN re-create; M10a: IPv6 address removed, extra IPv6 address), each reported by `drift` and undone by one `apply` (every write command it ran), PLAN empty and VERIFY after each; case 5 left by apply as designed, then cleaned up |
 | `evidence/pipeline-metric-change.txt` | M4, written by `demo_metric_change.sh`: r2 200 -> 250 through plan, `apply --reviewed`, verify, a second apply; then `git revert`, apply, verify, a second apply |
+| `evidence/curveball-leaked-token.txt` | curveball (ADR-012), written by `demo_leaked_token.sh`: two leaked dummy tokens (IDs only): viewer read 200 and change 403; netops read 200, change 200 only for the approved commit, 409 for an unapproved edit; their audit lines; DRIFT none; revocation through the intent (commit `4f16262`) and 401 "token revoked", a new token still works; CHECK rejecting a 3-day lifetime and a secret in the intent; after 900 s, `git revert` (commit `b5beea4`) and 401 "token expired"; PLAN empty, DRIFT none |
 
 ## AI use
 
