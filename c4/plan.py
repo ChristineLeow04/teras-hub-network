@@ -17,6 +17,9 @@ What it does (c4/DESIGN.md section 5):
     4. Gives every C2-area change its exact write commands (argv lists, DaoPhang's M4 answer 1) and a step of the
        write order (constants.APPLY_STEPS); C3-area changes have no command of their own: they are covered by ONE
        call of C3's script after the C2 commands (design 6.3). APPLY runs exactly these commands and derives nothing.
+    4b. Curveball (ADR-012): compare_api() compares RENDER's api-settings.json with the running API's settings file
+       (c4/build/api/settings.json); a difference is "+ create" or "~ update api-settings" with one command,
+       "install -D ...", in the last write step (constants.APPLY_STEPS "api-settings"). DRIFT and VERIFY's PLAN see it too.
     5. Prints the plan (each action with its commands under it, "$ ..."), then every refusal reason. Writes
        BUILD_DIR/plan.json only when nothing is refused (a refused plan removes an old plan.json, so it can never be
        applied). plan.json "writes" = the commands in write order; "c3_call" = C3's script, or null.
@@ -483,6 +486,59 @@ def compare(desired, routes, nft_want, flow_count, apply_env, rendered_policy, c
     return plan
 
 
+def compare_api(plan, want, live_raw, build=K.BUILD_DIR):
+    """Curveball (ADR-012): the running API's settings file against RENDER's api-settings.json. Pure, no network.
+    want: the rendered settings (dict). live_raw: the bytes of constants.API_SETTINGS_LIVE, or None if it is missing.
+    The live file is compared as data (json), so whitespace alone is no change; a file that is not JSON is replaced.
+    No clients wanted and no live file: nothing to do (an intent without api)."""
+    key = K.API_SETTINGS_LIVE
+    command = [["install", "-D", "-m", "0644", os.path.join(build, K.API_SETTINGS_RENDERED), key]]
+    if live_raw is None:
+        if want.get("client"):
+            plan.add("create", "api-settings", key, f"token-lifetime {want.get('token-lifetime')} s, "
+                     f"{len(want['client'])} client(s), {len(want.get('revoked-token', []))} revoked token(s)",
+                     area="C4", commands=command, step=K.APPLY_STEPS["api-settings"])
+        else:
+            plan.ok()
+        return
+    try:
+        live = json.loads(live_raw.decode("utf-8"))
+    except ValueError:
+        live = None
+    if live == want:
+        plan.ok()
+        return
+    if not isinstance(live, dict):
+        detail = "the live file is not valid JSON"
+    else:
+        parts = []
+        if live.get("token-lifetime") != want.get("token-lifetime"):
+            parts.append(f"token-lifetime {live.get('token-lifetime')} -> {want.get('token-lifetime')}")
+        if live.get("client") != want.get("client"):
+            parts.append("clients " + ",".join(f"{c.get('name')}:{c.get('role')}" for c in live.get("client") or [])
+                         + " -> " + ",".join(f"{c['name']}:{c['role']}" for c in want.get("client") or []))
+        added = sorted(set(want.get("revoked-token", [])) - set(live.get("revoked-token") or []))
+        removed = sorted(set(live.get("revoked-token") or []) - set(want.get("revoked-token", [])))
+        if added:
+            parts.append("revoke " + ",".join(added))
+        if removed:
+            parts.append("un-revoke " + ",".join(removed))
+        detail = "; ".join(parts) or "other keys differ"
+    plan.add("update", "api-settings", key, detail, area="C4", commands=command, step=K.APPLY_STEPS["api-settings"])
+
+
+def read_api(build):
+    """(rendered API settings, bytes of the live settings file or None). The rendered file must exist."""
+    with open(os.path.join(build, K.API_SETTINGS_RENDERED), encoding="utf-8") as f:
+        want = json.load(f)
+    try:
+        with open(os.path.join(REPO, K.API_SETTINGS_LIVE), "rb") as f:
+            live_raw = f.read()
+    except FileNotFoundError:
+        live_raw = None
+    return want, live_raw
+
+
 def c3_call(plan, apply_env):
     """The one call of C3's script (design 6.3), with STATEFUL from apply.env. With C3_POLICY_ENV_SUPPORTED it also
     passes the rendered policy.env; without it, C3's script reads c3/policy.env, which compare() has checked equals
@@ -602,6 +658,9 @@ def make_plan(build, show=False, label="PLAN"):
     try:
         desired, routes, nft_want, flow_count, apply_env, rendered, digests = load_build(build)
         c3_policy = {k: v for k, v in read_env_values(C3_POLICY_ENV).items() if k in K.POLICY_ENV_KEYS}
+        api_want, api_live = read_api(build)                 # curveball (ADR-012)
+        digests[K.API_SETTINGS_RENDERED] = hashlib.sha256(
+            open(os.path.join(build, K.API_SETTINGS_RENDERED), "rb").read()).hexdigest()
     except (OSError, ValueError, KeyError, L.LiveError) as e:
         print(f"PLAN ERROR: {e} (exit 2, could not run)")
         return 2, None, None
@@ -611,6 +670,7 @@ def make_plan(build, show=False, label="PLAN"):
         print(f"PLAN ERROR: {e} (exit 2, could not run)")
         return 2, None, None
     plan = compare(desired, routes, nft_want, flow_count, apply_env, rendered, c3_policy, live)
+    compare_api(plan, api_want, api_live, build)            # curveball (ADR-012): after the network actions
     print_plan(plan, intent, commit, build, label)
     if show:
         print("Read-only commands run:")

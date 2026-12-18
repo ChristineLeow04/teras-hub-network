@@ -227,7 +227,7 @@ def _apply(reviewed, build, env, out):
         out("APPLY: nothing to apply (no write command run).")
         ok = True
     else:
-        out(f"-- APPLY: {len(record['writes'])} C2-area command(s) in write order"
+        out(f"-- APPLY: {len(record['writes'])} write command(s) (C2 network, C4 API settings) in write order"
             + (", then C3's script once" if record.get("c3_call") else ", C3's script not needed"))
         ok = execute(record, build, out=out)
     if os.path.exists(plan_json):                       # a reviewed plan is applied once (design 6.1)
@@ -236,7 +236,7 @@ def _apply(reviewed, build, env, out):
     if not ok:
         return 1
     if record["actions"]:
-        out(f"APPLY OK: {len(record['writes'])} C2-area command(s)"
+        out(f"APPLY OK: {len(record['writes'])} write command(s)"
             + (" and C3's script" if record.get("c3_call") else "") + " succeeded.")
     if unexpected:
         out(f"APPLY: {len(unexpected)} unexpected object(s) remain; APPLY never touches them, VERIFY fails on them "

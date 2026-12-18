@@ -20,8 +20,12 @@ Checks, in this order (design Q19: the tests first, PLAN last, so leftovers fail
     8. IPv6 tenants  M10a: sh c4/tests/test_ipv6_tenants.sh     "SUMMARY: PASS n / FAIL 0", n > 0, exit 0
     9. Isolation     M10a: sh c4/tests/test_isolation.sh        "SUMMARY: PASS n / FAIL 0", n > 0, exit 0 (IPv4 and
                      IPv6: the echo replies on the shared addresses come from the own tenant's host, by MAC)
-   10. State (last)  PLAN (plan.make_plan): 0 changes and 0 unexpected (design N7, P1). VERIFY's PLAN writes no
-                     plan.json, so it never replaces a plan saved for apply --reviewed.
+   10. API           curveball (ADR-012), when the intent's api has clients: GET /api/v1/health answers and reports the
+                     SHA-256 of the installed settings file (c4/build/api/settings.json), and a login with a wrong
+                     secret is refused with 401. Start the API with bash c4/api.sh start.
+   11. State (last)  PLAN (plan.make_plan): 0 changes and 0 unexpected (design N7, P1). VERIFY's PLAN writes no
+                     plan.json, so it never replaces a plan saved for apply --reviewed. Since the curveball it also
+                     compares the API settings (an installed file that differs from the intent fails here).
 Every command and its output is printed. Writes nothing to the network except test_policy.sh's short-lived test
 devices (rogue in r2, badvni in vtep-a, which it deletes).
 
@@ -160,6 +164,36 @@ def check_script(path):
     return ("PASS" if ok else "FAIL"), f"PASS {p}, FAIL {f}, exit {rc} (expected PASS > 0, FAIL 0, exit 0)"
 
 
+def check_api(build):
+    """Curveball (ADR-012): the running API serves the installed settings and refuses a wrong secret."""
+    import api_auth as AA
+    import api_client as AC
+    with open(os.path.join(build, K.API_SETTINGS_RENDERED), encoding="utf-8") as f:
+        want = json.load(f)
+    if not want.get("client"):
+        return "PASS", "the intent's api has no client: no API is needed"
+    live = os.path.join(REPO, K.API_SETTINGS_LIVE)
+    installed = AA.sha256_file(live) if os.path.isfile(live) else None
+    print(f"  $ GET {AC.BASE}/health")
+    try:
+        status, answer = AC.request("GET", "/health", timeout=10)
+    except OSError as e:
+        return "FAIL", f"the API does not answer on {AC.BASE} ({e}): start it with bash c4/api.sh start"
+    print(f"    | HTTP {status} {json.dumps(answer, sort_keys=True)}")
+    if status != 200 or answer.get("settings_sha256") != installed:
+        return "FAIL", (f"health: HTTP {status}, settings sha256 {answer.get('settings_sha256')}, installed file "
+                        f"{installed} (expected HTTP 200 and the same hash)")
+    client = want["client"][0]["name"]
+    print(f"  $ POST {AC.BASE}/auth/token  (client {client}, a wrong secret on purpose)")
+    status, answer = AC.request("POST", "/auth/token", {"client": client, "secret": "verify-wrong-secret-0000"},
+                                timeout=10)
+    print(f"    | HTTP {status} {json.dumps(answer, sort_keys=True)}")
+    if status != 401:
+        return "FAIL", f"a wrong secret got HTTP {status} (expected 401)"
+    return "PASS", (f"serves the installed settings (sha256 {installed[:12]}...), token lifetime "
+                    f"{want.get('token-lifetime')} s; a wrong secret is refused (401)")
+
+
 def check_state(build):
     print(f"  (PLAN, read-only; writes no plan.json)")
     rc, plan, record = P.make_plan(build)
@@ -191,7 +225,8 @@ def verify_main(argv):
               ("7. IPv6 DAD finished (wait)", lambda: check_dad(build)),
               ("8. IPv6 inside each tenant (C4)", lambda: check_script("c4/tests/test_ipv6_tenants.sh")),
               ("9. Tenant isolation by MAC, IPv4 and IPv6 (C4)", lambda: check_script("c4/tests/test_isolation.sh")),
-              ("10. State: PLAN empty (last)", lambda: check_state(build)))
+              ("10. API serves the intent's settings (C4, ADR-012)", lambda: check_api(build)),
+              ("11. State: PLAN empty (last)", lambda: check_state(build)))
     results = []
     print(f"-- VERIFY: the live network against {build}/ ({len(checks)} checks, PLAN last)")
     for name, fn in checks:

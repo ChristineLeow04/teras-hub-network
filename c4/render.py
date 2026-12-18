@@ -17,6 +17,9 @@ even when started without c4/run.sh. Files written:
                         on every lo and each host's ipv6-address (in c4/ipv6.py's text form; IPv6 tenant-only)
     ovs-iot.flows       COMPARISON ONLY: the flow table C3's apply.sh writes (design N1) (M3)
     nft/<vtep>.c3_underlay.json  COMPARISON ONLY: the inet c3_underlay table, as "nft -j -s" lists it (M3)
+    api-settings.json   curveball (ADR-012): the API's token-lifetime, clients (name, role, secret-env: the NAME of
+                        the variable that holds the secret, never the secret) and revoked token IDs. APPLY installs
+                        it as c4/build/api/settings.json, which the running API reads
 
 Rules (design review 2026-12-06):
     - VTEP "A" and "B" are the two VTEP names in sorted order. More (or fewer) than two VTEPs is refused.
@@ -346,6 +349,17 @@ def _json_text(obj):
     return json.dumps(obj, indent=2, sort_keys=True) + "\n"
 
 
+def render_api_settings(data):
+    """Curveball (ADR-012): the API settings from the intent's api container. No container: no client, so the API
+    accepts no login. Clients are sorted by name and revoked IDs sorted, so the same intent gives the same bytes."""
+    api = data.get("api") or {}
+    clients = [{"name": c["name"], "role": c["role"], "secret-env": c["secret-env"]}
+               for c in _list(api.get("client"))]
+    return {"token-lifetime": api.get("token-lifetime"),
+            "client": sorted(clients, key=lambda c: c["name"]),
+            "revoked-token": sorted(_list(api.get("revoked-token")))}
+
+
 def render(data, intent):
     """All output files as {path inside OUTDIR: text}. Raises RenderRefused; writes nothing."""
     files = {
@@ -354,6 +368,7 @@ def render(data, intent):
         "routes": _routes_text(intent, render_routes(data)),
         "desired-state.json": _json_text(render_desired_state(data)),
         "ovs-iot.flows": "\n".join(render_flows(data)) + "\n",
+        K.API_SETTINGS_RENDERED: _json_text(render_api_settings(data)),
     }
     for vtep, nft in render_nft(data).items():
         files[f"nft/{vtep}.{K.NFT_UNDERLAY_TABLE}.json"] = _json_text(nft)

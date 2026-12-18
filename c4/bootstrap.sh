@@ -16,6 +16,8 @@
 #   4. Build the network with C2's bootstrap scripts, then apply C3 Way 2 with C3's documented command
 #      (STATEFUL=1). This is the starting point; from a later milestone, APPLY takes over C3's part
 #      using c4/build/ (policy.env, apply.env).
+#   5. Curveball (ADR-012): start the network API in the container (bash c4/api.sh start, secrets from c4/.env).
+#      It has no settings until the first "bash c4/pipeline.sh apply" installs them from the intent.
 # Every command is printed before it runs ("+ ..."). Stops at the first failure (exit 1).
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -60,5 +62,8 @@ step docker run -dit --pull never --name "$CONTAINER" --label "$LABEL_KEY=$LABEL
 echo "== 3. Build the network (C2), then the access policy (C3 Way 2)"
 inside "sh c2/setup_underlay.sh && sh c2/setup_overlays.sh"
 inside "STATEFUL=1 sh c3/way2-openflow/apply.sh"
+
+echo "== 4. Start the network API (curveball, ADR-012)"
+CONTAINER="$CONTAINER" bash c4/api.sh start || exit 1
 
 echo "BOOTSTRAP OK: container $CONTAINER, image $IMAGE"

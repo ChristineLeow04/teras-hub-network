@@ -46,6 +46,9 @@
 #  17. VERIFY's DAD wait, live (after M10a): an extra IPv6 address on st-a0, then verify.check_dad at once in the same
 #                                 container shell -> it must wait > 0 s, then PASS; one apply deletes the address
 #                                 (1 C2-area command, ip addr del) and PLAN is empty again. Not in the summary table.
+#  18. API settings edited by hand (curveball, ADR-012): token-lifetime 900 -> 259200 (3 days) in the running API's
+#                                 c4/build/api/settings.json -> 1 C4 command (install -D of the rendered api-settings.json,
+#                                 step 10); the API reads the restored file at its next request
 #   1. fail mode standalone    -> C3's script (fail-mode secure and C3's flows back; OVS replaced them, M3)
 # Case 1 still runs last: if its apply did not restore the flow table, its fallback is C3's own script.
 # Every command is printed ("$ ..."). Exit code: 0 if every case passed, 1 if any failed, 2 if it could not start.
@@ -103,7 +106,7 @@ if [ "$rc" -ne 0 ]; then
 fi
 show "$(printf '%s\n' "$out" | tail -n 4)"
 
-hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <expected apply: C2|C3|unexpected>
+hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <expected apply: C2|C3|C4|unexpected>
                  #             [<still-there check> <expected unexpected line in APPLY's output>]  (only for "unexpected")
     local name=$1 change=$2 reverse=$3 want=$4 expect=$5 still=${6:-} uline=${7:-}
     local out rc got ran c2n c3 cmds aout arc fixed fb clean verify
@@ -135,8 +138,9 @@ hand_change() {  # hand_change <name> <change> <reverse> <expected plan lines> <
     show "$(printf '%s\n' "$aout" | sed -n '/^-- APPLY:/,$p')"
     cmds=$(printf '%s\n' "$aout" | sed -n '/^-- APPLY: [0-9]/,$ s/^  + //p')   # every write command APPLY ran, in order
     c2n=$(printf '%s\n' "$aout" | grep -E '^  \+ ip ' | grep -c .)
+    c4n=$(printf '%s\n' "$aout" | grep -E '^  \+ install ' | grep -c .)   # curveball: the API settings (C4)
     c3=$(printf '%s\n' "$aout" | grep -qE '^  \+ STATEFUL=[01] POLICY_ENV=/workspace/c4/build/policy\.env sh c3/way2-openflow/apply\.sh$' && echo yes || echo no)
-    if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; else ran="none"; fi
+    if [ "$c3" = yes ]; then ran="C3"; elif [ "$c2n" -gt 0 ]; then ran="C2"; elif [ "$c4n" -gt 0 ]; then ran="C4"; else ran="none"; fi
     echo "  apply exit $arc; ran: $c2n C2-area command(s), C3's script: $c3"
     fixed=no; fb=no; clean=-
     if [ "$expect" = unexpected ]; then
@@ -344,6 +348,14 @@ dad_case() {
     fi
 }
 [ "$FALLBACK" = no ] && dad_case
+
+# Case 18 (curveball, ADR-012): someone raises the running API's token lifetime to 3 days by hand. DRIFT reports it,
+# and one apply puts the intent's settings back (install -D, step 10). Its reverse command is the same install.
+[ "$FALLBACK" = no ] && hand_change "18. API token-lifetime 900 -> 259200 s by hand" \
+    'sed -i "s/\"token-lifetime\": 900$/\"token-lifetime\": 259200/" c4/build/api/settings.json && grep token-lifetime c4/build/api/settings.json' \
+    'install -D -m 0644 c4/build/api-settings.json c4/build/api/settings.json' \
+    '  ~ update      api-settings c4/build/api/settings.json  token-lifetime 259200 -> 900' \
+    C4
 
 # Case 1 runs last. Seen in teras-c4 on 2026-12-06 (and in c3/evidence/fail-way2-standalone-flows.txt):
 # "set-fail-mode standalone" makes OVS replace C3's 15 flows (8 at M3; ADR-011 stage 1 added ND, ipv6, icmp6 and tcp6)

@@ -7,6 +7,11 @@
 #   bash c4/pipeline.sh apply [--reviewed]    the guard, CHECK, RENDER, then APPLY (writes the planned changes)
 #   bash c4/pipeline.sh verify                CHECK, RENDER, then VERIFY (C2/C3 tests, OVS checks, PLAN last)
 #   bash c4/pipeline.sh drift                 the guard, CHECK, RENDER, then DRIFT (report only: committed intent vs live)
+#   bash c4/pipeline.sh approve               curveball (ADR-012): approve the committed intent for the network API.
+#                                             Host only (git): copies every file of c1/intent and c1/yang at HEAD into
+#                                             c4/build/approved/<commit>/ and writes their SHA-256 to
+#                                             c4/build/approved/approved.json. The API runs APPLY and DRIFT only while
+#                                             the files on disk are exactly these (c4/api_auth.py check_approval).
 #   INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check
 #
 # What it does:
@@ -35,8 +40,8 @@ IMAGE=${IMAGE:-teras-hub-runner:1}
 CONTAINER=${CONTAINER:-teras-c4}
 
 case "$#:${1:-}:${2:-}" in
-    1:check:|1:render:|1:plan:|1:apply:|1:verify:|1:drift:|2:apply:--reviewed) STAGE=$1; shift ;;
-    *) echo "usage: bash c4/pipeline.sh check|render|plan|verify|drift | bash c4/pipeline.sh apply [--reviewed]" >&2; exit 2 ;;
+    1:check:|1:render:|1:plan:|1:apply:|1:verify:|1:drift:|1:approve:|2:apply:--reviewed) STAGE=$1; shift ;;
+    *) echo "usage: bash c4/pipeline.sh check|render|plan|verify|drift|approve | bash c4/pipeline.sh apply [--reviewed]" >&2; exit 2 ;;
 esac
 case "$INTENT" in
     /*|*..*) echo "ERROR: INTENT must be a path inside the repo, relative to its root: $INTENT" >&2; exit 2 ;;
@@ -48,6 +53,36 @@ if [ -n "$COMMIT" ] && [ -z "$(git status --porcelain -- c1/intent c1/yang "$INT
     INTENT_CLEAN=yes
 else
     INTENT_CLEAN=no
+fi
+
+# Curveball (ADR-012): approve the committed intent for the network API. Runs here on the host, where git is.
+if [ "$STAGE" = approve ]; then
+    if [ -z "$COMMIT" ] || [ "$INTENT_CLEAN" != yes ] || [ "$INTENT" != c1/intent/teras-hub.yaml ]; then
+        echo "APPROVE REFUSED (exit 1): commit c1/intent and c1/yang first, with the default intent" >&2
+        echo "  (commit: ${COMMIT:-none}, intent clean: $INTENT_CLEAN, intent: $INTENT)" >&2
+        exit 1
+    fi
+    APPROVED=c4/build/approved
+    rm -rf "$APPROVED" && mkdir -p "$APPROVED/$COMMIT" || exit 2
+    entries=""
+    for f in $(git ls-files -- c1/intent c1/yang); do
+        mkdir -p "$APPROVED/$COMMIT/$(dirname "$f")" || exit 2
+        git show "HEAD:$f" > "$APPROVED/$COMMIT/$f" || exit 2
+        copy=$(sha256sum < "$APPROVED/$COMMIT/$f" | cut -d' ' -f1)
+        disk=$(sha256sum < "$f" | cut -d' ' -f1)
+        if [ "$copy" != "$disk" ]; then
+            echo "APPROVE REFUSED (exit 1): $f on disk differs from HEAD (line endings? see CLAUDE.md .gitattributes)" >&2
+            rm -rf "$APPROVED"
+            exit 1
+        fi
+        entries="$entries${entries:+,}
+    \"$f\": \"$copy\""
+        echo "  approved $f  sha256 $copy"
+    done
+    printf '{\n  "commit": "%s",\n  "approved_at": "%s",\n  "files": {%s\n  }\n}\n' \
+        "$COMMIT" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$entries" > "$APPROVED/approved.json" || exit 2
+    echo "APPROVE OK: commit $COMMIT approved for the API ($APPROVED/approved.json)"
+    exit 0
 fi
 
 # 2. Run the stage. MSYS_NO_PATHCONV=1 stops Git Bash rewriting /workspace; pwd -W gives the

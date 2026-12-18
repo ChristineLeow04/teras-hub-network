@@ -130,4 +130,26 @@ APPLY_STEPS = {
     "route-create": 7,
     "route-update": 8,       # metric change: add the new route first, then delete the old one (design Q6)
     "route-delete": 9,
+    "api-settings": 10,      # curveball (ADR-012): the API's settings, after the network (they touch no namespace)
 }
+
+# --- C4 network API (curveball: leaked API token, ADR-012; DaoPhang's decisions 2026-12-18) --------------------------
+# RENDER writes the settings from the intent's api container; APPLY installs them where the running API reads them.
+API_SETTINGS_RENDERED = "api-settings.json"            # inside BUILD_DIR, written by RENDER
+API_DIR = "c4/build/api"                               # the running API's files (gitignored with c4/build)
+API_SETTINGS_LIVE = "c4/build/api/settings.json"       # installed by APPLY, read by the API on every request
+API_TOKENS = "c4/build/api/tokens.json"                # token ID -> SHA-256 of its secret part, client, role, times
+API_AUDIT_LOG = "c4/build/api/audit.log"               # one JSON line per request (token ID, never the token)
+API_SERVER_LOG = "c4/build/api/server.log"             # the server's own start/stop messages
+API_APPROVED_DIR = "c4/build/approved"                 # bash c4/pipeline.sh approve copies the committed intent here
+API_APPROVED_MANIFEST = "c4/build/approved/approved.json"
+API_APPROVED_PATHS = ("c1/intent", "c1/yang")          # what approve copies: the folders INTENT_CLEAN covers
+API_HOST = "127.0.0.1"                                 # inside teras-c4 only (--network none, ADR-004)
+API_PORT = 8470
+API_ROLE_STAGES = {                                    # what each role's token may run (docs/design.md section 11)
+    "viewer": ("plan", "verify", "drift"),
+    "netops": ("plan", "verify", "drift", "apply"),
+}
+API_MIN_SECRET_LENGTH = 16                             # a shorter secret (or "change-me") disables that client
+API_TOKEN_ID_HEX = 12                                  # token ID length; the YANG typedef token-id has the same form
+API_STAGE_TIMEOUT_SECONDS = 900                        # longest a stage may run for one request (VERIFY is the slowest)
