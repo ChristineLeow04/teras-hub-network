@@ -94,4 +94,4 @@ api:
   client:
     - { name: viewer, role: viewer, secret-env: TERAS_API_VIEWER_SECRET }
     - { name: netops, role: netops, secret-env: TERAS_API_NETOPS_SECRET }
-  revoked-token: []
+  revoked-token: ["02d7dc35427e", "537ed36d515a"]
