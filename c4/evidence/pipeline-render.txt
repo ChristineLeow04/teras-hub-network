@@ -3,21 +3,21 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 14:27:11 UTC
+2026-12-21 13:52:49 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
+commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
+teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 (exit=0)
 
 ## 1. CHECK + RENDER through the host wrapper, and the files it wrote
 $ bash c4/pipeline.sh render
 == C4 pipeline: stage render
-   commit:       da81a23
+   commit:       0892140
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -28,6 +28,7 @@ SEMANTIC OK: c1/intent/teras-hub.yaml
 SUPPORTED: c1/intent/teras-hub.yaml
 CHECK OK: c1/intent/teras-hub.yaml
 -- RENDER: c1/intent/teras-hub.yaml -> c4/build/
+wrote c4/build/api-settings.json
 wrote c4/build/apply.env
 wrote c4/build/desired-state.json
 wrote c4/build/nft/vtep-a.c3_underlay.json
@@ -59,13 +60,20 @@ vtep-a 10.62.255.2/32 via 10.62.0.2 metric 100
 vtep-a 10.62.255.2/32 via 10.62.0.10 metric 200
 vtep-b 10.62.255.1/32 via 10.62.0.5 metric 100
 vtep-b 10.62.255.1/32 via 10.62.0.13 metric 200
+table=0,priority=110,icmp6,icmp_type=133,actions=NORMAL
+table=0,priority=110,icmp6,icmp_type=134,actions=NORMAL
+table=0,priority=110,icmp6,icmp_type=135,actions=NORMAL
+table=0,priority=110,icmp6,icmp_type=136,actions=NORMAL
 table=0,priority=100,ip,actions=ct(table=1)
+table=0,priority=100,ipv6,actions=ct(table=1)
 table=0,priority=10,arp,actions=NORMAL
 table=0,priority=0,actions=drop
 table=1,priority=100,ct_state=+trk+est,actions=NORMAL
 table=1,priority=100,ct_state=+trk+rel,actions=NORMAL
 table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL
+table=1,priority=90,ct_state=+trk+new,icmp6,actions=ct(commit),NORMAL
 table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL
+table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst=554,actions=ct(commit),NORMAL
 table=1,priority=0,actions=drop
 (exit=0)
 $ cat c4/build/desired-state.json
@@ -804,6 +812,45 @@ $ cat c4/build/nft/vtep-a.c3_underlay.json
     {
       "rule": {
         "chain": "input",
+        "comment": "c3: VXLAN over IPv6 not in use",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "udp"
+                }
+              },
+              "op": "==",
+              "right": 4789
+            }
+          },
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "nfproto"
+                }
+              },
+              "op": "==",
+              "right": "ipv6"
+            }
+          },
+          {
+            "counter": null
+          },
+          {
+            "drop": null
+          }
+        ],
+        "family": "inet",
+        "table": "c3_underlay"
+      }
+    },
+    {
+      "rule": {
+        "chain": "input",
         "comment": "c3: unknown VNI",
         "expr": [
           {
@@ -882,14 +929,16 @@ PASS unsafe bridge name: refused: policy.env IOT_BRIDGE: value 'br iot;x' has ch
 PASS tcp ports sorted, unique: IOT_ALLOWED_TCP_PORTS="23 554"
 PASS two OVS bridges: refused: exactly 1 OVS bridge is supported, for the restricted tenant building-iot (C3's apply.sh builds one bridge), the intent has 2: ovs-iot (tenant building-iot), ovs-st (tenant startup)
 PASS OVS bridge for another tenant: refused: exactly 1 OVS bridge is supported, for the restricted tenant building-iot (C3's apply.sh builds one bridge), the intent has 1: ovs-iot (tenant startup)
-PASS flows, stateful, port 554: 8 flows, last two ['table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL', 'table=1,priority=0,actions=drop']
-PASS flows, stateless, ports 23 554: ['priority=300,arp,actions=NORMAL', 'priority=300,icmp,actions=NORMAL', 'priority=300,tcp,tp_dst=23,actions=NORMAL', 'priority=300,tcp,tp_src=23,actions=NORMAL', 'priority=300,tcp,tp_dst=554,actions=NORMAL', 'priority=300,tcp,tp_src=554,actions=NORMAL', 'priority=0,actions=drop']
-PASS nft vtep-a: peer 10.62.255.2, VNIs 1001-1003: peer 10.62.255.2, vnis {'set': [1001, 1002, 1003]}
+PASS flows, stateful, port 554: 15 flows, last three ['table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL', 'table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst=554,actions=ct(commit),NORMAL', 'table=1,priority=0,actions=drop']
+PASS flows, stateless, ports 23 554: ['priority=300,arp,actions=NORMAL', 'priority=300,icmp,actions=NORMAL', 'priority=300,icmp6,actions=NORMAL', 'priority=300,tcp,tp_dst=23,actions=NORMAL', 'priority=300,tcp,tp_src=23,actions=NORMAL', 'priority=300,tcp6,tp_dst=23,actions=NORMAL', 'priority=300,tcp6,tp_src=23,actions=NORMAL', 'priority=300,tcp,tp_dst=554,actions=NORMAL', 'priority=300,tcp,tp_src=554,actions=NORMAL', 'priority=300,tcp6,tp_dst=554,actions=NORMAL', 'priority=300,tcp6,tp_src=554,actions=NORMAL', 'priority=0,actions=drop']
+PASS nft vtep-a: peer 10.62.255.2, VXLAN over IPv6 dropped, VNIs 1001-1003: peer 10.62.255.2, v6 rule {'match': {'op': '==', 'left': {'meta': {'key': 'nfproto'}}, 'right': 'ipv6'}}, vnis {'set': [1001, 1002, 1003]}
 PASS nft, one allowed VNI: a plain value, not a set (as nft -j lists it; probe_nft_single_vni.sh): 1001
+PASS VTEP with IPv6 (M10b not rendered yet): refused: VTEP vtep-a has IPv6 (ipv6-address fd00:4962:ff::1): RENDER does not render VTEP IPv6 yet (M10b). policy.env has no VTEP_A_IP6/VTEP_B_IP6 and the nft file keeps "c3: VXLAN over IPv6 not in use" (ADR-011 stage 1); render both first
+PASS YANG underlay/vtep leaves: name, address (group-ipv4), accept-vxlan-from: ['leaf address', 'leaf name', 'leaf-list accept-vxlan-from'], address type ['group-ipv4']; an added leaf is detected: True
 PASS desired state: masters and VXLAN: va-iot0 None, va-st0 br-st, vtep-b vx-rs {'id': 1002, 'local': '10.62.255.2', 'remote': '10.62.255.1', 'port': 4789}
 PASS desired state: 10 namespaces, vtep-b ovs-iot ports: ['iot-a', 'iot-b', 'r1', 'r2', 'research-a', 'research-b', 'startup-a', 'startup-b', 'vtep-a', 'vtep-b'], ['vb-iot0', 'vx-iot']
 
-SUMMARY: PASS 25 / FAIL 0
+SUMMARY: PASS 27 / FAIL 0
 (exit=0)
 
 ## 3. RENDER against c3/policy.env and c2/setup_underlay.sh, plus changed intents (c4/tests/test_render.sh)
@@ -939,7 +988,7 @@ PASS two restricted tenants: refused by RENDER (exit 1), nothing written
     | RENDER REFUSED: exactly 1 restricted tenant is supported (policy.env has one set of IOT_* keys), the intent has 2: building-iot, startup. Nothing was written.
 PASS OUTDIR /tmp/render-out refused (exit 2), nothing written
 PASS OUTDIR c3 refused (exit 2)
-PASS c3/policy.env unchanged: 7fe74fc314592eaeada408341fff660af4c1472c1950fdd640f9d60a8c4f70bf  c3/policy.env
+PASS c3/policy.env unchanged: d6b4278ee51545074e047073a52cbc215dda40e436de895cb964bb3631620c5f  c3/policy.env
 
 SUMMARY: PASS 13 / FAIL 0
 (exit=0)

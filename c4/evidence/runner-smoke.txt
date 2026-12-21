@@ -3,28 +3,28 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 14:26:09 UTC
+2026-12-21 13:51:38 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
+commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
+teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 (exit=0)
 
 ## 1. Bootstrap (builds the image, re-creates the container, runs C2 setup and C3 Way 2)
 $ bash c4/bootstrap.sh
 == 1. Build the pipeline image
 + docker build -q --provenance=false -t teras-hub-runner:1 c4/runner
-sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
+sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 == 2. Container teras-c4
 teras-c4 exists and carries teras-hub.managed-by=c4-bootstrap: removing it to rebuild from the repo.
 + docker rm -f teras-c4
 teras-c4
 + docker run -dit --pull never --name teras-c4 --label teras-hub.managed-by=c4-bootstrap --privileged --network none -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network:/workspace:ro -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network/c4/build:/workspace/c4/build -w /workspace teras-hub-runner:1 sh
-e6adcab99ef440397cf26b861a06a0365e3c2c3850d95bfcf3ce49a833a939b0
+fbc76f3b588f5b7ddf41586558647a77f614ff59c165a0ed92fc4569301b3628
 == 3. Build the network (C2), then the access policy (C3 Way 2)
 + docker exec teras-c4 sh -c sh c2/setup_underlay.sh && sh c2/setup_overlays.sh
 =================================
@@ -49,15 +49,18 @@ All three overlays configured.
 =================================
 + docker exec teras-c4 sh -c STATEFUL=1 sh c3/way2-openflow/apply.sh
 Starting ovsdb-server in vtep-a...
-2026-12-12T14:26:14Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+2026-12-21T13:51:43Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
 Starting ovs-vswitchd in vtep-a...
 Applying OpenFlow policy on vtep-a...
 Starting ovsdb-server in vtep-b...
-2026-12-12T14:26:14Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+2026-12-21T13:51:43Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
 Starting ovs-vswitchd in vtep-b...
 Applying OpenFlow policy on vtep-b...
 Way 2 applied. Show flows with:
   OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot
+== 4. Start the network API (curveball, ADR-012)
+API started in teras-c4
+HTTP 200 health: {"enabled_clients": ["netops", "viewer"], "settings_sha256": "9b4616dcd8cc00768bbfef638854f8bd98590f4cb1e99077d00ecb3bf23d0dc2", "token_lifetime": 900}
 BOOTSTRAP OK: container teras-c4, image teras-hub-runner:1
 (exit=0)
 
@@ -196,7 +199,7 @@ FAIL: 0
 #     addresses, which only C4 writes (expect 4 address creates; the other evidence files start from here)
 $ bash c4/pipeline.sh apply
 == C4 pipeline: stage apply
-   commit:       da81a23
+   commit:       0892140
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -207,6 +210,7 @@ SEMANTIC OK: c1/intent/teras-hub.yaml
 SUPPORTED: c1/intent/teras-hub.yaml
 CHECK OK: c1/intent/teras-hub.yaml
 -- RENDER: c1/intent/teras-hub.yaml -> c4/build/
+wrote c4/build/api-settings.json
 wrote c4/build/apply.env
 wrote c4/build/desired-state.json
 wrote c4/build/nft/vtep-a.c3_underlay.json
@@ -217,31 +221,10 @@ wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- APPLY: c4/build/ onto the live network
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ da81a23
-  + create      address research-a/rs-a0  fd00:4962:10::11/64
-      $ ip -n research-a addr replace fd00:4962:10::11/64 dev rs-a0
-  + create      address research-b/rs-b0  fd00:4962:10::12/64
-      $ ip -n research-b addr replace fd00:4962:10::12/64 dev rs-b0
-  + create      address startup-a/st-a0  fd00:4962:10::11/64
-      $ ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
-  + create      address startup-b/st-b0  fd00:4962:10::12/64
-      $ ip -n startup-b addr replace fd00:4962:10::12/64 dev st-b0
-  = 130 resources unchanged
-Plan: 4 to create, 0 to update, 0 to delete, 0 unexpected.
--- APPLY: 4 C2-area command(s) in write order, C3's script not needed
-[1/4] + create address research-a/rs-a0  fd00:4962:10::11/64
-  + ip -n research-a addr replace fd00:4962:10::11/64 dev rs-a0
-  (exit=0)
-[2/4] + create address research-b/rs-b0  fd00:4962:10::12/64
-  + ip -n research-b addr replace fd00:4962:10::12/64 dev rs-b0
-  (exit=0)
-[3/4] + create address startup-a/st-a0  fd00:4962:10::11/64
-  + ip -n startup-a addr replace fd00:4962:10::11/64 dev st-a0
-  (exit=0)
-[4/4] + create address startup-b/st-b0  fd00:4962:10::12/64
-  + ip -n startup-b addr replace fd00:4962:10::12/64 dev st-b0
-  (exit=0)
+PLAN  intent c1/intent/teras-hub.yaml @ 0892140
+  = 151 resources unchanged
+Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
+APPLY: nothing to apply (no write command run).
 removed c4/build/plan.json
-APPLY OK: 4 C2-area command(s) succeeded.
 next: bash c4/pipeline.sh verify
 (exit=0)

@@ -3,36 +3,43 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 14:27:21 UTC
+2026-12-21 13:53:00 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
+commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
+teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 (exit=0)
 
 # The live C3 area was written by C3's "STATEFUL=1 sh c3/way2-openflow/apply.sh" (c4/bootstrap.sh). Read-only.
 $ bash c4/tests/test_render_matches_c3.sh
 Rendered c4/build/test-matches/ovs-iot.flows:
+    | table=0,priority=110,icmp6,icmp_type=133,actions=NORMAL
+    | table=0,priority=110,icmp6,icmp_type=134,actions=NORMAL
+    | table=0,priority=110,icmp6,icmp_type=135,actions=NORMAL
+    | table=0,priority=110,icmp6,icmp_type=136,actions=NORMAL
     | table=0,priority=100,ip,actions=ct(table=1)
+    | table=0,priority=100,ipv6,actions=ct(table=1)
     | table=0,priority=10,arp,actions=NORMAL
     | table=0,priority=0,actions=drop
     | table=1,priority=100,ct_state=+trk+est,actions=NORMAL
     | table=1,priority=100,ct_state=+trk+rel,actions=NORMAL
     | table=1,priority=90,ct_state=+trk+new,icmp,actions=ct(commit),NORMAL
+    | table=1,priority=90,ct_state=+trk+new,icmp6,actions=ct(commit),NORMAL
     | table=1,priority=90,ct_state=+trk+new,tcp,tp_dst=554,actions=ct(commit),NORMAL
+    | table=1,priority=90,ct_state=+trk+new,tcp6,tp_dst=554,actions=ct(commit),NORMAL
     | table=1,priority=0,actions=drop
 PASS vtep-a: live flows equal the rendered ovs-iot.flows (diff-flows exit 0, no output)
 PASS vtep-a: live nft table inet c3_underlay (JSON, no handles) equals nft/vtep-a.c3_underlay.json
     | EQUAL
-    | objects: live 4, rendered 4
+    | objects: live 5, rendered 5
 PASS vtep-b: live flows equal the rendered ovs-iot.flows (diff-flows exit 0, no output)
 PASS vtep-b: live nft table inet c3_underlay (JSON, no handles) equals nft/vtep-b.c3_underlay.json
     | EQUAL
-    | objects: live 4, rendered 4
+    | objects: live 5, rendered 5
 PASS C3_POLICY_ENV_SUPPORTED = True, and c3/way2-openflow/apply.sh reads POLICY_ENV: True
 
 SUMMARY: PASS 5 / FAIL 0
