@@ -1,0 +1,91 @@
+# Semantic test: copy of c1/intent/teras-hub.yaml with ONE change:
+#   link vtep-b-r2 now ends on r1 instead of vtep-b (end node vtep-b -> r1). So r2 (the backup
+#   path) has no direct link to vtep-b any more, and r2 is linked to r1 (the primary path):
+#   traffic on the backup path would have to cross the primary router, so the two paths are
+#   not separate.
+# Only the node changes. The link name (vtep-b-r2), interface name (b-r2, now on r1) and
+# addresses (10.62.0.13/30, 10.62.0.14/30) stay, so [link-same-subnet], [underlay-not-in-tenant]
+# and [interface-unique] still hold (r1 has no other interface called b-r2).
+# The names now look odd on purpose: a link called vtep-b-r2 that no longer touches vtep-b, and an
+# interface b-r2 that is now on r1. Renaming them would make this more than one change (DaoPhang's decision).
+# YANG accepts it (r1 is a real router, so the node leafref holds; the link still has two ends).
+# Rule that must reject it: R1 and R2 are separate paths. It reports both sides of the one
+# change: the missing vtep-b to r2 link and the r1 to r2 link.
+# expect: [paths-separate]
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: r1, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }  # CHANGED: node was vtep-b
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
+    - name: research
+      vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
+    - name: building-iot
+      vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      tenant: building-iot
+      fail-mode: secure

@@ -1,0 +1,12 @@
+Healthy dual-stack monitor
+
+R1 healthy links: 2 / 2
+R2 healthy links: 2 / 2
+Start-up IPv4: 0% packet loss
+Start-up IPv6: 0% packet loss
+C5: No repair requested.
+
+Missing R1 route test — final IPv4 ping after repair
+
+5 packets transmitted, 5 received, 0% packet loss, time 4159ms
+C5: Repair verified. Start-up connectivity restored.

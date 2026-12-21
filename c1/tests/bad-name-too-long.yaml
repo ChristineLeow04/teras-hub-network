@@ -1,0 +1,90 @@
+# Schema test (bad file): a new tenant named this-tenant-name-is-33-characters (33 characters, VNI 1004) is added, with bridge br-long and vxlan-interface vx-long so the long name is its only defect. A new tenant is used because renaming startup would also break the required-tenants must, the shared-address must and the allowed-vni leafref.
+# Rule that must reject it: length "1..32" in typedef short-name; no error-message, so match rule word + the value + data path.
+# run_tests.sh needs every '# expect:' line below in the output of validate.py (whitespace normalised),
+# and exactly as many lines starting with 'libyang err' as the '# errors:' number.
+# expect: length
+# expect: "this-tenant-name-is-33-characters"
+# expect: /teras-hub-intent:tenants/tenant/name
+# Why 2: libyang drops the bad name, then also reports 'List instance is missing its key "name".' for the same tenant.
+# errors: 2
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
+    - name: research
+      vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
+    - name: building-iot
+      vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+    - name: this-tenant-name-is-33-characters
+      vni: 1004
+      bridge: br-long
+      vxlan-interface: vx-long
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      tenant: building-iot
+      fail-mode: secure

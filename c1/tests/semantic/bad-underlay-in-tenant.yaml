@@ -1,0 +1,90 @@
+# Semantic test: copy of c1/intent/teras-hub.yaml with ONE change:
+#   the startup tenant's prefix length goes from /24 to /16 (prefix-length 16 on both startup
+#   hosts), so the startup network becomes 10.62.0.0/16, which contains the VTEP addresses
+#   10.62.255.1 (vtep-a) and 10.62.255.2 (vtep-b).
+# Both startup hosts must change together: changing only one host would also put the tenant
+# in two networks and break [host-subnet] as well. Moving a VTEP address instead would break
+# the accept-vxlan-from leafref in YANG.
+# The /16 also contains every link end address (10.62.0.1 to 10.62.0.14, underlay/link), so
+# the messages name the links too; that is the same rule ([underlay-not-in-tenant] covers VTEP
+# and link end addresses).
+# YANG accepts it (prefix-length 16 is in the range 8..32).
+# Rule that must reject it: VTEP (underlay) addresses are not inside any tenant network.
+# expect: [underlay-not-in-tenant]
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 16, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }  # CHANGED: was 24
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 16, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }  # CHANGED: was 24
+    - name: research
+      vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
+    - name: building-iot
+      vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      tenant: building-iot
+      fail-mode: secure

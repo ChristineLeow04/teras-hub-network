@@ -1,0 +1,315 @@
+module teras-hub-intent {
+  yang-version 1.1;
+  namespace "urn:wic2005:teras-hub:intent";
+  prefix th;
+
+  import ietf-inet-types {
+    prefix inet;
+  }
+
+  organization
+    "WIC2005 mini-project group";
+  contact
+    "DaoPhang (C1 owner)";
+  description
+    "Desired state (intent) for the Teras Hub network.
+     Starter skeleton: extend it to cover every rule the group agrees.";
+
+  revision 2026-12-05 {
+    description
+      "Initial revision, based on the C2 and C3 integration notes
+       (starter module from the C1/C4 plan, Appendix A).
+       group-ipv4 is based on inet:ipv4-address, not
+       inet:ipv4-address-no-zone: libyang 3 did not apply our
+       10.62 pattern to a type derived from ipv4-address-no-zone.
+       The pattern still rejects a zone (%...).";
+  }
+
+  typedef group-ipv4 {
+    type inet:ipv4-address {
+      pattern '10\.62\.[0-9]{1,3}\.[0-9]{1,3}';
+    }
+    description
+      "An IPv4 address inside the group block 10.62.0.0/16.";
+  }
+
+  typedef vni {
+    type uint32 {
+      range "1..16777215";
+    }
+    description
+      "VXLAN network identifier.";
+  }
+
+  typedef short-name {
+    type string {
+      length "1..32";
+      pattern '[a-z][a-z0-9-]*';
+    }
+    description
+      "Lower-case name, 1 to 32 characters.";
+  }
+
+  container underlay {
+    description
+      "Routed underlay (C2).";
+    must "count(path[role = 'primary']) = 1" {
+      error-message "Exactly one primary path is required.";
+    }
+    must "count(path[role = 'backup']) >= 1" {
+      error-message "At least one backup path is required.";
+    }
+    must "not(path[role = 'backup'][metric <= ../path[role = 'primary']/metric])" {
+      error-message "Every backup path needs a higher metric than the primary path.";
+    }
+    list vtep {
+      key "name";
+      unique "address";
+      min-elements 2;
+      description
+        "VXLAN tunnel endpoints.";
+      leaf name {
+        type short-name;
+        description
+          "VTEP name, for example vtep-a.";
+      }
+      leaf address {
+        type group-ipv4;
+        mandatory true;
+        description
+          "VTEP loopback address (/32).";
+      }
+      leaf-list accept-vxlan-from {
+        type leafref {
+          path "../../vtep/address";
+        }
+        min-elements 1;
+        must ". != ../address" {
+          error-message "A VTEP must not accept VXLAN from itself.";
+        }
+        description
+          "Only these peer VTEPs may send VXLAN to this VTEP (C3).";
+      }
+    }
+    list path {
+      key "name";
+      description
+        "Routed paths between the VTEPs.";
+      leaf name {
+        type short-name;
+        description
+          "Router name, for example r1.";
+      }
+      leaf role {
+        type enumeration {
+          enum primary {
+            description
+              "Preferred path.";
+          }
+          enum backup {
+            description
+              "Used when the primary path fails.";
+          }
+        }
+        mandatory true;
+        description
+          "Role of this path.";
+      }
+      leaf metric {
+        type uint32 {
+          range "1..65535";
+        }
+        mandatory true;
+        description
+          "Route metric. Lower is preferred.";
+      }
+    }
+  }
+
+  container tenants {
+    description
+      "Tenant overlays (C2).";
+    must "tenant[name = 'startup'] and tenant[name = 'research']"
+       + " and tenant[name = 'building-iot']" {
+      error-message "The startup, research and building-iot tenants are required.";
+    }
+    must "tenant[name = 'research']/host/address"
+       + " = tenant[name = 'startup']/host/address" {
+      error-message
+        "Research must keep sharing addresses with startup
+         (the brief says the shared addresses must stay).";
+    }
+    list tenant {
+      key "name";
+      unique "vni";
+      description
+        "One VXLAN overlay per tenant.";
+      leaf name {
+        type short-name;
+        description
+          "Tenant name.";
+      }
+      leaf vni {
+        type vni;
+        mandatory true;
+        description
+          "VXLAN network identifier of this tenant.";
+      }
+      list host {
+        key "name";
+        unique "address";
+        description
+          "Hosts in this tenant. Addresses must be unique inside
+           one tenant but may repeat in another tenant.";
+        leaf name {
+          type short-name;
+          description
+            "Host name.";
+        }
+        leaf address {
+          type group-ipv4;
+          mandatory true;
+          description
+            "Host IPv4 address.";
+        }
+        leaf prefix-length {
+          type uint8 {
+            range "8..32";
+          }
+          default "24";
+          description
+            "Prefix length of the host address.";
+        }
+      }
+    }
+  }
+
+  container access-policy {
+    description
+      "Access control policy (C3).";
+    must "implementation != 'openflow' or stateful = 'true'" {
+      error-message
+        "OpenFlow without connection tracking allows the
+         source-port-554 bypass (see ADR-003).";
+    }
+    leaf implementation {
+      type enumeration {
+        enum nftables {
+          description
+            "Way 1: nftables rules on the VTEPs.";
+        }
+        enum openflow {
+          description
+            "Way 2: OpenFlow rules on ovs-iot.";
+        }
+      }
+      default "openflow";
+      description
+        "Which C3 implementation the pipeline applies.";
+    }
+    leaf stateful {
+      type boolean;
+      default "true";
+      description
+        "Use connection tracking (STATEFUL=1).";
+    }
+    leaf-list allowed-vni {
+      type leafref {
+        path "/th:tenants/th:tenant/th:vni";
+      }
+      min-elements 1;
+      description
+        "VXLAN packets with any other VNI are dropped.";
+    }
+    list restricted-tenant {
+      key "tenant";
+      description
+        "Tenants that only allow the listed traffic.";
+      leaf tenant {
+        type leafref {
+          path "/th:tenants/th:tenant/th:name";
+        }
+        description
+          "Tenant name.";
+      }
+      list allow {
+        key "name";
+        min-elements 1;
+        description
+          "Allowed traffic. Everything else is dropped.";
+        leaf name {
+          type short-name;
+          description
+            "Rule name, for example cctv-rtsp.";
+        }
+        leaf protocol {
+          type enumeration {
+            enum arp {
+              description
+                "ARP.";
+            }
+            enum icmp {
+              description
+                "ICMP.";
+            }
+            enum tcp {
+              description
+                "TCP.";
+            }
+            enum udp {
+              description
+                "UDP.";
+            }
+          }
+          mandatory true;
+          description
+            "Protocol.";
+        }
+        leaf port {
+          when "../protocol = 'tcp' or ../protocol = 'udp'";
+          type inet:port-number {
+            range "1..65535";
+          }
+          mandatory true;
+          description
+            "Destination port. Only for tcp and udp.";
+        }
+      }
+    }
+  }
+
+  container ovs {
+    description
+      "Open vSwitch bridges managed by the pipeline.";
+    list bridge {
+      key "name";
+      description
+        "OVS bridge.";
+      leaf name {
+        type short-name;
+        description
+          "Bridge name, for example ovs-iot.";
+      }
+      leaf fail-mode {
+        type enumeration {
+          enum secure {
+            description
+              "Keep flow rules if the controller is lost.";
+          }
+          enum standalone {
+            description
+              "Act as a normal switch if the controller is lost.";
+          }
+        }
+        default "secure";
+        must ". = 'secure'" {
+          error-message
+            "fail-mode standalone ignores the flow rules when the
+             controller is lost, so building IoT becomes reachable.";
+        }
+        description
+          "OVS fail mode.";
+      }
+    }
+  }
+}

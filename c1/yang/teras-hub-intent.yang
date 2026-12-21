@@ -1,0 +1,672 @@
+module teras-hub-intent {
+  yang-version 1.1;
+  namespace "urn:wic2005:teras-hub:intent";
+  prefix th;
+
+  import ietf-inet-types {
+    prefix inet;
+  }
+
+  organization
+    "WIC2005 mini-project group";
+  contact
+    "DaoPhang (C1 owner)";
+  description
+    "Desired state (intent) for the Teras Hub network.
+     Starter skeleton: extend it to cover every rule the group agrees.";
+
+  revision 2026-12-12 {
+    description
+      "M9a: IPv6 for tenant hosts (dual-stack, tenant-only half).
+       - New typedef group-ipv6: an IPv6 address inside the group
+         block fd00:4962::/32.
+       - Each host may have an ipv6-address and an
+         ipv6-prefix-length (8..128, default 64, only with an
+         address). Both are optional, so an IPv4-only intent stays
+         valid.
+       - Every new rule is a must on the new ipv6-address leaf (no
+         new must or unique on an existing node), so the change is
+         backward compatible: either every host of a tenant has an
+         IPv6 address or none has; IPv6 addresses are unique inside
+         a tenant; research keeps sharing its IPv6 addresses with
+         startup; a tenant with IPv6 needs an mtu of at least 1280
+         (RFC 8200).
+       The VXLAN tunnels and the underlay stay IPv4 (DaoPhang's
+       decision, 2026-12-12).
+       Curveball (leaked API token, ADR-012), added to this
+       unreleased revision on 2026-12-18:
+       - New optional container api: token-lifetime (seconds,
+         60..3600), the clients that may log in (name, role viewer
+         or netops, and the NAME of the environment variable that
+         holds the client's secret) and revoked-token (token IDs).
+       - Rules: a token must expire within one hour; token-lifetime
+         is required when there is a client; secret-env must look
+         like an environment variable name, and no two clients share
+         one. The secrets themselves are never in the intent.
+       The container is optional and every new rule is inside it, so
+       an intent without it stays valid.";
+  }
+  revision 2026-12-06 {
+    description
+      "M5: links, names and the IoT allow list.
+       - underlay: router list, link list (two ends, each with node,
+         interface, address and prefix length), vxlan-dstport
+         (default 4789); a path's name is now a leafref to a router.
+       - tenants: bridge, vxlan-interface, mtu (default 1450); each
+         host has its vtep, interface and vtep-port.
+       - New typedef if-name (1 to 15 characters, the Linux limit);
+         link interfaces, tenant names and the OVS bridge name use it.
+         Each OVS bridge names its tenant.
+       - access-policy: building-iot must be a restricted tenant and
+         use ovs-iot with openflow; every restricted tenant must allow
+         arp and icmp; udp is refused (C3 enforces only TCP ports);
+         allow entries are unique by protocol and port.
+       These rules are stricter than revision 2026-12-05. The module
+       had not been released, so no existing intent depends on it.";
+  }
+  revision 2026-12-05 {
+    description
+      "Initial revision, based on the C2 and C3 integration notes
+       (starter module from the C1/C4 plan, Appendix A).
+       group-ipv4 is based on inet:ipv4-address, not
+       inet:ipv4-address-no-zone: libyang 3 did not apply our
+       10.62 pattern to a type derived from ipv4-address-no-zone.
+       The pattern still rejects a zone (%...).";
+  }
+
+  typedef group-ipv4 {
+    type inet:ipv4-address {
+      pattern '10\.62\.[0-9]{1,3}\.[0-9]{1,3}';
+    }
+    description
+      "An IPv4 address inside the group block 10.62.0.0/16.";
+  }
+
+  typedef group-ipv6 {
+    type inet:ipv6-address {
+      pattern '[fF][dD]00:4962:[0-9a-fA-F:]*' {
+        error-message
+          "An IPv6 address must be inside the group block
+           fd00:4962::/32.";
+      }
+    }
+    description
+      "An IPv6 address inside the group block fd00:4962::/32.
+       XSD patterns have no case-insensitive flag, so the pattern
+       spells fd00 in both cases. Text forms: the first two groups
+       of an address in the block are always written fd00 and 4962
+       (neither can be shortened), so the pattern covers the whole
+       block. It rejects a zone (%...) and the dotted IPv4 tail
+       form. Like group-ipv4, it is based on inet:ipv6-address,
+       not inet:ipv6-address-no-zone (the libyang 3 finding on
+       group-ipv4). c1/semantic_check.py also checks containment in
+       fd00:4962::/32 with Python's ipaddress module.";
+  }
+
+  typedef vni {
+    type uint32 {
+      range "1..16777215";
+    }
+    description
+      "VXLAN network identifier.";
+  }
+
+  typedef short-name {
+    type string {
+      length "1..32";
+      pattern '[a-z][a-z0-9-]*';
+    }
+    description
+      "Lower-case name, 1 to 32 characters.";
+  }
+
+  typedef if-name {
+    type string {
+      length "1..15";
+      pattern '[a-z][a-z0-9-]*';
+    }
+    description
+      "Linux interface name: at most 15 characters (IFNAMSIZ is 16,
+       including the terminating NUL). Same character rule as
+       short-name.";
+  }
+
+  typedef token-id {
+    type string {
+      pattern '[0-9a-f]{12}' {
+        error-message
+          "A token ID is 12 lower-case hexadecimal characters, as the
+           API's audit log prints it.";
+      }
+    }
+    description
+      "The public ID of an API token (the part before the dot). The
+       audit log records it; the token's secret part is never
+       logged or stored.";
+  }
+
+  container underlay {
+    description
+      "Routed underlay (C2).";
+    must "count(path[role = 'primary']) = 1" {
+      error-message "Exactly one primary path is required.";
+    }
+    must "count(path[role = 'backup']) >= 1" {
+      error-message "At least one backup path is required.";
+    }
+    must "not(path[role = 'backup'][metric <= ../path[role = 'primary']/metric])" {
+      error-message "Every backup path needs a higher metric than the primary path.";
+    }
+    leaf vxlan-dstport {
+      type inet:port-number {
+        range "1..65535";
+      }
+      default "4789";
+      description
+        "UDP destination port of the VXLAN tunnels.";
+    }
+    list vtep {
+      key "name";
+      unique "address";
+      min-elements 2;
+      description
+        "VXLAN tunnel endpoints.";
+      leaf name {
+        type short-name;
+        description
+          "VTEP name, for example vtep-a.";
+      }
+      leaf address {
+        type group-ipv4;
+        mandatory true;
+        description
+          "VTEP loopback address (/32).";
+      }
+      leaf-list accept-vxlan-from {
+        type leafref {
+          path "../../vtep/address";
+        }
+        min-elements 1;
+        must ". != ../address" {
+          error-message "A VTEP must not accept VXLAN from itself.";
+        }
+        description
+          "Only these peer VTEPs may send VXLAN to this VTEP (C3).";
+      }
+    }
+    list router {
+      key "name";
+      description
+        "Underlay routers between the VTEPs.";
+      leaf name {
+        type short-name;
+        description
+          "Router name, for example r1.";
+      }
+    }
+    list link {
+      key "name";
+      description
+        "Point-to-point links between a VTEP and a router.";
+      leaf name {
+        type short-name;
+        description
+          "Link name, for example vtep-a-r1.";
+      }
+      list end {
+        key "node";
+        min-elements 2;
+        max-elements 2;
+        description
+          "The two ends of the link.";
+        leaf node {
+          type union {
+            type leafref {
+              path "../../../vtep/name";
+            }
+            type leafref {
+              path "../../../router/name";
+            }
+          }
+          description
+            "The VTEP or router at this end.";
+        }
+        leaf interface {
+          type if-name;
+          mandatory true;
+          description
+            "Interface name on that node, for example a-r1.";
+        }
+        leaf address {
+          type group-ipv4;
+          mandatory true;
+          description
+            "Address of that interface.";
+        }
+        leaf prefix-length {
+          type uint8 {
+            range "8..31";
+          }
+          mandatory true;
+          description
+            "Prefix length of the link address.";
+        }
+      }
+    }
+    list path {
+      key "name";
+      description
+        "Routed paths between the VTEPs, one per router.";
+      leaf name {
+        type leafref {
+          path "../../router/name";
+        }
+        description
+          "The router this path goes through, for example r1.";
+      }
+      leaf role {
+        type enumeration {
+          enum primary {
+            description
+              "Preferred path.";
+          }
+          enum backup {
+            description
+              "Used when the primary path fails.";
+          }
+        }
+        mandatory true;
+        description
+          "Role of this path.";
+      }
+      leaf metric {
+        type uint32 {
+          range "1..65535";
+        }
+        mandatory true;
+        description
+          "Route metric. Lower is preferred.";
+      }
+    }
+  }
+
+  container tenants {
+    description
+      "Tenant overlays (C2).";
+    must "tenant[name = 'startup'] and tenant[name = 'research']"
+       + " and tenant[name = 'building-iot']" {
+      error-message "The startup, research and building-iot tenants are required.";
+    }
+    must "tenant[name = 'research']/host/address"
+       + " = tenant[name = 'startup']/host/address" {
+      error-message
+        "Research must keep sharing addresses with startup
+         (the brief says the shared addresses must stay).";
+    }
+    list tenant {
+      key "name";
+      unique "vni";
+      description
+        "One VXLAN overlay per tenant.";
+      leaf name {
+        type short-name;
+        description
+          "Tenant name.";
+      }
+      leaf vni {
+        type vni;
+        mandatory true;
+        description
+          "VXLAN network identifier of this tenant.";
+      }
+      leaf bridge {
+        type if-name;
+        mandatory true;
+        description
+          "Linux bridge of this tenant on each VTEP, for example br-st.";
+      }
+      leaf vxlan-interface {
+        type if-name;
+        mandatory true;
+        description
+          "VXLAN interface of this tenant on each VTEP, for example vx-st.";
+      }
+      leaf mtu {
+        type uint16 {
+          range "68..65535";
+        }
+        default "1450";
+        description
+          "MTU of the tenant interfaces (host, VTEP port, VXLAN).";
+      }
+      list host {
+        key "name";
+        unique "address";
+        description
+          "Hosts in this tenant. Addresses must be unique inside
+           one tenant but may repeat in another tenant.";
+        leaf name {
+          type short-name;
+          description
+            "Host name (its network namespace), for example startup-a.";
+        }
+        leaf address {
+          type group-ipv4;
+          mandatory true;
+          description
+            "Host IPv4 address.";
+        }
+        leaf prefix-length {
+          type uint8 {
+            range "8..32";
+          }
+          default "24";
+          description
+            "Prefix length of the host address.";
+        }
+        leaf ipv6-address {
+          type group-ipv6;
+          must "not(../../host[not(ipv6-address)])" {
+            error-message
+              "Either every host of a tenant has an ipv6-address or
+               none has.";
+          }
+          must "count(../../host[ipv6-address = current()]) = 1" {
+            error-message
+              "IPv6 addresses must be unique inside one tenant.";
+          }
+          must "../../name != 'research' or . = /th:tenants"
+             + "/th:tenant[th:name = 'startup']/th:host/th:ipv6-address" {
+            error-message
+              "Each research IPv6 address must also be a startup IPv6
+               address (the brief says the shared addresses must
+               stay).";
+          }
+          must "../../name != 'startup' or . = /th:tenants"
+             + "/th:tenant[th:name = 'research']/th:host/th:ipv6-address" {
+            error-message
+              "Each startup IPv6 address must also be a research IPv6
+               address (the brief says the shared addresses must
+               stay).";
+          }
+          must "../../mtu >= 1280" {
+            error-message
+              "A tenant with IPv6 needs an mtu of at least 1280
+               (the IPv6 minimum, RFC 8200).";
+          }
+          description
+            "Host IPv6 address (optional). building-iot has none in
+             the intent until C3's flows allow IPv6 neighbour
+             discovery.";
+        }
+        leaf ipv6-prefix-length {
+          when "../ipv6-address";
+          type uint8 {
+            range "8..128";
+          }
+          default "64";
+          description
+            "Prefix length of the host IPv6 address.";
+        }
+        leaf vtep {
+          type leafref {
+            path "/th:underlay/th:vtep/th:name";
+          }
+          mandatory true;
+          description
+            "The VTEP this host is attached to.";
+        }
+        leaf interface {
+          type if-name;
+          mandatory true;
+          description
+            "Interface name inside the host, for example st-a0.";
+        }
+        leaf vtep-port {
+          type if-name;
+          mandatory true;
+          description
+            "The host's port on its VTEP, for example va-st0.";
+        }
+      }
+    }
+  }
+
+  container access-policy {
+    description
+      "Access control policy (C3).";
+    must "implementation != 'openflow' or stateful = 'true'" {
+      error-message
+        "OpenFlow without connection tracking allows the
+         source-port-554 bypass (see ADR-003).";
+    }
+    must "restricted-tenant[tenant = 'building-iot']" {
+      error-message
+        "building-iot must be a restricted tenant (only its allow
+         list may reach it).";
+    }
+    must "implementation != 'openflow'"
+       + " or /ovs/bridge[name = 'ovs-iot'][tenant = 'building-iot']" {
+      error-message
+        "With implementation openflow, building-iot must use the OVS
+         bridge ovs-iot (C3 Way 2).";
+    }
+    leaf implementation {
+      type enumeration {
+        enum nftables {
+          description
+            "Way 1: nftables rules on the VTEPs.";
+        }
+        enum openflow {
+          description
+            "Way 2: OpenFlow rules on ovs-iot.";
+        }
+      }
+      default "openflow";
+      description
+        "Which C3 implementation the pipeline applies.";
+    }
+    leaf stateful {
+      type boolean;
+      default "true";
+      description
+        "Use connection tracking (STATEFUL=1).";
+    }
+    leaf-list allowed-vni {
+      type leafref {
+        path "/th:tenants/th:tenant/th:vni";
+      }
+      min-elements 1;
+      description
+        "VXLAN packets with any other VNI are dropped.";
+    }
+    list restricted-tenant {
+      key "tenant";
+      must "allow[protocol = 'arp']" {
+        error-message
+          "A restricted tenant must allow arp (C3 always allows ARP,
+           so the network can be tested and monitored).";
+      }
+      must "allow[protocol = 'icmp']" {
+        error-message
+          "A restricted tenant must allow icmp (C3 always allows ICMP,
+           so the network can be tested and monitored).";
+      }
+      description
+        "Tenants that only allow the listed traffic.";
+      leaf tenant {
+        type leafref {
+          path "/th:tenants/th:tenant/th:name";
+        }
+        description
+          "Tenant name.";
+      }
+      list allow {
+        key "name";
+        unique "protocol port";
+        min-elements 1;
+        description
+          "Allowed traffic. Everything else is dropped.";
+        leaf name {
+          type short-name;
+          description
+            "Rule name, for example cctv-rtsp.";
+        }
+        leaf protocol {
+          type enumeration {
+            enum arp {
+              description
+                "ARP.";
+            }
+            enum icmp {
+              description
+                "ICMP.";
+            }
+            enum tcp {
+              description
+                "TCP.";
+            }
+            enum udp {
+              description
+                "UDP.";
+            }
+          }
+          mandatory true;
+          must ". != 'udp'" {
+            error-message
+              "C3 enforces only TCP ports, so udp cannot be allowed.";
+          }
+          description
+            "Protocol.";
+        }
+        leaf port {
+          when "../protocol = 'tcp' or ../protocol = 'udp'";
+          type inet:port-number {
+            range "1..65535";
+          }
+          mandatory true;
+          description
+            "Destination port. Only for tcp and udp.";
+        }
+      }
+    }
+  }
+
+  container ovs {
+    description
+      "Open vSwitch bridges managed by the pipeline.";
+    list bridge {
+      key "name";
+      description
+        "OVS bridge.";
+      leaf name {
+        type if-name;
+        description
+          "Bridge name, for example ovs-iot.";
+      }
+      leaf tenant {
+        type leafref {
+          path "/th:tenants/th:tenant/th:name";
+        }
+        mandatory true;
+        description
+          "The tenant whose ports this bridge carries.";
+      }
+      leaf fail-mode {
+        type enumeration {
+          enum secure {
+            description
+              "Keep flow rules if the controller is lost.";
+          }
+          enum standalone {
+            description
+              "Act as a normal switch if the controller is lost.";
+          }
+        }
+        default "secure";
+        must ". = 'secure'" {
+          error-message
+            "fail-mode standalone ignores the flow rules when the
+             controller is lost, so building IoT becomes reachable.";
+        }
+        description
+          "OVS fail mode.";
+      }
+    }
+  }
+
+  container api {
+    description
+      "The C4 network API (curveball, ADR-012): who may log in, which
+       role each client gets, how long a token lasts, and which
+       tokens are revoked. Secrets are never in the intent: each
+       client names the environment variable that holds its secret.
+       Without this container the API accepts no login.";
+    must "not(client) or token-lifetime" {
+      error-message
+        "token-lifetime is required when the API has a client: every
+         token must expire (ADR-012).";
+    }
+    leaf token-lifetime {
+      type uint32 {
+        range "60..3600" {
+          error-message
+            "A token must expire within one hour (token-lifetime 60 to
+             3600 seconds), so a leaked token stops working
+             (ADR-012).";
+        }
+      }
+      units "seconds";
+      description
+        "How long a token is valid after it is issued.";
+    }
+    list client {
+      key "name";
+      unique "secret-env";
+      description
+        "Clients that may ask POST /api/v1/auth/token for a token.";
+      leaf name {
+        type short-name;
+        description
+          "Client name, sent at login, for example netops.";
+      }
+      leaf role {
+        type enumeration {
+          enum viewer {
+            description
+              "May read: plan, verify, drift.";
+          }
+          enum netops {
+            description
+              "May read, and apply the approved intent.";
+          }
+        }
+        mandatory true;
+        description
+          "What the client's tokens may do.";
+      }
+      leaf secret-env {
+        type string {
+          length "1..64";
+          pattern '[A-Z][A-Z0-9_]*' {
+            error-message
+              "secret-env is the NAME of an environment variable
+               (capital letters, digits and _), never the secret
+               itself.";
+          }
+        }
+        mandatory true;
+        description
+          "Name of the environment variable that holds this client's
+           secret when the API starts (from c4/.env, never from
+           Git).";
+      }
+    }
+    leaf-list revoked-token {
+      type token-id;
+      description
+        "Token IDs the API must refuse, for example a leaked token's
+         ID taken from the audit log.";
+    }
+  }
+}

@@ -25,6 +25,11 @@ such as telnet, flows inside the IoT network.
 
 - **Failover or load balancing as the job:** failover overlaps with C5's automatic fix; load
   balancing has little value for a small building with one main path.
+- **Ordinary routing only (C2 baseline) as Way 1:** IoT is isolated only because no route leads
+  to it. The baseline test (`c3/evidence/policy-before.txt`, 4 PASS / 3 FAIL) shows this is not
+  enough: a fake VTEP joins VNI 1003, and telnet works inside IoT. Routing decides by destination
+  only; it cannot check the sending VTEP, the VNI, the protocol or the port. So Way 1 uses static
+  firewall rules (nftables), the ordinary-rules way to do access control.
 - **P4 instead of OpenFlow:** could check the VNI in the switch itself, but BMv2 ran in
   Codespaces (Week 5), not in our container topology, and is built for correctness, not speed.
 - **Way 1 (nftables) as the recommendation:** much faster and simpler, but cannot be stateful

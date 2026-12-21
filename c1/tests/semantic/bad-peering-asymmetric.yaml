@@ -1,0 +1,105 @@
+# Semantic test: copy of c1/intent/teras-hub.yaml with ONE change:
+#   a third VTEP, vtep-c (10.62.255.3), is added under underlay/vtep. It accepts VXLAN from
+#   vtep-a, but vtep-a does not accept VXLAN from vtep-c (one-way peering).
+# YANG accepts it (vtep-c is a real VTEP, so the leafref holds).
+# Why a third VTEP is needed: with only two VTEPs, YANG already forces symmetric peering.
+# accept-vxlan-from needs at least one entry (min-elements 1), may not hold the VTEP's own
+# address (must ". != ../address") and may only hold a real VTEP address (leafref). So
+# vtep-a can only accept vtep-b and vtep-b can only accept vtep-a. One-way peering that is
+# still YANG-valid needs a third VTEP; this rule matters once the network has more than two.
+# vtep-c also gets its two underlay links (vtep-c-r1, vtep-c-r2; marked ADDED): [paths-separate]
+# needs a direct link from every VTEP to every path router, so without them this file would
+# also break [paths-separate]. They are part of adding the VTEP, not a second change. They use
+# fresh /30 networks no other link uses (10.62.0.16/30, 10.62.0.20/30, outside every tenant
+# network) and fresh interface names (c-r1 and c-r2 on vtep-c, r1-c on r1, r2-c on r2), so
+# [link-same-subnet], [underlay-not-in-tenant] and [interface-unique] still hold.
+# Rule that must reject it: VTEP peering is symmetric.
+# expect: [peering-symmetric]
+
+underlay:
+  vtep:
+    - name: vtep-a
+      address: "10.62.255.1"
+      accept-vxlan-from: ["10.62.255.2"]
+    - name: vtep-b
+      address: "10.62.255.2"
+      accept-vxlan-from: ["10.62.255.1"]
+    - name: vtep-c                          # CHANGED: added; vtep-a does not accept from it
+      address: "10.62.255.3"
+      accept-vxlan-from: ["10.62.255.1"]
+  router:
+    - name: r1
+    - name: r2
+  link:                          # c2/setup_underlay.sh: create_link lines
+    - name: vtep-a-r1
+      end:
+        - { node: vtep-a, interface: a-r1, address: "10.62.0.1", prefix-length: 30 }
+        - { node: r1, interface: r1-a, address: "10.62.0.2", prefix-length: 30 }
+    - name: vtep-b-r1
+      end:
+        - { node: r1, interface: r1-b, address: "10.62.0.5", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r1, address: "10.62.0.6", prefix-length: 30 }
+    - name: vtep-a-r2
+      end:
+        - { node: vtep-a, interface: a-r2, address: "10.62.0.9", prefix-length: 30 }
+        - { node: r2, interface: r2-a, address: "10.62.0.10", prefix-length: 30 }
+    - name: vtep-b-r2
+      end:
+        - { node: r2, interface: r2-b, address: "10.62.0.13", prefix-length: 30 }
+        - { node: vtep-b, interface: b-r2, address: "10.62.0.14", prefix-length: 30 }
+    - name: vtep-c-r1                       # ADDED with vtep-c (needed by [paths-separate])
+      end:
+        - { node: vtep-c, interface: c-r1, address: "10.62.0.17", prefix-length: 30 }
+        - { node: r1, interface: r1-c, address: "10.62.0.18", prefix-length: 30 }
+    - name: vtep-c-r2                       # ADDED with vtep-c (needed by [paths-separate])
+      end:
+        - { node: vtep-c, interface: c-r2, address: "10.62.0.21", prefix-length: 30 }
+        - { node: r2, interface: r2-c, address: "10.62.0.22", prefix-length: 30 }
+  path:
+    - name: r1
+      role: primary
+      metric: 100
+    - name: r2
+      role: backup
+      metric: 200
+
+tenants:
+  tenant:
+    - name: startup
+      vni: 1001
+      bridge: br-st
+      vxlan-interface: vx-st
+      host:
+        - { name: startup-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: st-a0, vtep-port: va-st0 }
+        - { name: startup-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: st-b0, vtep-port: vb-st0 }
+    - name: research
+      vni: 1002
+      bridge: br-rs
+      vxlan-interface: vx-rs
+      host:                      # same addresses as startup, on purpose
+        - { name: research-a, address: "10.62.10.11", prefix-length: 24, vtep: vtep-a, interface: rs-a0, vtep-port: va-rs0 }
+        - { name: research-b, address: "10.62.10.12", prefix-length: 24, vtep: vtep-b, interface: rs-b0, vtep-port: vb-rs0 }
+    - name: building-iot
+      vni: 1003
+      bridge: br-iot
+      vxlan-interface: vx-iot
+      host:
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+
+access-policy:
+  implementation: openflow
+  stateful: true
+  allowed-vni: [1001, 1002, 1003]
+  restricted-tenant:
+    - tenant: building-iot
+      allow:
+        - { name: arp, protocol: arp }
+        - { name: icmp, protocol: icmp }
+        - { name: cctv-rtsp, protocol: tcp, port: 554 }
+
+ovs:
+  bridge:
+    - name: ovs-iot
+      tenant: building-iot
+      fail-mode: secure
