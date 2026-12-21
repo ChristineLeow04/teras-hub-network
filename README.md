@@ -13,7 +13,7 @@ The network is emulated with Linux network namespaces inside Docker.
 
 ## Address block
 
-We use `10.62.0.0/16` and `fd00:4962::/32` (IPv6, planned), the blocks of **Angel Lim Chuo Koon** (matric number ending in 4962),
+We use `10.62.0.0/16` and `fd00:4962::/32` (IPv6 host addresses implemented for Startup and Research; VXLAN and routed underlay still use IPv4), the blocks of **Angel Lim Chuo Koon** (matric number ending in 4962),
 the group member with the lowest student ID.
 
 ## Team and parts
@@ -32,27 +32,45 @@ Each folder has its own `README.md`, scripts, `tests/` and `evidence/` (real out
 ## Rebuild the network
 
 You need **Docker** (Docker Desktop on Windows, running) and **Git Bash**, or any bash with Docker and Git.
-Every other tool is in the pipeline image, which the first command builds.
+Every required network tool is in the pipeline image. These instructions use generated local dummy API secrets; never commit `c4/.env`.
 
 ```sh
 git clone https://github.com/ChristineLeow04/teras-hub-network.git
 cd teras-hub-network
-bash c4/bootstrap.sh            # build the image, create container teras-c4, build the network, apply C3 Way 2
-bash c4/pipeline.sh apply       # bring the network to the committed intent; expect "nothing to apply"
-bash c4/pipeline.sh verify      # C2 and C3 tests, OVS checks; expect VERIFY OK
-bash c4/pipeline.sh drift       # live network vs committed intent; expect "DRIFT: none"
+docker build --provenance=false -t teras-hub-runner:1 c4/runner
+{
+  printf 'TERAS_API_VIEWER_SECRET='
+  docker run --rm --network none teras-hub-runner:1 python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+  printf 'TERAS_API_NETOPS_SECRET='
+  docker run --rm --network none teras-hub-runner:1 python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+} > c4/.env
+export CONTAINER=teras-c4       # use another name to preserve existing lab containers
+bash c4/bootstrap.sh
+bash c4/pipeline.sh check
+bash c4/pipeline.sh plan
+bash c4/pipeline.sh apply
+bash c4/pipeline.sh verify
+bash c4/pipeline.sh drift
+bash c4/pipeline.sh approve
+bash c4/api.sh status
+bash c4/api.sh run viewer plan
+bash c4/api.sh run netops apply  # only the host-approved commit can be applied
+bash c4/tests/run_all.sh
 ```
 
 Recorded run from a fresh clone: [c4/evidence/pipeline-rebuild.txt](c4/evidence/pipeline-rebuild.txt).
 
 ## Making a change
 
-Every change goes through the pipeline, never by hand:
+Network changes use reviewed, committed intent:
 
-1. Edit `c1/intent/teras-hub.yaml` and commit it.
-2. `bash c4/pipeline.sh plan`: see what will change.
-3. `bash c4/pipeline.sh apply`: apply only what differs.
-4. `bash c4/pipeline.sh verify`: run all tests.
+1. Edit `c1/intent/teras-hub.yaml`, run `bash c4/pipeline.sh check`, and commit the intended change.
+2. Run `bash c4/pipeline.sh plan` and review the proposed difference.
+3. Run `bash c4/pipeline.sh approve` to approve the committed intent on the host.
+4. Run `bash c4/api.sh run netops apply` for an authenticated API APPLY. The `viewer` role can PLAN but cannot APPLY.
+5. Run `bash c4/pipeline.sh verify` and `bash c4/pipeline.sh drift`.
+
+The CLI remains available for bootstrap, diagnostics and bounded repair. API tokens expire after 900 seconds and can be revoked through the approved intent ([ADR-012](docs/adr/ADR-012-curveball-leaked-api-token.md)).
 
 Bad intent is rejected at CHECK, before anything reaches the network. Details: [c4/README.md](c4/README.md).
 
@@ -60,7 +78,7 @@ Bad intent is rejected at CHECK, before anything reaches the network. Details: [
 
 | What | Command | Expected |
 |---|---|---|
-| C1 and C4 test suites | `bash c4/tests/run_all.sh` | `RUN_ALL: PASS` |
+| Integrated test suites | `bash c4/tests/run_all.sh` | `RUN_ALL: PASS (24 of 24 suites passed)` (final merged commit `6a8689e`, 21 December 2026) |
 | C2 topology | `sh c2/tests/test_topology.sh` (in the container) | `PASS: 30, FAIL: 0` |
 | C3 access policy | `sh c3/tests/test_policy.sh` (in the container) | `PASS: 7, FAIL: 0` |
 | C5 recovery demo | see [c5/README.md](c5/README.md) | one repair, then 0% loss |
@@ -105,4 +123,4 @@ and all results in `evidence/` are from real runs.
 | C5, C6 | ChatGPT (OpenAI) | Helped design and draft the C5 monitoring and route-recovery scripts, the C6 credential check, and their documentation; tests were run and recorded by the owner (**TODO: Angel to confirm**) |
 | Group docs | Claude Code (Anthropic) | Drafted this README and [docs/design.md](docs/design.md) |
 
-No passwords, tokens or keys are stored in this repository.
+Client credentials are stored locally in Git-ignored `c4/.env`; the committed `c4/.env.example` uses nonworking placeholders. Historical commits must also be checked before treating a public repository as free of credential exposure.
