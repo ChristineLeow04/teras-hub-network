@@ -42,7 +42,7 @@ underlay:
       metric: 100
     - name: r2
       role: backup
-      metric: 200
+      metric: 250
 
 tenants:
   tenant:
