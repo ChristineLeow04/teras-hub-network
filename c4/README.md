@@ -53,9 +53,9 @@ and Git. Nothing else is needed on the host: every tool the pipeline uses is in 
 git clone https://github.com/ChristineLeow04/teras-hub-network.git
 cd teras-hub-network
 bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
-bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY OK: 4 C2-area command(s) succeeded.", exit 0
-                                #   (M10a: the 4 host IPv6 addresses; C2's scripts build IPv4 only)
-bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 10 checks passed."
+bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY: nothing to apply", exit 0
+                                #   (C2 writes the hosts' IPv6 addresses since 7669948; before that, APPLY added those 4)
+bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 11 checks passed."
 bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
 bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
 ```
@@ -101,13 +101,13 @@ bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras
 - PLAN, APPLY, VERIFY and DRIFT run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
   `teras-c4` is not running, `pipeline.sh` stops with exit 2 and says to run `bash c4/bootstrap.sh`.
 
-Tests, all from the repo root. To run all 22 C1 and C4 test suites at once:
+Tests, all from the repo root. To run all 24 C1 and C4 test suites at once (recorded run: `evidence/run-all.txt`):
 
 ```sh
 bash c4/tests/run_all.sh                 # needs teras-c4 and a committed c1/; one PASS/FAIL line per suite, then "RUN_ALL: PASS" (exit 0) or "RUN_ALL: FAIL" (exit 1)
 ```
 
-It runs the 5 C1 suites, the 15 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
+It runs the 5 C1 suites, the 17 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
 `pipeline.sh drift`. Each suite passes only on exit 0. The full output goes to `c4/build/run_all.log`. It includes
 `test_plan_drift.sh`, so it changes `teras-c4` by hand and undoes each change. Exit 2: the image or the container is
 missing. Each suite on its own:
