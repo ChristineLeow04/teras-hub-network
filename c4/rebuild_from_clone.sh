@@ -9,8 +9,8 @@
 #
 # What it does:
 #   1. Refuses (exit 2, nothing done) unless: tracked files are committed, this commit is the one on GitHub (origin
-#      c1-c4), and no container named teras-c4-rebuild exists.
-#   2. Clones origin c1-c4 into a new temporary folder whose path contains a space ("teras rebuild").
+#      $BRANCH, default main), and no container named teras-c4-rebuild exists.
+#   2. Clones origin $BRANCH into a new temporary folder whose path contains a space ("teras rebuild").
 #   3. In the clone, runs exactly the README's commands (bootstrap, apply, verify, drift, apply again), with
 #      CONTAINER=teras-c4-rebuild exported (the README's own way to keep an existing teras-c4), so teras-c4 is never
 #      touched.
@@ -25,7 +25,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=c4/evidence/pipeline-rebuild.txt
-BRANCH=c1-c4
+BRANCH="${BRANCH:-main}"   # the branch to clone; main since the merge of 2026-12-21 (was c1-c4)
 RB=teras-c4-rebuild
 URL=$(git remote get-url origin 2>/dev/null) || { echo "ERROR: no git remote origin"; exit 2; }
 

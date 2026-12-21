@@ -100,7 +100,7 @@ and all results in `evidence/` are from real runs.
 
 | Part | Tool | What it did |
 |---|---|---|
-| C1, C4 | Claude Code (Anthropic) | Wrote scripts, tests and drafts of ADR-001, 004, 007, 008, 009; details in [c1/README.md](c1/README.md) and [c4/README.md](c4/README.md) |
+| C1, C4 | Claude Code (Anthropic) | Wrote scripts, tests, the curveball network API (tokens, roles, audit log) and drafts of ADR-001, 004, 007, 008, 009, 012; details in [c1/README.md](c1/README.md) and [c4/README.md](c4/README.md) |
 | C2 | ChatGPT (OpenAI) | Assisted with understanding and developing the underlay and VXLAN tenant topology, debugging scripts, improving the IoT bridge compatibility test, and guiding Git/Docker integration testing. Configuration decisions and test execution were reviewed and performed by the owner; results were verified using Docker.  |
 | C3 | Claude (Anthropic) | Wrote first versions of the C3 scripts, explained the rules, helped draft the README and ADR-003; details in [c3/README.md](c3/README.md) |
 | C5, C6 | ChatGPT (OpenAI) | Helped design and draft the C5 monitoring and route-recovery scripts, the C6 credential check, and their documentation; tests were run and recorded by the owner (**TODO: Angel to confirm**) |

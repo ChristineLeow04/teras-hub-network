@@ -10,15 +10,15 @@ network namespaces inside one privileged Docker container (`teras-c2`). Address 
 
 | Part | Brief title | Folder | Owner / status |
 |---|---|---|---|
-| C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); M0-M5 built, not yet merged to `main` |
+| C1 | Intent with a schema | `c1/` | DaoPhang (see C1 + C4 section); M0-M5, M9a and the curveball API settings built; on `main` since PR #10 (2026-12-21) |
 | C2 | Underlay and tenants | `c2/` | teammate; built |
 | C3 | One job, two ways | `c3/` | teammate; built (access control; Way 2 chosen) |
-| C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M4, M6, M7, M10a built (bootstrap, CHECK, RENDER, PLAN, APPLY, VERIFY, DRIFT, rebuild from a fresh clone, IPv6 tenant-only); `test` stage not started |
-| C5 | Monitoring and one automatic fix | `c5/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
-| C6 | Security | `c6/` | teammate; in `c1-c4` since the merge of `team-c2-c3-integration` (2026-12-12) |
+| C4 | A safe change pipeline | `c4/` | DaoPhang; M0-M4, M6, M7, M10a built (bootstrap, CHECK, RENDER, PLAN, APPLY, VERIFY, DRIFT, rebuild from a fresh clone, IPv6 tenant-only) and the curveball network API (ADR-012); on `main` since PR #10 (2026-12-21); `test` stage not started (`c4/tests/run_all.sh` runs every suite) |
+| C5 | Monitoring and one automatic fix | `c5/` | teammate; built; on `main` |
+| C6 | Security | `c6/` | teammate; built; on `main` |
 
 Each component owns its folder (`README.md`, scripts, `tests/`, `evidence/`). ADRs live in `docs/adr/`.
-There is no root `README.md` yet. `c2/` and `c3/` are read-only for Claude Code (see Group rules).
+The root `README.md` has the rebuild steps, team table, group agreement and AI use. `c2/` and `c3/` are read-only for Claude Code (see Group rules).
 
 ## Architecture (what you need several files to see)
 
@@ -140,9 +140,9 @@ the code and tell the owner.
   Read the error message, not just the exit code: a broken leafref can reject a file for the wrong reason.
   `run_tests.sh` matches our own YANG `error-message` text (or the rule name/path), never libyang's wording, so the
   tests pass on libyang 2 and 3. Evidence comes from the yanglint in the pipeline image (libyang 2.1.148).
-- Schema changes: "released" means merged to `main` (pushing `c1-c4` does not count). Until the module is merged to
-  `main`, edit the current unreleased revision in place (YANG allows only one revision per date) and update its
-  description; a new revision is optional, for when we want `schema-update` evidence. From the merge to `main`
+- Schema changes: "released" means merged to `main` (pushing `c1-c4` did not count). It was merged on 2026-12-21 (PR #10, revision 2026-12-12), so the next rule applies. Before that,
+  we edited the current unreleased revision in place (YANG allows only one revision per date) and updated its
+  description; a new revision was optional, for when we want `schema-update` evidence. From the merge to `main`
   onwards, every schema change copies the module to `c1/yang/old/`, adds a new dated `revision`, runs
   `pyang --check-update-from` (in the pipeline image add `-P /usr/share/yang/modules/libyang` so it finds
   `ietf-inet-types`), and gets a heads-up to the group.

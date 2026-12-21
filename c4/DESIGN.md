@@ -606,8 +606,8 @@ names C3's script as the only write, which sets `fail-mode=secure` and runs `rep
 `setup_overlays.sh`, then `STATEFUL=1 sh c3/way2-openflow/apply.sh`. Then plain `bash c4/pipeline.sh apply` (no saved plan
 needed, P2) converges -> 37 tests, 0 differences (35 + 2 KNOWN-FAIL before the merge of 2026-12-12).
 
-M7 (DaoPhang's M7 answers): the README's steps are `c4/README.md` "Rebuild from a fresh clone": `git clone --branch
-c1-c4 <GitHub>`, `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift`, and `apply` again.
+M7 (DaoPhang's M7 answers): the README's steps are `c4/README.md` "Rebuild from a fresh clone": `git clone <GitHub>`
+(`--branch c1-c4` until the merge to `main` on 2026-12-21), `bash c4/bootstrap.sh`, `bash c4/pipeline.sh apply`, `verify`, `drift`, and `apply` again.
 `c4/rebuild_from_clone.sh` runs exactly those in a new clone from GitHub (a temp folder whose path has a space), with
 `CONTAINER=teras-c4-rebuild` exported (the README's way to keep an existing `teras-c4`), on this machine's Docker with
 the image built from the clone (cached layers allowed: option (a)). It passes when the clone is at the pushed commit,
