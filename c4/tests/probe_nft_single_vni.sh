@@ -4,7 +4,8 @@
 # inside the network container; the real tables in vtep-a/vtep-b are never touched.
 #   For ALLOWED_VNIS="1001" (the case under test), "1001 1002 1003" (control, today's value) and "1003 1001 1002"
 #   (does nft list the set sorted, as RENDER writes it?):
-#   1. apply C3's batch shape (c3/way1-nftables/apply.sh:16-28, with its own "1001 1002" -> "1001, 1002"
+#   1. apply C3's batch shape (c3/way1-nftables/apply.sh:27-40; since C3 4bd04e9 it has the line "VXLAN over IPv6
+#      not in use" when there is no IPv6 peer, as for our intent), with its own "1001 1002" -> "1001, 1002"
 #      conversion, :10) for vtep-a's peer, in namespace c4-probe;
 #   2. list it with "nft -s" and "nft -j -s";
 #   3. compare the JSON (without metainfo and handles, as PLAN does: c4/live.py _strip_nft) with render_nft() for
@@ -32,6 +33,7 @@ table inet c3_underlay {
     chain input {
         type filter hook input priority 0; policy accept;
         udp dport 4789 ip saddr != $PEER counter drop comment "c3: VXLAN from unknown VTEP"
+        udp dport 4789 meta nfproto ipv6 counter drop comment "c3: VXLAN over IPv6 not in use"
         udp dport 4789 @th,96,24 != { $vni_set } counter drop comment "c3: unknown VNI"
     }
 }
