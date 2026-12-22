@@ -1,5 +1,5 @@
-# Schema test (good file): copy of the intent with building-iot IPv6 added (fd00:4962:30::11/::12, CLAUDE.md
-# address plan). The schema supports IoT IPv6; the real intent leaves it out until C3's flows allow IPv6 ND.
+# Schema test (good file): building-iot with IPv6 (fd00:4962:30::11/::12, CLAUDE.md address plan). Written at M9a,
+# before the real intent had it; the intent has the same addresses since ADR-011 stage 2.
 
 underlay:
   vtep:

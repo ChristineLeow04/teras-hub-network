@@ -247,7 +247,7 @@ def render_desired_state(data):
             links.append(_link(h["name"], h["interface"], "veth", mtu))
             addresses.append({"ns": h["name"], "dev": h["interface"],
                               "address": f"{h['address']}/{int(h.get('prefix-length', 24))}"})
-            if h.get("ipv6-address") is not None:                 # M10a: optional; building-iot has none
+            if h.get("ipv6-address") is not None:                 # M10a: optional
                 addresses.append({"ns": h["name"], "dev": h["interface"],
                                   "address": IPV6.canonical(h["ipv6-address"],
                                                             h.get("ipv6-prefix-length", K.IPV6_DEFAULT_PREFIX_LENGTH))})

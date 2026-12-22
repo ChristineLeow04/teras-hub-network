@@ -12,7 +12,7 @@
 #                                               #   pipeline-plan pipeline-apply pipeline-verify pipeline-drift
 #                                               #   plan-hand-changes
 # runner-smoke RE-CREATES the network container (c4/bootstrap.sh), then (M10a) runs one "bash c4/pipeline.sh apply",
-# which adds the hosts' IPv6 addresses (C2's scripts build IPv4 only); the other files need the container running.
+# which must have nothing to apply (C2's scripts write every host IPv6 address since d042101); the other files need the container running.
 # plan-hand-changes changes teras-c4 by hand (c4/tests/test_plan_drift.sh, which undoes every change with one
 # "bash c4/pipeline.sh apply"; its reverse command and then bootstrap are fallbacks only), so it runs last.
 # Run all of them in order on a committed tree: each header records the commit and any uncommitted files.
@@ -66,8 +66,8 @@ ev_runner_smoke() {
     echo "## 4. C3 policy test (expect PASS 7, FAIL 0)"
     run 'docker exec "$C" sh c3/tests/test_policy.sh'
     echo
-    echo "## 5. M10a: one apply. C2's scripts build IPv4 only; the intent also gives the startup and research hosts IPv6"
-    echo "#     addresses, which only C4 writes (expect 4 address creates; the other evidence files start from here)"
+    echo "## 5. One apply. C2's scripts write the same host addresses as the intent, IPv4 and IPv6 (startup and research"
+    echo "#     since 7669948, building-iot since d042101), so expect nothing to apply; the other evidence files start from here"
     run 'bash c4/pipeline.sh apply'
 }
 

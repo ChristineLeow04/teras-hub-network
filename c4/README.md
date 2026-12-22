@@ -167,7 +167,7 @@ routes) before and after rejected runs, and the snapshots must be identical.
 | `policy.env` | C3's 7 keys, in `c3/policy.env`'s format: `VTEP_A_IP`/`VTEP_B_IP` = the VTEP addresses, `ALLOWED_VNIS` = `access-policy/allowed-vni`, `IOT_BRIDGE` = the restricted tenant's `bridge`, `IOT_PORT_A`/`B` = its host's `vtep-port` on VTEP A/B, `IOT_ALLOWED_TCP_PORTS` = its TCP `allow` ports. ARP and ICMP get no key: C3 always allows them. |
 | `apply.env` | `IMPLEMENTATION=openflow` or `nftables` from `access-policy/implementation` (default openflow), and `STATEFUL=1` or `0` from `access-policy/stateful` (default true). APPLY reads only files in `c4/build/`, never the intent. |
 | `routes` | `<namespace> <destination> via <gateway> [metric <n>]`. On each VTEP: to the other VTEP's address /32, one route per path, via the path router's address on their link, with the path's metric. On each path router: to each VTEP /32 via that VTEP's address on their link. |
-| `desired-state.json` (M3) | everything else PLAN compares: the namespaces; every interface with its kind, MTU, master and VXLAN `id`/`local`/`remote`/`port`; the addresses (including `127.0.0.1/8` on `lo` and the VTEP /32; M10a: `::1/128` on every `lo` and each host's `ipv6-address`/`ipv6-prefix-length`, default 64, in `ipv6.py`'s text form; building-iot has none in the intent); `ip_forward` on the path routers; and the C3 area's expected OVS bridge, fail mode `secure`, datapath `netdev`, no controller, ports, and TX checksum off on the IoT hosts. |
+| `desired-state.json` (M3) | everything else PLAN compares: the namespaces; every interface with its kind, MTU, master and VXLAN `id`/`local`/`remote`/`port`; the addresses (including `127.0.0.1/8` on `lo` and the VTEP /32; M10a: `::1/128` on every `lo` and each host's `ipv6-address`/`ipv6-prefix-length`, default 64, in `ipv6.py`'s text form); `ip_forward` on the path routers; and the C3 area's expected OVS bridge, fail mode `secure`, datapath `netdev`, no controller, ports, and TX checksum off on the IoT hosts. |
 | `ovs-iot.flows` (M3) | **comparison only**: the flow table C3's `way2-openflow/apply.sh` writes from the same values (`STATEFUL=1`, TCP 554). |
 | `nft/vtep-a.c3_underlay.json`, `nft/vtep-b.c3_underlay.json` (M3) | **comparison only**: the `inet c3_underlay` table C3's batch writes, as `nft -j -s list table` prints it, without `handle` fields. |
 
@@ -212,7 +212,8 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
   and `Plan: N to create, N to update, N to delete, N unexpected.` C3-area lines end in `[C3 area]` (APPLY calls
   C3's `apply.sh` once for those). M4: under each C2-area line, its exact write commands (`      $ ip -n ...`), and
   the C3 call when one is needed. On the network bootstrap built: 120 resources unchanged, 0 of everything, exit 0.
-  M10a: 134 resources; on a freshly bootstrapped network the first PLAN shows the 4 host IPv6 addresses as `+ create`.
+  M10a: 134 resources; on a freshly bootstrapped network the first PLAN showed the 4 host IPv6
+  addresses as `+ create` until C2 wrote them too (7669948). ADR-011 stage 2: 136 resources (+ the 2 IoT IPv6 addresses).
 - Deleted only if owned by name: routes to a VTEP /32 in the VTEPs and routers, addresses on the interfaces the intent
   names (on `lo`, C4 owns only `127.0.0.1/8`, `::1/128` (M10a) and the VTEP /32: missing ones are created, others are
   unexpected), and in
@@ -266,7 +267,7 @@ C3-area change. It derives nothing itself.
 (30/0; before C2 merged that parameter on 2026-12-12 it was 28/30, with the two Way 2 failures as KNOWN-FAIL), C2's `check_underlay_health.sh` (4 HEALTHY), fail mode `secure`, no controller, and
 `ovs-vswitchd` answering on both VTEPs; M10a: waits until no IPv6 address is `tentative` (at most 10 s; no `nodad`,
 so APPLY's IPv6 addresses go through duplicate address detection, about 2 s), then `tests/test_ipv6_tenants.sh` (ping6
-inside startup and inside research, 4/0) and `tests/test_isolation.sh` (8/0); then PLAN last (must be empty). Exit 0
+inside startup, research and, since ADR-011 stage 2, building-iot, 6/0) and `tests/test_isolation.sh` (8/0); then PLAN last (must be empty). Exit 0
 pass, 1 fail.
 
 `tests/test_isolation.sh` (M10a): startup and research use the same addresses, so a ping that works proves nothing.

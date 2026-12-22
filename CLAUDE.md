@@ -156,7 +156,7 @@ Block `fd00:4962::/32` (group table: `docs/design.md` §11 on branch `rechecking
 | Object | IPv4 | IPv6 | Half |
 |---|---|---|---|
 | startup and research hosts (shared on purpose) | `10.62.10.11/24`, `.12/24` | `fd00:4962:10::11/64`, `::12/64` | a |
-| building-iot hosts | `10.62.30.11/24`, `.12/24` | `fd00:4962:30::11/64`, `::12/64` (schema only, see below) | a |
+| building-iot hosts | `10.62.30.11/24`, `.12/24` | `fd00:4962:30::11/64`, `::12/64` (in the intent since ADR-011 stage 2, see below) | a |
 | `lo` in every namespace (kernel-made) | `127.0.0.1/8` | `::1/128` | a |
 | VTEP loopbacks | `10.62.255.1/32`, `.2/32` | `fd00:4962:ff::1/128`, `::2/128` | b |
 | links vtep-a-r1, vtep-b-r1, vtep-a-r2, vtep-b-r2 | `10.62.0.0/30` ... `.12/30` | `fd00:4962:0:1::/64` ... `fd00:4962:0:4::/64` (lower IPv4 end = `::1`, higher = `::2`) | b |
@@ -164,10 +164,9 @@ Block `fd00:4962::/32` (group table: `docs/design.md` §11 on branch `rechecking
 | router forwarding | `net.ipv4.ip_forward=1` | `net.ipv6.conf.all.forwarding=1` | b |
 
 - **VXLAN tunnels stay on IPv4** (huiminn7 records it in ADR-011). `accept-vxlan-from` and C3's `ip saddr` rule stay IPv4.
-- **building-iot:** the schema supports IoT IPv6, but the intent gives building-iot no IPv6 until C3's flows allow
-  ND. C3's OVS flows drop all IPv6, including ND. Do NOT draft a C3 diff: row 5c of the group's IPv6 task
-  table is C3's (huiminn7): IoT allows ICMPv6 incl. ND and TCP 554 over IPv6, with nft and OVS rules. Report it to
-  DaoPhang.
+- **building-iot:** has IPv6 in the intent since ADR-011 stage 2 (2026-12-22), after C3 allowed IoT ICMPv6 incl. ND and
+  TCP 554 over IPv6 (4bd04e9, huiminn7) and C2 added the addresses (d042101). C3's IPv6 test is
+  `sh c3/tests/test_policy_ipv6.sh` (expect PASS 10, FAIL 0).
 - **YANG:** new revision `2026-12-12`; `2026-12-06` copied to `c1/yang/old/`. Optional leaves `ipv6-address` and
   `ipv6-prefix-length`. The `fd00:4962:` pattern is written case-insensitively by hand (`[fF][dD]00:4962:...`, XSD regex
   has no flags), and `c1/semantic_check.py` still checks containment in `fd00:4962::/32` with `ipaddress`.

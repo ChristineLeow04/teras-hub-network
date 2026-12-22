@@ -390,8 +390,9 @@ desired6 = BASE[0]
 v6 = sorted((a["ns"], a["dev"], a["address"]) for a in desired6["addresses"] if ":" in a["address"])
 want6 = sorted([(ns, "lo", "::1/128") for ns in desired6["namespaces"]] +
                [("startup-a", "st-a0", "fd00:4962:10::11/64"), ("startup-b", "st-b0", "fd00:4962:10::12/64"),
-                ("research-a", "rs-a0", "fd00:4962:10::11/64"), ("research-b", "rs-b0", "fd00:4962:10::12/64")])
-report(v6 == want6, "M10a desired-state: ::1/128 on every lo, IPv6 on the startup and research hosts, none on IoT",
+                ("research-a", "rs-a0", "fd00:4962:10::11/64"), ("research-b", "rs-b0", "fd00:4962:10::12/64"),
+                ("iot-a", "iot-a0", "fd00:4962:30::11/64"), ("iot-b", "iot-b0", "fd00:4962:30::12/64")])
+report(v6 == want6, "M10a desired-state: ::1/128 on every lo, IPv6 on every tenant host (IoT since ADR-011 stage 2)",
        f"{len(v6)} IPv6 addresses: " + ", ".join(f"{n}/{d} {a}" for n, d, a in v6 if d != "lo"))
 
 odd = copy.deepcopy(INTENT)                 # the same addresses in other text forms (as good-ipv6-text-forms.yaml)
@@ -418,10 +419,26 @@ expect("M10a extra IPv6 on a host interface = delete", p6, ["- delete address st
 expect_writes("M10a commands: IPv6 delete = addr del only (no IPv4 address, no route)", p6,
               ["ip -n startup-a addr del fd00:4962:10::99/64 dev st-a0"])
 
-def v6_on_iot(live):                      # building-iot has no IPv6 in the intent
-    live["addresses"]["iot-a"].append(("iot-a0", "fd00:4962:30::11/64"))
-expect("M10a IPv6 on an IoT host (none in the intent) = delete", run(v6_on_iot),
-       ["- delete address iot-a/iot-a0  fd00:4962:30::11/64"])
+def no_v6_iot(live):                      # ADR-011 stage 2: building-iot has IPv6 in the intent
+    live["addresses"]["iot-a"] = [(d, a) for d, a in live["addresses"]["iot-a"] if a != "fd00:4962:30::11/64"]
+p6 = run(no_v6_iot)
+expect("ADR-011 stage 2: IoT host IPv6 missing = create", p6, ["+ create address iot-a/iot-a0  fd00:4962:30::11/64"])
+expect_writes("ADR-011 stage 2 commands: IoT IPv6 create = addr replace only", p6,
+              ["ip -n iot-a addr replace fd00:4962:30::11/64 dev iot-a0"])
+
+def extra_v6_iot(live):
+    live["addresses"]["iot-a"].append(("iot-a0", "fd00:4962:30::99/64"))
+expect("ADR-011 stage 2: extra IPv6 on an IoT host = delete", run(extra_v6_iot),
+       ["- delete address iot-a/iot-a0  fd00:4962:30::99/64"])
+
+no6 = copy.deepcopy(INTENT)               # a tenant without IPv6 is still allowed (the leaf is optional)
+for t in no6["tenants"]["tenant"]:
+    if t["name"] == "building-iot":
+        for h in t["host"]:
+            h.pop("ipv6-address"), h.pop("ipv6-prefix-length")
+got6 = [a for a in R.render_desired_state(no6)["addresses"] if a["ns"].startswith("iot-") and a["dev"] != "lo"]
+report(sorted(a["address"] for a in got6) == ["10.62.30.11/24", "10.62.30.12/24"],
+       "ADR-011 stage 2: building-iot without IPv6 in the intent renders IPv4 only", f"{got6}")
 
 def no_lo6(live):
     live["addresses"]["r2"] = [(d, a) for d, a in live["addresses"]["r2"] if a != "::1/128"]
