@@ -3,28 +3,28 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-21 13:51:38 UTC
+2026-12-22 14:22:51 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
+commit de0b94b C4 README: on a new clone the first apply installs the API settings file (1 write), the second has nothing to apply
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
+teras-hub-runner:1 sha256:5b23545c0601491472e33c807e6a6e9f5c740585739b452b2efcab354f7bd027
 (exit=0)
 
 ## 1. Bootstrap (builds the image, re-creates the container, runs C2 setup and C3 Way 2)
 $ bash c4/bootstrap.sh
 == 1. Build the pipeline image
 + docker build -q --provenance=false -t teras-hub-runner:1 c4/runner
-sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
+sha256:5b23545c0601491472e33c807e6a6e9f5c740585739b452b2efcab354f7bd027
 == 2. Container teras-c4
 teras-c4 exists and carries teras-hub.managed-by=c4-bootstrap: removing it to rebuild from the repo.
 + docker rm -f teras-c4
 teras-c4
 + docker run -dit --pull never --name teras-c4 --label teras-hub.managed-by=c4-bootstrap --privileged --network none -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network:/workspace:ro -v C:/Users/dtpha/Documents/Programmable Network Assignment/teras-hub-network/c4/build:/workspace/c4/build -w /workspace teras-hub-runner:1 sh
-fbc76f3b588f5b7ddf41586558647a77f614ff59c165a0ed92fc4569301b3628
+af6e22f4fda8ebe1ade85d211cf43c595e0c5aedb7a0c9cfcf018d14a8dbe50b
 == 3. Build the network (C2), then the access policy (C3 Way 2)
 + docker exec teras-c4 sh -c sh c2/setup_underlay.sh && sh c2/setup_overlays.sh
 =================================
@@ -49,11 +49,11 @@ All three overlays configured.
 =================================
 + docker exec teras-c4 sh -c STATEFUL=1 sh c3/way2-openflow/apply.sh
 Starting ovsdb-server in vtep-a...
-2026-12-21T13:51:43Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+2026-12-22T14:22:57Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
 Starting ovs-vswitchd in vtep-a...
 Applying OpenFlow policy on vtep-a...
 Starting ovsdb-server in vtep-b...
-2026-12-21T13:51:43Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+2026-12-22T14:22:57Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
 Starting ovs-vswitchd in vtep-b...
 Applying OpenFlow policy on vtep-b...
 Way 2 applied. Show flows with:
@@ -195,11 +195,11 @@ PASS: 7
 FAIL: 0
 (exit=0)
 
-## 5. M10a: one apply. C2's scripts build IPv4 only; the intent also gives the startup and research hosts IPv6
-#     addresses, which only C4 writes (expect 4 address creates; the other evidence files start from here)
+## 5. One apply. C2's scripts write the same host addresses as the intent, IPv4 and IPv6 (startup and research
+#     since 7669948, building-iot since d042101), so expect nothing to apply; the other evidence files start from here
 $ bash c4/pipeline.sh apply
 == C4 pipeline: stage apply
-   commit:       0892140
+   commit:       de0b94b
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -221,8 +221,8 @@ wrote c4/build/routes
 RENDER OK: c1/intent/teras-hub.yaml
 -- APPLY: c4/build/ onto the live network
 -- PLAN: c4/build/ against the live network (read-only)
-PLAN  intent c1/intent/teras-hub.yaml @ 0892140
-  = 151 resources unchanged
+PLAN  intent c1/intent/teras-hub.yaml @ de0b94b
+  = 153 resources unchanged
 Plan: 0 to create, 0 to update, 0 to delete, 0 unexpected.
 APPLY: nothing to apply (no write command run).
 removed c4/build/plan.json

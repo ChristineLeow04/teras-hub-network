@@ -1,9 +1,10 @@
 # C1 and C4: every test suite (c4/tests/run_all.sh), one result line per suite
 # Terminal output of the run, unchanged. "$ " is the exact command; the full output of every suite went to
-# c4/build/run_all.log (gitignored, not kept). Run from Git Bash on the host, 2026-12-21 22:32 local time, on a clean tree.
+# c4/build/run_all.log (gitignored, not kept). Run from Git Bash on the host, 2026-12-22 22:22 local time, on a clean
+# clone of commit de0b94b with its own network container (CONTAINER=teras-c4-runall), while make_evidence.sh ran on teras-c4.
 
-$ bash c4/tests/run_all.sh
-run_all: commit 59dee1f, container teras-c4; full output in c4/build/run_all.log
+$ CONTAINER=teras-c4-runall bash c4/tests/run_all.sh
+run_all: commit de0b94b, container teras-c4-runall; full output in c4/build/run_all.log
 PASS  c1-lint_yang                RESULT: PASS (0 failed checks)
 PASS  c1-validate                 VALID: /workspace/c1/intent/teras-hub.yaml
 PASS  c1-run_tests                PASS 45 / FAIL 0
@@ -15,19 +16,19 @@ PASS  c4-test_render_rules        SUMMARY: PASS 27 / FAIL 0
 PASS  c4-test_render              SUMMARY: PASS 13 / FAIL 0
 PASS  c4-test_render_live         SUMMARY: PASS 6 / FAIL 0
 PASS  c4-test_render_matches_c3   SUMMARY: PASS 5 / FAIL 0
-PASS  c4-test_plan_rules          SUMMARY: PASS 69 / FAIL 0
+PASS  c4-test_plan_rules          SUMMARY: PASS 72 / FAIL 0
 PASS  c4-test_plan_live           SUMMARY: PASS 8 / FAIL 0
 PASS  c4-test_apply_rules         SUMMARY: PASS 19 / FAIL 0
 PASS  c4-test_apply_live          SUMMARY: PASS 11 / FAIL 0
 PASS  c4-test_drift_rules         SUMMARY: PASS 21 / FAIL 0
 PASS  c4-test_drift_live          SUMMARY: PASS 9 / FAIL 0
 PASS  c4-test_plan_drift          SUMMARY: PASS 57 / FAIL 0
-PASS  c4-test_ipv6_tenants        SUMMARY: PASS 4 / FAIL 0
+PASS  c4-test_ipv6_tenants        SUMMARY: PASS 6 / FAIL 0
 PASS  c4-test_isolation           SUMMARY: PASS 8 / FAIL 0
 PASS  c4-test_api_rules           SUMMARY: PASS 40 / FAIL 0
 PASS  c4-test_api_live            SUMMARY: PASS 10 / FAIL 0
 PASS  c4-pipeline_verify          VERIFY OK (exit 0): 11 checks passed.
-PASS  c4-pipeline_drift           DRIFT: none. The live network matches the committed intent (151 resources unchanged). Nothing was changed (exit 0).
+PASS  c4-pipeline_drift           DRIFT: none. The live network matches the committed intent (153 resources unchanged). Nothing was changed (exit 0).
 
 RUN_ALL: PASS (24 of 24 suites passed)
 (exit=0)
