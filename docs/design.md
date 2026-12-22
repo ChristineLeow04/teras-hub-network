@@ -149,10 +149,9 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 
 ## 7. Monitoring and automatic fix (C5)
 
-- **Measurements:** healthy links on r1 and r2 (out of 2 each), and packet loss between startup hosts.
-- **Automatic fix:** if an r1 route is missing, request the repair through the C4 pipeline, then VERIFY.
-- **Limits:** at most one repair per run; stops if the plan contains any other change; no repair when healthy.
-- Details: [ADR-005](adr/ADR-005-c5-route-recovery.md).
+- [C5](../c5/README.md) counts healthy links on r1 and r2 and measures IPv4 and IPv6 packet loss between startup hosts.
+- With both r1 links healthy and 100% IPv4 loss, C5 requests a C4 plan.
+- With `--apply`, C5 restores the missing r1 route to VTEP A and runs VERIFY. It allows one attempt per run and refuses plans with other changes ([ADR-005](adr/ADR-005-c5-route-recovery.md)).
 
 ## 8. Security (C6)
 
@@ -161,7 +160,8 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 | A tenant reaches the IoT network | Attacker | CCTV viewed, building devices reached | C3 policy, C2 isolation tests |
 | Fake VTEP injects VXLAN into VNI 1003 | Attacker | Joins the IoT network from the underlay | C3 nft VTEP-peer rule |
 | IoT switch set to fail-mode standalone | Mistake | Policy ignored, IoT network open | YANG rejects it; VERIFY and DRIFT check it |
-| Password or token committed to Git | Leaked credential | Anyone with repo access can use it | C6 pre-commit check ([ADR-010](adr/ADR-010-c6-credential-check.md)) |
+| Password or token committed to Git | Leaked credential | Someone could use the credential with its permissions | C6 pre-commit check ([ADR-006](adr/ADR-006-c6-credential-check.md)) |
+| [C4 API token exposed in a public repository](../c6/README.md) | Leaked credential | Unauthorised access to network plans or early execution of an approved change | Short-lived tokens, roles, host approval, revocation and audit logging ([ADR-012](adr/ADR-012-curveball-leaked-api-token.md)) |
 
 ## 9. How the design meets the brief
 
@@ -173,7 +173,7 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 | Test that tenants cannot reach each other | C2 topology test, 30/30 | Done |
 | One job built two ways, measured, one recommended | C3: nftables vs OpenFlow, ADR-003 | Done |
 | check → plan → apply → verify | C4 pipeline | Done |
-| Apply **through an API** | C4 API (M8) | **Planned** (section 11) |
+| Apply **through an API** | C4 checks the token role and host approval ([ADR-012](adr/ADR-012-curveball-leaked-api-token.md)) | [Demonstrated](../c4/evidence/curveball-leaked-token.txt) |
 | Running twice changes nothing | C4: second apply = nothing to apply | Done |
 | Hand changes detected | C4 DRIFT: 14 kinds of hand change | Done |
 | Bad intent rejected | C1 CHECK | Done |
@@ -182,7 +182,7 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 | One automatic fix with limits | C5: one bounded R1 route repair | Done |
 | Threat list with damage, ≥1 protection shown | C6 + C3 threats, credential check | Done |
 | Address blocks `10.NN.0.0/16` **and** `fd00:NNNN::/32` (ours: `10.62.0.0/16`, `fd00:4962::/32`) | IPv4 done; IPv6 dual-stack | **Planned** (section 11) |
-| ≥6 ADRs, one per part | 9 ADRs (below) | Done |
+| ≥6 ADRs, one per part | [Decision records](adr/) | Done |
 
 ## 10. Decision records
 
@@ -193,12 +193,12 @@ Details: [ADR-003](adr/ADR-003-c3-access-control.md).
 | [003](adr/ADR-003-c3-access-control.md) | C3 | Access control with OpenFlow, stateful, fail-mode secure |
 | [004](adr/ADR-004-c4-where-the-pipeline-runs.md) | C4 | Pipeline runs in its own container, started from the host |
 | [005](adr/ADR-005-c5-route-recovery.md) | C5 | Restore a missing R1 route through C4, at most once |
+| [006](adr/ADR-006-c6-credential-check.md) | C6 | Check for credentials before every commit |
 | [007](adr/ADR-007-c1-underlay-links-model.md) | C1 | Model links in the intent, derive routes |
 | [008](adr/ADR-008-c4-who-writes-the-c3-area.md) | C4 | C4 writes the C2 area; C3's script writes the C3 area |
 | [009](adr/ADR-009-c4-drift-is-report-only.md) | C4 | Drift is reported, not auto-corrected |
-| [010](adr/ADR-010-c6-credential-check.md) | C6 | Check for credentials before every commit |
-
-ADR-006 is not used.
+| [011](adr/ADR-011-ipv6-dual-stack.md) | C1–C6 | Proposed extension of IPv6 support to the underlay and VXLAN |
+| [012](adr/ADR-012-curveball-leaked-api-token.md) | C4, C1, C6 | Limit and audit API access after a token leak |
 
 ## 11. Next work
 
@@ -219,22 +219,22 @@ Our IPv6 block is `fd00:4962::/32` (4962 = lowest matric number in the group). S
 | C2 | IPv6 addresses and routes (same metrics); IPv6 connectivity and isolation tests |
 | C3 | IoT allows ICMPv6 and TCP 554 over IPv6 only; nft `ip6` rules; tests and attacks over IPv6 |
 | C4 | Every stage handles IPv6 addresses and routes |
-| C5 | Packet loss over IPv4 and IPv6 |
-| C6 | New threat: IPv6 bypass of IPv4-only rules, with a test |
+| C5 | [IPv4 and IPv6 packet loss](../c5/evidence/ipv6-monitoring.txt) measured between startup hosts |
+| C6 | IPv6 bypass risk recorded. [Isolation test](../c6/evidence/ipv6-tenant-isolation.txt) covers startup and research. |
 
 A new ADR compares IPv4 only, tenants-only IPv6 and full dual-stack.
 
-### C4 API (M8), following the Week 7 lab
+### C4 API after the Week 10 incident
 
 | Method and path | Does |
 |---|---|
-| `POST /api/v1/auth/token` | Login; Bearer token; roles `netops` (write), `viewer` (read) |
+| `POST /api/v1/auth/token` | Issue a 15-minute bearer token for the client's role |
 | `GET /api/v1/plan` | Show what would change |
-| `POST /api/v1/apply` | Apply; `Idempotency-Key` so a repeated request runs once |
-| `GET /api/v1/verify` | Run all tests |
-| `GET /api/v1/drift` | Report hand changes |
+| `POST /api/v1/apply` | Apply the host-approved commit (`netops` only) |
+| `GET /api/v1/verify` | Run the pipeline verification checks |
+| `GET /api/v1/drift` | Compare the live network with the host-approved intent |
 
-C5's automatic fix will call the API. Credentials come from environment variables, never from Git.
+Both `viewer` and `netops` can run PLAN, VERIFY and DRIFT. The [C6 threat register](../c6/README.md) covers token exposure, revocation and audit logging. C5 uses the C4 command line for its limited route repair, outside these API controls.
 
 ### Integration
 

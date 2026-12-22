@@ -65,7 +65,7 @@ Bad intent is rejected at CHECK, before anything reaches the network. Details: [
 | C2 topology | `sh c2/tests/test_topology.sh` (in the container) | `PASS: 30, FAIL: 0` |
 | C3 access policy | `sh c3/tests/test_policy.sh` (in the container) | `PASS: 7, FAIL: 0` |
 | C5 recovery demo | see [c5/README.md](c5/README.md) | one repair, then 0% loss |
-| C6 credential check | `git config --local core.hooksPath c6/hooks` | commit with a token is blocked |
+| C6 credential check | `git config --local core.hooksPath c6/hooks` | the [hook](c6/README.md) blocks commits that match its credential patterns |
 
 ## Group agreement
 
@@ -103,7 +103,7 @@ and all results in `evidence/` are from real runs.
 | C1, C4 | Claude Code (Anthropic) | Wrote scripts, tests, the curveball network API (tokens, roles, audit log) and drafts of ADR-001, 004, 007, 008, 009, 012; details in [c1/README.md](c1/README.md) and [c4/README.md](c4/README.md) |
 | C2 | ChatGPT (OpenAI) | Assisted with understanding and developing the underlay and VXLAN tenant topology, debugging scripts, improving the IoT bridge compatibility test, and guiding Git/Docker integration testing. Configuration decisions and test execution were reviewed and performed by the owner; results were verified using Docker.  |
 | C3 | Claude (Anthropic) | Wrote first versions of the C3 scripts, explained the rules, helped draft the README and ADR-003; details in [c3/README.md](c3/README.md) |
-| C5, C6 | ChatGPT (OpenAI) | Helped design and draft the C5 monitoring and route-recovery scripts, the C6 credential check, and their documentation; tests were run and recorded by the owner (**TODO: Angel to confirm**) |
+| C5, C6 | ChatGPT and Codex (OpenAI) | I used ChatGPT and Codex to help me understand the requirements, develop and debug monitoring, route recovery and security scripts, troubleshoot network configurations, review test results and update the documentation and threat register. I also ran tests and checked the outputs. |
 | Group docs | Claude Code (Anthropic) | Drafted this README and [docs/design.md](docs/design.md) |
 
 No passwords, tokens or keys are stored in this repository.
