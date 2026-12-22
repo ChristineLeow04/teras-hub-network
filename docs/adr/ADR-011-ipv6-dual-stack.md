@@ -1,6 +1,6 @@
 # ADR-011: IPv6 Dual-Stack in Stages, With the VXLAN Tunnels Over IPv6 Last
 
-- Status: Accepted (group agreed 2026-12-22). Stage 1 done (C3); stage 2: C2 done (d042101), intent next;
+- Status: Accepted (group agreed 2026-12-22). Stage 1 done (C3); stage 2 done (C2 d042101, intent PR #14);
   stages 3–4 (IPv6 underlay, tunnels over IPv6) are future work after the submission.
 - Date: 2026-12-13 (updated 2026-12-22)
 - Component: all parts (extra record)
@@ -69,8 +69,8 @@ stage 2 will do. Steps 3–4 were a test-only prototype script, not C2's code.
   container from the pipeline image (`teras-hub-runner:1`), with C2's scripts (which now give the IoT hosts their
   IPv6 addresses; nothing added by hand) and Way 2 stateful: `test_policy.sh` 7/7, `test_policy_ipv6.sh` 10/10, and
   the ND and `tcp6` 554 flows counting packets.
-- C4 evidence for stage 2 is still to be recorded once the intent lists the IoT IPv6 addresses (until then C4's
-  PLAN plans to delete them).
+- Stage 2 (intent) on `main` (PR #14, 2026-12-22): the intent lists the IoT IPv6 addresses, and
+  `c4/evidence/pipeline-verify.txt` shows VERIFY 11/11, with PLAN empty last (0 changes, 153 resources).
 
 ## Consequences
 

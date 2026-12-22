@@ -128,7 +128,9 @@ Threats C3 found, with evidence in c3/evidence/:
 ## 9. Still Open
 
 
-- ADR-011 stage 2: C2's setup_overlays.sh gives iot-a and iot-b
-  their IPv6 addresses (fd00:4962:30::11/64, ::12/64; d042101).
-  The intent (DaoPhang) must list them too: until it does, C4's
-  PLAN plans to delete both addresses and VERIFY fails.
+Nothing open for C3.
+
+- ADR-011 stage 2 is done (22 Dec): C2's setup_overlays.sh
+  (d042101) and the intent (PR #14) both give iot-a and iot-b
+  their IPv6 addresses (fd00:4962:30::11/64, ::12/64).
+  C4's VERIFY passes 11/11 with them.
