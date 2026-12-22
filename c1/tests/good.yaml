@@ -2,8 +2,8 @@
 # Checked against c1/yang/teras-hub-intent.yang by c1/validate.py. Never change the live
 # network by hand; every change goes check -> render -> plan -> apply -> verify.
 # Quote IP addresses (PyYAML guesses types).
-# IPv6 (CLAUDE.md "IPv6 dual-stack"): startup and research hosts only, from fd00:4962::/32 (the same
-# addresses in both, like IPv4). building-iot has no IPv6 until C3's flows allow IPv6 neighbour discovery.
+# IPv6 (CLAUDE.md "IPv6 dual-stack"): every tenant host, from fd00:4962::/32. startup and research use the same
+# addresses, like IPv4. building-iot has its own (ADR-011 stage 2); C3's policy allows it ICMPv6 and TCP 554 only.
 # Values come from c2/setup_underlay.sh, c2/setup_overlays.sh and c3/policy.env.
 # Defaults from the YANG module, not repeated here: underlay vxlan-dstport 4789 and
 # tenant mtu 1450 (c2/setup_overlays.sh: "dstport 4789", "mtu 1450").
@@ -65,8 +65,8 @@ tenants:
       bridge: br-iot
       vxlan-interface: vx-iot
       host:
-        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0 }
-        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0 }
+        - { name: iot-a, address: "10.62.30.11", prefix-length: 24, vtep: vtep-a, interface: iot-a0, vtep-port: va-iot0, ipv6-address: "fd00:4962:30::11", ipv6-prefix-length: 64 }
+        - { name: iot-b, address: "10.62.30.12", prefix-length: 24, vtep: vtep-b, interface: iot-b0, vtep-port: vb-iot0, ipv6-address: "fd00:4962:30::12", ipv6-prefix-length: 64 }
 
 access-policy:
   implementation: openflow

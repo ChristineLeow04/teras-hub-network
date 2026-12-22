@@ -167,7 +167,8 @@ M3: **built** as `c4/plan.py` (comparison, printing, `plan.json`, lock) and `c4/
 On the network bootstrap built: `= 120 resources unchanged`, `Plan: 0 to create, 0 to update, 0 to delete, 0
 unexpected.`, exit 0 (`c4/evidence/pipeline-plan.txt`). M10a: 134 resources (+ `::1/128` in the 10 namespaces and the 4
 host IPv6 addresses); C2's scripts write no IPv6, so on a freshly bootstrapped network the first PLAN shows the 4 host
-IPv6 addresses as `+ create`, and after one `apply` it is empty. M4: each C2-area change also carries its exact write commands
+IPv6 addresses as `+ create`, and after one `apply` it is empty (C2 writes them itself since 7669948). ADR-011 stage 2:
+153 resources (incl. the 2 IoT IPv6 addresses, which C2 writes since d042101). M4: each C2-area change also carries its exact write commands
 and a step of the write order, and the plan names the one call of C3's script when one is needed (§5.1 step 7, §6).
 
 ### 5.1 How it compares
@@ -199,8 +200,8 @@ and a step of the write order, and the plan names the one call of C3's script wh
      (`c2/setup_underlay.sh:54-55`; RENDER writes both into `desired-state.json`, `render.py:209-211`); a missing one
      -> `+ create address`. Any other address on `lo`, or on an interface not in the intent, stays `! unexpected`.
      (VXLAN interfaces and bridges named in the intent are only deleted to re-create them.)
-     M10a: IPv6 addresses follow the same rules (`::1/128` is owned on `lo` like `127.0.0.1/8`; an IPv6 address on IoT,
-     which has none in the intent, is `- delete`). Link-local `fe80::` addresses are not read (§5.2). Each address is
+     M10a: IPv6 addresses follow the same rules (`::1/128` is owned on `lo` like `127.0.0.1/8`; an extra IPv6
+     address on a host is `- delete`). Link-local `fe80::` addresses are not read (§5.2). Each address is
      its own key, so an IPv6 create or delete is one `ip addr replace|del` of that address and never touches an IPv4
      address or a route.
    - **C3 area, removed by C3's script** [decided N4]: extra flows -> `- delete flow ... [C3 area]` (`replace-flows`,
@@ -520,7 +521,7 @@ Pipeline tests outside VERIFY [decided Q20, N13]:
 | `c4/tests/test_failover.sh` | **not built** (corrected at M10a: this table listed it as if it existed, but the file was never created). R1 down -> traffic over R2 is still open in the plan (`docs/plan/C1-C4-Task-Breakdown.md` blocker 4 and row 10: an automated R1-down check, after the failover workflow is agreed with C2 and C5). Until then the only failover record is C2's manual `c2/evidence/r1-link-failure.txt` | - |
 | `c4/tests/test_render_matches_c3.sh` (M3, built; 5/0) | the live flows and nft rules C3's script wrote in `teras-c4` equal `ovs-iot.flows` (`diff-flows` exit 0) and `nft/<vtep>.c3_underlay.json` (JSON without handles); fails if `C3_POLICY_ENV_SUPPORTED` and C3's `apply.sh` disagree about `POLICY_ENV` | `c4/evidence/render-matches-c3.txt` |
 | `c4/tests/test_render_live.sh` (exists, [T1]) | rendered `routes` equal the live routes (read-only) | `c4/evidence/pipeline-render.txt` |
-| `c4/tests/test_plan_rules.py` (M3-M4, built; 55/0; M10a: 69/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line (incl. owned addresses, the VTEP /32 on `lo`, and a changed nft rule's create/delete pair); each refusal (incl. a VXLAN or bridge rename); M4: the write commands, their order, the C3 call (§6.5); the read-only command list | `c4/evidence/pipeline-plan.txt` |
+| `c4/tests/test_plan_rules.py` (M3-M4, built; 55/0; M10a: 69/0; ADR-011 stage 2: 72/0) | PLAN's comparison on data (no network): a perfect live state gives 0 changes; each kind of difference gives its line (incl. owned addresses, the VTEP /32 on `lo`, and a changed nft rule's create/delete pair); each refusal (incl. a VXLAN or bridge rename); M4: the write commands, their order, the C3 call (§6.5); the read-only command list | `c4/evidence/pipeline-plan.txt` |
 | `c4/tests/test_plan_live.sh` (M3, built; 8/0) | PLAN on `teras-c4`, read-only: real intent 0 changes; paths swapped = 4 route updates; TCP 23 = 2 flow creates and refused (N3); `nftables` refused; lock held in `teras-c4` = PLAN and `pipeline.sh render` (throwaway container) each exit 2 after 10 s; no container = exit 2; live state identical before and after | `c4/evidence/pipeline-plan.txt` |
 | `c4/tests/test_plan_drift.sh` (M3-M6, built) | the 5 hand changes of plan §5.8 are detected (§8); M4: each undone by one `apply`, then PLAN empty and VERIFY; M6: detected by `drift`, plus cases 6-10 (C2-area write commands live); M10a: cases 15 (a host IPv6 address removed) and 16 (an extra IPv6 address), each followed by a second `apply` that must have nothing to apply; after M10a: case 17, VERIFY's DAD wait live (an extra IPv6 address, then `verify.check_dad` at once: it must wait > 0 s, then pass; one `apply` deletes the address) | `c4/evidence/plan-hand-changes.txt` |
 | `c4/tests/test_drift_rules.py`, `test_drift_live.sh` (M6) | DRIFT (§8) | `c4/evidence/pipeline-drift.txt` |
@@ -734,9 +735,9 @@ No open questions remain. Each item is either **built** (file:line) or **not bui
 The rules are in `CLAUDE.md` "IPv6 dual-stack"; the schema side is C1's M9a (`c1/README.md`). What C4 does with it:
 
 - **RENDER** writes, per host with an `ipv6-address`, `<address>/<ipv6-prefix-length>` (default 64) on its interface,
-  and `::1/128` on every `lo`, into `desired-state.json` `addresses`. building-iot has no IPv6 in the intent (C3's OVS
-  flows drop all IPv6, including neighbour discovery; row 5c of the group's IPv6 task table, huiminn7), so it renders
-  none. **One text form** (`c4/ipv6.py`): Python `ipaddress`, compressed, lower case, used by RENDER and by PLAN's live
+  and `::1/128` on every `lo`, into `desired-state.json` `addresses`. At M10a building-iot had no IPv6, because C3's OVS
+  flows dropped all IPv6; since C3 allows IoT ICMPv6 and TCP 554 (4bd04e9), the intent gives it `fd00:4962:30::11`/`::12`
+  (ADR-011 stage 2). **One text form** (`c4/ipv6.py`): Python `ipaddress`, compressed, lower case, used by RENDER and by PLAN's live
   read, because PLAN compares addresses as text and the intent may spell an address in upper case or unshortened
   (`c1/tests/good-ipv6-text-forms.yaml`). IPv4 text is not touched.
 - **PLAN** reads `ip -n <ns> -6 -j addr show` besides `-4` (§5.2), skips link-local `fe80::` (the kernel makes one on
@@ -753,7 +754,7 @@ The rules are in `CLAUDE.md` "IPv6 dual-stack"; the schema side is C1's M9a (`c1
   by MAC (check 9). On the live network CHECK and RENDER take longer than DAD, so the wait usually finds nothing; the
   waiting, timeout and `dadfailed` paths are tested on data in `test_plan_rules.py`, and the waiting path also live in
   `test_plan_drift.sh` case 17 (an extra IPv6 address, then the same `check_dad` straight away: it waits > 0 s, then passes).
-- **Bootstrap:** C2's scripts build IPv4 only, so after `bash c4/bootstrap.sh` one `bash c4/pipeline.sh apply` adds the
+- **Bootstrap:** at M10a C2's scripts built IPv4 only (they write every host IPv6 address since d042101), so after `bash c4/bootstrap.sh` one `bash c4/pipeline.sh apply` adds the
   4 host IPv6 addresses (the README's rebuild steps already run it; `make_evidence.sh` runner-smoke and the bootstrap
   fallback of `test_plan_drift.sh` run it too).
 - `disable_ipv6` is 0 in all 10 namespaces (checked 2026-12-12), so C4 does not own that sysctl.

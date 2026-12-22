@@ -3,15 +3,15 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-18 04:03:38 UTC
+2026-12-22 14:21:41 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit b5beea4 demo: revert the revocation of the expired dummy tokens (git revert 4f16262)
+commit 8f24401 Merge remote-tracking branch 'origin/main' into c1-iot-ipv6
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
+teras-hub-runner:1 sha256:5b23545c0601491472e33c807e6a6e9f5c740585739b452b2efcab354f7bd027
 (exit=0)
 
 ## 1. Pipeline image (the evidence that counts)

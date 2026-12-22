@@ -3,21 +3,21 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-21 13:52:49 UTC
+2026-12-22 14:24:13 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
+commit de0b94b C4 README: on a new clone the first apply installs the API settings file (1 write), the second has nothing to apply
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
+teras-hub-runner:1 sha256:5b23545c0601491472e33c807e6a6e9f5c740585739b452b2efcab354f7bd027
 (exit=0)
 
 ## 1. CHECK + RENDER through the host wrapper, and the files it wrote
 $ bash c4/pipeline.sh render
 == C4 pipeline: stage render
-   commit:       0892140
+   commit:       de0b94b
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -85,6 +85,11 @@ $ cat c4/build/desired-state.json
       "ns": "iot-a"
     },
     {
+      "address": "fd00:4962:30::11/64",
+      "dev": "iot-a0",
+      "ns": "iot-a"
+    },
+    {
       "address": "127.0.0.1/8",
       "dev": "lo",
       "ns": "iot-a"
@@ -96,6 +101,11 @@ $ cat c4/build/desired-state.json
     },
     {
       "address": "10.62.30.12/24",
+      "dev": "iot-b0",
+      "ns": "iot-b"
+    },
+    {
+      "address": "fd00:4962:30::12/64",
       "dev": "iot-b0",
       "ns": "iot-b"
     },

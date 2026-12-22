@@ -3,20 +3,20 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-18 04:02:04 UTC
+2026-12-22 14:20:26 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit b5beea4 demo: revert the revocation of the expired dummy tokens (git revert 4f16262)
+commit 8f24401 Merge remote-tracking branch 'origin/main' into c1-iot-ipv6
 (exit=0)
 $ git status --short -- c1 ":!c1/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
+teras-hub-runner:1 sha256:5b23545c0601491472e33c807e6a6e9f5c740585739b452b2efcab354f7bd027
 (exit=0)
 
 ## 1. Pipeline image (used for all C1 evidence)
 $ docker run --rm --network none -v "$W:/workspace:ro" -w /workspace teras-hub-runner:1 sh c1/tooling.sh
-date (UTC):   2026-12-18 04:02:05
+date (UTC):   2026-12-22 14:20:27
 os:           Alpine Linux v3.20
 python3:      Python 3.12.13
 pyyaml:       6.0.1
@@ -44,7 +44,7 @@ apk packages (exact versions in this image):
 
 ## 2. Course container (Week 8 lab: python:3.12 + pyang/pyyaml from pip + libyang3-tools), reference only
 $ docker run --rm -v "$W:/workspace:ro" -w /workspace python:3.12 sh -c 'pip install -q --root-user-action=ignore pyang==2.7.1 pyyaml >/dev/null 2>&1 && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq libyang3-tools >/dev/null 2>&1 && sh c1/tooling.sh'
-date (UTC):   2026-12-18 04:02:22
+date (UTC):   2026-12-22 14:20:39
 os:           Debian GNU/Linux 13 (trixie)
 python3:      Python 3.12.16
 pyyaml:       6.0.5

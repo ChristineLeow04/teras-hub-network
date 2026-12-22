@@ -14,7 +14,7 @@ the intent and the YANG module from this folder; it never keeps its own copy.
 | `yang/old/` | previous revisions (`<module>@<date>.yang`), for `pyang --check-update-from` | `teras-hub-intent@2026-12-05.yang`, `teras-hub-intent@2026-12-06.yang` (M9a) |
 | `lint_yang.sh` | checks the module: `pyang --strict -W error` + `yanglint` | M1 done |
 | `tooling.sh` | prints tool versions | M0 done |
-| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names; M9a: startup and research host IPv6 |
+| `intent/teras-hub.yaml` | the intent (single source of truth); values from `c2/setup_underlay.sh`, `c2/setup_overlays.sh`, `c3/policy.env` | M2 done; M5: links, routers, names; M9a: startup and research host IPv6; ADR-011 stage 2: building-iot host IPv6 |
 | `validate.py` | CHECK gate: YAML -> YANG JSON -> `yanglint` | M2 done |
 | `semantic_check.py` | rules YANG cannot express (runs after `validate.py`) | M4 done; M5: 7 rules; M9a: `[host-subnet]` for IPv6, `[ipv6-in-block]` |
 | `tests/` | `good.yaml` (copy of the intent), `good-*.yaml` (other valid forms, 3), one `bad-*.yaml` per rule (35), `run_tests.sh` | M3 done; M5; M9a |
@@ -105,7 +105,7 @@ Every value in the intent comes from C2's or C3's files (`c2/setup_underlay.sh`,
 | `mtu` range 68..65535 | YANG, tenant `mtu` | 68 is the IPv4 minimum MTU; 65535 is the uint16 maximum |
 | link `prefix-length` range 8..31 | YANG, link `end` | /31 is a valid point-to-point network (RFC 3021), as decided for hosts |
 | `vxlan-dstport` range 1..65535 | YANG, underlay | the same range as the existing `port` leaf |
-| host IPv6 addresses `fd00:4962:10::11`/`::12` (startup and research) | `intent/teras-hub.yaml` | the group's IPv6 plan (CLAUDE.md "IPv6 dual-stack", `docs/design.md` section 11); C2 has no IPv6 yet. building-iot has none until C3's flows allow IPv6 neighbour discovery |
+| host IPv6 addresses `fd00:4962:10::11`/`::12` (startup and research), `fd00:4962:30::11`/`::12` (building-iot, ADR-011 stage 2) | `intent/teras-hub.yaml` | the group's IPv6 plan (CLAUDE.md "IPv6 dual-stack", `docs/design.md` section 11); the same addresses as `c2/setup_overlays.sh` (building-iot since d042101); C3's policy allows IoT ICMPv6 and TCP 554 (4bd04e9) |
 | `ipv6-prefix-length` range 8..128, default 64 | YANG, host | mirrors the IPv4 host range (8..32); /64 is the group plan's tenant prefix |
 | mtu at least 1280 for a tenant with IPv6 | YANG, `must` on host `ipv6-address` | 1280 is the IPv6 minimum link MTU (RFC 8200 section 5) |
 | `api/token-lifetime` 900 s, range 60..3600 s | intent; YANG `api` | curveball (leaked API token, ADR-012): DaoPhang chose 15 minutes and the range 60..3600 s, a one-hour maximum (2026-12-18) |
