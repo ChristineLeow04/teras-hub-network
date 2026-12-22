@@ -14,6 +14,9 @@ It provides:
 - Blocking of VXLAN from unknown VTEPs
 - Blocking of unknown VNIs
 - Only ARP, ICMP and TCP 554 (CCTV) inside the IoT network
+- The same policy over IPv6: ICMPv6 (with neighbour
+  discovery) and TCP 554 only; VXLAN over IPv6 dropped
+  (section 14, ADR-011)
 - Automated policy tests and an attack test
 - Measurements comparing both ways
 
@@ -114,8 +117,11 @@ Remove Way 2:
 sh /workspace/c3/way2-openflow/remove.sh
 
 NOTE:
-While Way 2 is applied, 2 of the 30 C2 tests fail. This is
-expected, because the IoT ports move from br-iot to ovs-iot.
+While Way 2 is applied, the IoT ports move from br-iot to
+ovs-iot. Tell C2's test which bridge to expect, and all 30
+pass:
+
+IOT_BRIDGE_EXPECTED=ovs-iot sh /workspace/c2/tests/test_topology.sh
 
 ## 9. Attack and Measurements
 
@@ -150,6 +156,7 @@ Measured on Docker Desktop (Windows), 28 to 30 Nov 2026.
 | Test | Way 1 nftables | Way 2 OpenFlow |
 |------|----------------|----------------|
 | Policy test | 7/7 | 7/7 |
+| IPv6 policy test (section 14) | 10/10 (13 Dec, test copy) | 10/10 (22 Dec, on main) |
 | Ping delay (avg of 50) | 0.17 ms | 2.36 ms |
 | Throughput (iperf3, 10 s) | 23.6 Gbit/s | 0.65 Gbit/s |
 | Throughput, 0 to 1000 extra rules | 24.4 to 5.8 Gbit/s | 0.52 to 0.61 Gbit/s |
@@ -165,9 +172,10 @@ Evidence directory:
 
 c3/evidence/
 
-Architecture Decision Record:
+Architecture Decision Records:
 
-docs/adr/ADR-003-c3-access-control.md
+docs/adr/ADR-003-c3-access-control.md (Way 2 chosen)
+docs/adr/ADR-011-ipv6-dual-stack.md (IPv6, section 14)
 
 ## 13. Limitations
 
@@ -177,13 +185,50 @@ docs/adr/ADR-003-c3-access-control.md
   filters at port ingress, where connection tracking does
   not work. Way 1 cannot block the source port 554 attack.
 - The fake VTEP and unknown VNI tests only target vtep-b.
-- Way 2 must stay in fail-mode secure. C4 should check this.
+- Way 2 must stay in fail-mode secure. C4's VERIFY checks
+  this on both VTEPs (fail mode secure, no controller).
 
-## 14. AI Use
+## 14. IPv6 (ADR-011, stage 1)
+
+Tenant hosts also have IPv6 addresses from fd00:4962::/32.
+An access policy that only covers IPv4 would let IPv6
+through, so both ways apply the same policy to IPv6:
+
+1. Inside the IoT network: ICMPv6 and TCP 554 only.
+   Neighbour discovery (ICMPv6 types 133-136) does ARP's job
+   for IPv6, so Way 2 allows it before connection tracking.
+2. The tunnels stay on IPv4. Any VXLAN that arrives over IPv6
+   is dropped. If the tunnels move to IPv6 later, set
+   VTEP_A_IP6 and VTEP_B_IP6 in c3/policy.env and only the
+   peer VTEP is accepted.
+
+C2's setup_overlays.sh gives the IoT hosts their IPv6
+addresses (fd00:4962:30::11 and ::12, ADR-011 stage 2).
+
+Execute:
+
+sh /workspace/c3/tests/test_policy_ipv6.sh
+
+Expected result:
+
+PASS: 10
+FAIL: 0
+
+The IPv6 checks are a separate script, because C4's VERIFY
+reads "PASS: 7" from test_policy.sh.
+
+Evidence: c3/evidence/policy-ipv6-way2.txt (Way 2 stateful,
+main d042101: IPv4 7/7, IPv6 10/10). With C3's rules before
+this change, the IPv6 test gave 6/10 (ADR-011).
+
+## 15. AI Use
 
 We used Claude (Anthropic). It wrote the first versions of
 the scripts in c3/ (policy file, tests, apply/remove scripts
 for both ways and the measurement scripts), explained how
 each rule works, and helped draft this README and ADR-003.
+Claude Code (Anthropic) drafted the IPv6 rules and
+test_policy_ipv6.sh (ADR-011), ran the IPv6 evidence test,
+and drafted section 14.
 We ran every test on our own setup, saved all evidence,
 checked the scripts, and chose the approach.

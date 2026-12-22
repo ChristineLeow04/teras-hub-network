@@ -1,0 +1,110 @@
+# C3 IPv6 policy test (ADR-011, c3/tests/test_policy_ipv6.sh) on origin/main d042101
+# Image teras-hub-runner:1 (C4 pipeline image), fresh container, repo mounted read-only.
+# The IoT IPv6 addresses come from C2's setup_overlays.sh (d042101, ADR-011 stage 2); nothing is added by hand.
+
+$ date -u "+%Y-%m-%d %H:%M:%S UTC"
+2026-12-22 12:04:12 UTC
+(exit=0)
+
+$ cat /etc/alpine-release; nft --version; ovs-vsctl --version | head -1
+3.20.10
+nftables v1.0.9 (Old Doc Yak #3)
+ovs-vsctl (Open vSwitch) 2.17.9
+(exit=0)
+
+## 1. Build the network with C2's scripts
+$ sh c2/setup_underlay.sh >/dev/null && sh c2/setup_overlays.sh >/dev/null; echo built; ip netns list | wc -l
+built
+10
+(exit=0)
+
+## 2. Apply C3 Way 2 (chosen, ADR-003), stateful
+$ STATEFUL=1 sh c3/way2-openflow/apply.sh
+Starting ovsdb-server in vtep-a...
+2026-12-22T12:04:14Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-a/ovsdb-server.log
+Starting ovs-vswitchd in vtep-a...
+Applying OpenFlow policy on vtep-a...
+Starting ovsdb-server in vtep-b...
+2026-12-22T12:04:14Z|00001|vlog|INFO|opened log file /var/run/c3-ovs/vtep-b/ovsdb-server.log
+Starting ovs-vswitchd in vtep-b...
+Applying OpenFlow policy on vtep-b...
+Way 2 applied. Show flows with:
+  OVS_RUNDIR=/var/run/c3-ovs/vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot
+(exit=0)
+
+## 3. IPv4 policy test (unchanged, C4 VERIFY expects PASS: 7)
+$ sh c3/tests/test_policy.sh
+== Allowed traffic must still work
+[PASS] startup: a -> b (ICMP)
+[PASS] research: a -> b (ICMP)
+[PASS] iot: a -> b (ICMP)
+[PASS] iot: a -> b TCP 554 allowed
+== Traffic outside the policy must be blocked
+[PASS] iot: a -> b TCP 23 (telnet) blocked
+== VXLAN injection: a rogue VTEP on r2 tries to join the IoT network (VNI 1003)
+[PASS] rogue VTEP cannot reach iot-b
+== Unknown VNI: a config mistake on vtep-a sends VXLAN with VNI 4242
+[PASS] vtep-b drops VXLAN with unknown VNI 4242
+
+PASS: 7
+FAIL: 0
+(exit=0)
+
+## 4. The IoT hosts' IPv6 addresses, from C2's script (nothing added by hand)
+$ grep -n "fd00:4962:30" c2/setup_overlays.sh
+110:ip -n iot-a -6 addr replace fd00:4962:30::11/64 dev iot-a0
+111:ip -n iot-b -6 addr replace fd00:4962:30::12/64 dev iot-b0
+(exit=0)
+
+$ ip -n iot-a -6 addr show dev iot-a0; ip -n iot-b -6 addr show dev iot-b0
+20: iot-a0@if19: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue state UP group default qlen 1000 link-netns vtep-a
+    inet6 fd00:4962:30::11/64 scope global 
+       valid_lft forever preferred_lft forever
+    inet6 fe80::ecc0:a4ff:feb7:857/64 scope link proto kernel_ll 
+       valid_lft forever preferred_lft forever
+22: iot-b0@if21: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1450 qdisc noqueue state UP group default qlen 1000 link-netns vtep-b
+    inet6 fd00:4962:30::12/64 scope global 
+       valid_lft forever preferred_lft forever
+    inet6 fe80::b888:1eff:febd:811b/64 scope link proto kernel_ll 
+       valid_lft forever preferred_lft forever
+(exit=0)
+
+## 5. IPv6 policy test
+$ sh c3/tests/test_policy_ipv6.sh
+== Allowed IPv6 traffic must work
+[PASS] startup: a -> b (ICMPv6)
+[PASS] research: a -> b (ICMPv6)
+[PASS] startup: a -> b UDP over IPv6 works (control)
+[PASS] iot: a -> b (ICMPv6, needs neighbour discovery)
+[PASS] iot: a -> b TCP 554 over IPv6 allowed
+[PASS] iot: b -> a TCP 554 over IPv6 allowed (both directions)
+== IPv6 traffic outside the policy must be blocked
+[PASS] iot: a -> b TCP 23 (telnet) over IPv6 blocked
+[PASS] iot: a -> b UDP 554 over IPv6 blocked (only TCP 554 is allowed)
+[PASS] startup cannot reach iot-b over IPv6 (tenant isolation)
+== VXLAN over IPv6 from a host that is not the peer VTEP
+[PASS] vtep-b drops VXLAN that arrives over IPv6 from r1
+
+PASS: 10
+FAIL: 0
+(exit=0)
+
+## 6. IPv6 flows in ovs-iot on vtep-a (what step 5 tested)
+$ OVS_RUNDIR=/var/run/c3-ovs/vtep-a ip netns exec vtep-a ovs-ofctl -O OpenFlow13 dump-flows ovs-iot | grep -E "ipv6|icmp6|tcp6|n_packets" | sed "s/duration=[^,]*, //"
+ cookie=0x0, table=0, n_packets=20, n_bytes=1400, priority=110,icmp6,icmp_type=133 actions=NORMAL
+ cookie=0x0, table=0, n_packets=0, n_bytes=0, priority=110,icmp6,icmp_type=134 actions=NORMAL
+ cookie=0x0, table=0, n_packets=4, n_bytes=344, priority=110,icmp6,icmp_type=135 actions=NORMAL
+ cookie=0x0, table=0, n_packets=1, n_bytes=86, priority=110,icmp6,icmp_type=136 actions=NORMAL
+ cookie=0x0, table=0, n_packets=16, n_bytes=1213, priority=100,ip actions=ct(table=1)
+ cookie=0x0, table=0, n_packets=31, n_bytes=2914, priority=100,ipv6 actions=ct(table=1)
+ cookie=0x0, table=0, n_packets=2, n_bytes=84, priority=10,arp actions=NORMAL
+ cookie=0x0, table=0, n_packets=0, n_bytes=0, priority=0 actions=drop
+ cookie=0x0, table=1, n_packets=29, n_bytes=2519, priority=100,ct_state=+est+trk actions=NORMAL
+ cookie=0x0, table=1, n_packets=0, n_bytes=0, priority=100,ct_state=+rel+trk actions=NORMAL
+ cookie=0x0, table=1, n_packets=1, n_bytes=98, priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL
+ cookie=0x0, table=1, n_packets=1, n_bytes=118, priority=90,ct_state=+new+trk,icmp6 actions=ct(commit),NORMAL
+ cookie=0x0, table=1, n_packets=1, n_bytes=74, priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL
+ cookie=0x0, table=1, n_packets=2, n_bytes=188, priority=90,ct_state=+new+trk,tcp6,tp_dst=554 actions=ct(commit),NORMAL
+ cookie=0x0, table=1, n_packets=13, n_bytes=1130, priority=0 actions=drop
+(exit=0)
+
