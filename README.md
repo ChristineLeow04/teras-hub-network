@@ -15,7 +15,7 @@ The network is emulated with Linux network namespaces inside Docker.
 
 We use `10.62.0.0/16` for IPv4 and `fd00:4962::/32` for IPv6, based on the address allocation of Angel Lim Chuo Koon (matric number ending in 4962), the group member with the lowest student ID.
 
-The implemented network supports IPv4 for the routed underlay and VXLAN transport, as well as IPv4/IPv6 dual-stack connectivity for Startup and Research tenant hosts. IPv6 tenant connectivity and isolation are verified through the integrated C4 tests. Full IPv6 support for the routed underlay and VXLAN transport remains proposed future work, as documented in ADR-011.
+The implemented network uses IPv4 for the routed underlay and VXLAN transport, while Startup, Research and Building IoT hosts have IPv4/IPv6 dual-stack addresses. Startup and Research deliberately share IPv4 and IPv6 address ranges but remain isolated through separate VXLAN overlays. Building IoT uses its own IPv6 subnet and is protected by the C3 IPv6 access-control policy. Full IPv6 support for the routed underlay and VXLAN transport remains proposed future work, as documented in ADR-011.
 
 ## Team and parts
 
