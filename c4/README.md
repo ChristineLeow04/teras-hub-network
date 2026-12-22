@@ -213,7 +213,7 @@ anything else raises an error. `python3 c4/plan.py c4/build --show-commands` pri
   C3's `apply.sh` once for those). M4: under each C2-area line, its exact write commands (`      $ ip -n ...`), and
   the C3 call when one is needed. On the network bootstrap built: 120 resources unchanged, 0 of everything, exit 0.
   M10a: 134 resources; on a freshly bootstrapped network the first PLAN showed the 4 host IPv6
-  addresses as `+ create` until C2 wrote them too (7669948). ADR-011 stage 2: 136 resources (+ the 2 IoT IPv6 addresses).
+  addresses as `+ create` until C2 wrote them too (7669948). ADR-011 stage 2: 153 resources (incl. the 2 IoT IPv6 addresses).
 - Deleted only if owned by name: routes to a VTEP /32 in the VTEPs and routers, addresses on the interfaces the intent
   names (on `lo`, C4 owns only `127.0.0.1/8`, `::1/128` (M10a) and the VTEP /32: missing ones are created, others are
   unexpected), and in
