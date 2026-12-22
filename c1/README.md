@@ -123,9 +123,9 @@ for when we want `schema-update` evidence: then the previous module is copied to
 
 `--check-update-from` reports every change that is not backward compatible (RFC 7950 section 11) as an error: a new
 `must`, a new mandatory leaf, a new `unique`, a changed base type. Revision 2026-12-06 (M5) makes such changes on
-purpose, so that check exits 1 and each error is explained in the M5 report. This is acceptable **now** because the
-module has not been released yet. "Released" means merged to `main`: teammates work from `main`, so pushing the
-`c1-c4` branch does not count, and no teammate, script or intent file on `main` depends on the module. Where C2 gives a
+purpose, so that check exits 1 and each error is explained in the M5 report. This was acceptable then because the
+module had not been released. "Released" means merged to `main`: teammates work from `main`, so pushing the
+`c1-c4` branch did not count. The module was released on 2026-12-21 (PR #10), at revision 2026-12-12. Where C2 gives a
 natural value, a new leaf has a default instead of `mandatory` (`mtu` 1450, `vxlan-dstport` 4789), so older intent
 files are not broken by it.
 

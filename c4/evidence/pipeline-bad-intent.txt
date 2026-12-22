@@ -3,27 +3,27 @@
 
 $ export MSYS_NO_PATHCONV=1; W="$(pwd -W 2>/dev/null || pwd)"; C="${CONTAINER:-teras-c4}"
 $ date -u "+%Y-%m-%d %H:%M:%S UTC"
-2026-12-12 14:26:51 UTC
+2026-12-21 13:52:23 UTC
 (exit=0)
 $ git log -1 --format="commit %h %s"
-commit da81a23 C4 after the merge of team-c2-c3-integration: VERIFY's topology check passes IOT_BRIDGE_EXPECTED=C3_OVS_BRIDGE and has no KNOWN-FAIL any more; runner-smoke runs C2's test the same way; docs (DESIGN, README, render-mapping, diagram, proposals marked applied, ADR-008 update); CLAUDE.md: C5/C6 rows, no evidence runs while another Claude Code session is open
+commit 0892140 C4 probe_nft_single_vni.sh: follow C3's IPv6 rule (4bd04e9)
 (exit=0)
 $ git status --short -- c1 c4 ":!c4/evidence"
 (exit=0)
 $ docker image inspect --format "teras-hub-runner:1 {{.Id}}" teras-hub-runner:1
-teras-hub-runner:1 sha256:6129f063d8d8be5047a7a56a20345fadbcb98a61f5e54e617f1b1df1c288eeaa
+teras-hub-runner:1 sha256:e927726ff8a2eacae4ea969dcd6d5660390c5df2d4bfed36bde9c72436497e2d
 (exit=0)
 
 ## 1. One rejected intent through the host wrapper (expect exit 1, stopped at YANG)
 $ INTENT=c1/tests/bad-fail-mode-standalone.yaml bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       da81a23
+   commit:       0892140
    intent clean: yes
    intent:       c1/tests/bad-fail-mode-standalone.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
 libyang err : fail-mode standalone ignores the flow rules when the
 controller is lost, so building IoT becomes reachable. (Data location "/teras-hub-intent:ovs/bridge[name='ovs-iot']/fail-mode".)
-YANGLINT[E]: Failed to parse input data file "/tmp/tmpot4rj0rb.json".
+YANGLINT[E]: Failed to parse input data file "/tmp/tmp51xnluqd.json".
 INVALID: c1/tests/bad-fail-mode-standalone.yaml
 CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml. Nothing was rendered or applied.
 (exit=1)
@@ -31,7 +31,7 @@ CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml.
 ## 2. The real intent is accepted (expect exit 0)
 $ bash c4/pipeline.sh check
 == C4 pipeline: stage check
-   commit:       da81a23
+   commit:       0892140
    intent clean: yes
    intent:       c1/intent/teras-hub.yaml
 -- CHECK 1/3: YANG (c1/validate.py)
@@ -49,6 +49,11 @@ PASS c1/intent/teras-hub.yaml: accepted (exit 0)
 PASS c1/tests/good.yaml: accepted (exit 0)
 PASS c1/tests/bad-accept-from-unknown-vtep.yaml: stopped at YANG (exit 1) with its expect text
 PASS c1/tests/bad-address-outside-block.yaml: stopped at YANG (exit 1) with its expect text
+PASS c1/tests/bad-api-bad-token-id.yaml: stopped at YANG (exit 1) with its expect text
+PASS c1/tests/bad-api-no-token-lifetime.yaml: stopped at YANG (exit 1) with its expect text
+PASS c1/tests/bad-api-secret-in-intent.yaml: stopped at YANG (exit 1) with its expect text
+PASS c1/tests/bad-api-shared-secret-env.yaml: stopped at YANG (exit 1) with its expect text
+PASS c1/tests/bad-api-token-lifetime-too-long.yaml: stopped at YANG (exit 1) with its expect text
 PASS c1/tests/bad-backup-metric-not-higher.yaml: stopped at YANG (exit 1) with its expect text
 PASS c1/tests/bad-duplicate-allow.yaml: stopped at YANG (exit 1) with its expect text
 PASS c1/tests/bad-duplicate-ip-same-tenant.yaml: stopped at YANG (exit 1) with its expect text
@@ -108,65 +113,81 @@ PASS implementation nftables: stopped at step 3/3 (support) with [openflow-only]
     | C4 RULE [openflow-only]: access-policy/implementation is nftables: only openflow (C3 Way 2) is supported until the lecturer answers (design Q7)
     | CHECK FAILED at step 3/3 (support), exit 1: /tmp/c4-nftables.yaml. Nothing was rendered or applied.
 
-SUMMARY: PASS 55 / FAIL 0
+SUMMARY: PASS 60 / FAIL 0
 (exit=0)
 
 ## 4. Rejected intents leave the live network unchanged (c4/tests/test_check_untouched.sh, read-only)
 $ bash c4/tests/test_check_untouched.sh
-PASS c1/tests/bad-fail-mode-standalone.yaml: rejected (exit 1), live state identical (64 lines)
+PASS c1/tests/bad-fail-mode-standalone.yaml: rejected (exit 1), live state identical (80 lines)
     | CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-fail-mode-standalone.yaml. Nothing was rendered or applied.
-PASS c1/tests/bad-openflow-stateless.yaml: rejected (exit 1), live state identical (64 lines)
+PASS c1/tests/bad-openflow-stateless.yaml: rejected (exit 1), live state identical (80 lines)
     | CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-openflow-stateless.yaml. Nothing was rendered or applied.
-PASS c1/tests/bad-backup-metric-not-higher.yaml: rejected (exit 1), live state identical (64 lines)
+PASS c1/tests/bad-backup-metric-not-higher.yaml: rejected (exit 1), live state identical (80 lines)
     | CHECK FAILED at step 1/3 (YANG), exit 1: c1/tests/bad-backup-metric-not-higher.yaml. Nothing was rendered or applied.
-PASS c1/tests/semantic/bad-paths-shared.yaml: rejected (exit 1), live state identical (64 lines)
+PASS c1/tests/semantic/bad-paths-shared.yaml: rejected (exit 1), live state identical (80 lines)
     | CHECK FAILED at step 2/3 (semantic), exit 1: c1/tests/semantic/bad-paths-shared.yaml. Nothing was rendered or applied.
 
 Live state snapshot (the same before and after every run above):
     | == vtep-a fail-mode: secure
     | == vtep-a flows
+    |  priority=110,icmp6,icmp_type=133 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=134 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=135 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=136 actions=NORMAL
     |  priority=100,ip actions=ct(table=1)
+    |  priority=100,ipv6 actions=ct(table=1)
     |  priority=10,arp actions=NORMAL
     |  priority=0 actions=drop
     |  table=1, priority=100,ct_state=+est+trk actions=NORMAL
     |  table=1, priority=100,ct_state=+rel+trk actions=NORMAL
     |  table=1, priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL
+    |  table=1, priority=90,ct_state=+new+trk,icmp6 actions=ct(commit),NORMAL
     |  table=1, priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL
+    |  table=1, priority=90,ct_state=+new+trk,tcp6,tp_dst=554 actions=ct(commit),NORMAL
     |  table=1, priority=0 actions=drop
     | == vtep-a nft
     | table inet c3_underlay {
     | 	chain input {
     | 		type filter hook input priority filter; policy accept;
     | 		udp dport 4789 ip saddr != 10.62.255.2 counter drop comment "c3: VXLAN from unknown VTEP"
+    | 		udp dport 4789 meta nfproto ipv6 counter drop comment "c3: VXLAN over IPv6 not in use"
     | 		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter drop comment "c3: unknown VNI"
     | 	}
     | }
     | == vtep-a vxlan
-    | vx-st            UNKNOWN        c2:50:7a:6e:b7:48 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        82:e9:fc:b9:ad:00 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        b6:68:a9:dd:ae:b7 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        62:79:ac:22:b7:24 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        4e:db:78:43:c5:27 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        2a:42:c2:e7:09:83 <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-b fail-mode: secure
     | == vtep-b flows
+    |  priority=110,icmp6,icmp_type=133 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=134 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=135 actions=NORMAL
+    |  priority=110,icmp6,icmp_type=136 actions=NORMAL
     |  priority=100,ip actions=ct(table=1)
+    |  priority=100,ipv6 actions=ct(table=1)
     |  priority=10,arp actions=NORMAL
     |  priority=0 actions=drop
     |  table=1, priority=100,ct_state=+est+trk actions=NORMAL
     |  table=1, priority=100,ct_state=+rel+trk actions=NORMAL
     |  table=1, priority=90,ct_state=+new+trk,icmp actions=ct(commit),NORMAL
+    |  table=1, priority=90,ct_state=+new+trk,icmp6 actions=ct(commit),NORMAL
     |  table=1, priority=90,ct_state=+new+trk,tcp,tp_dst=554 actions=ct(commit),NORMAL
+    |  table=1, priority=90,ct_state=+new+trk,tcp6,tp_dst=554 actions=ct(commit),NORMAL
     |  table=1, priority=0 actions=drop
     | == vtep-b nft
     | table inet c3_underlay {
     | 	chain input {
     | 		type filter hook input priority filter; policy accept;
     | 		udp dport 4789 ip saddr != 10.62.255.1 counter drop comment "c3: VXLAN from unknown VTEP"
+    | 		udp dport 4789 meta nfproto ipv6 counter drop comment "c3: VXLAN over IPv6 not in use"
     | 		udp dport 4789 @th,96,24 != { 0x3e9, 0x3ea, 0x3eb } counter drop comment "c3: unknown VNI"
     | 	}
     | }
     | == vtep-b vxlan
-    | vx-st            UNKNOWN        ca:e9:43:c0:56:b0 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-rs            UNKNOWN        ba:fd:32:78:b3:54 <BROADCAST,MULTICAST,UP,LOWER_UP> 
-    | vx-iot           UNKNOWN        9e:cd:30:dc:cd:dc <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
+    | vx-st            UNKNOWN        6a:53:17:9f:1a:3b <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-rs            UNKNOWN        1a:92:9f:c7:62:75 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+    | vx-iot           UNKNOWN        52:96:40:5e:c0:4f <BROADCAST,MULTICAST,PROMISC,UP,LOWER_UP> 
     | == vtep-a routes
     | 10.62.0.0/30 dev a-r1 proto kernel scope link src 10.62.0.1 
     | 10.62.0.8/30 dev a-r2 proto kernel scope link src 10.62.0.9 

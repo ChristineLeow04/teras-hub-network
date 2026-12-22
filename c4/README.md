@@ -50,17 +50,20 @@ and Git. Nothing else is needed on the host: every tool the pipeline uses is in 
 `bootstrap.sh` builds that image, which downloads Alpine packages (internet needed once). After that, nothing is downloaded.
 
 ```sh
-git clone --branch c1-c4 https://github.com/ChristineLeow04/teras-hub-network.git
+git clone https://github.com/ChristineLeow04/teras-hub-network.git
 cd teras-hub-network
 bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
-bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY OK: 4 C2-area command(s) succeeded.", exit 0
-                                #   (M10a: the 4 host IPv6 addresses; C2's scripts build IPv4 only)
-bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 10 checks passed."
+bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY: nothing to apply", exit 0
+                                #   (C2 writes the hosts' IPv6 addresses since 7669948; before that, APPLY added those 4)
+bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 11 checks passed."
 bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
 bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
 ```
 
-- `--branch c1-c4`: C1 and C4 are on that branch until it is merged to `main`; after the merge, leave it out.
+- C1 and C4 are on `main` since PR #10 was merged (2026-12-21), so the clone takes the default branch.
+- The network API (curveball, ADR-012) needs client secrets. To log in to it, copy `c4/.env.example` to `c4/.env` and
+  put a long random value in each line **before** `bootstrap.sh` (never commit `c4/.env`). Without `c4/.env` the rebuild
+  still passes; `bootstrap.sh` prints a note and every API client is disabled.
 - If you already have a `teras-c4` from another clone, `bootstrap.sh` **replaces** it (it removes any container that
   carries its label). To keep it, give the new one another name: put `export CONTAINER=<name>` before the commands
   above (every script reads `CONTAINER`). A container without the label, such as a teammate's `teras-c2`, is never touched.
@@ -98,13 +101,13 @@ bash c4/make_evidence.sh             # regenerate all evidence (re-creates teras
 - PLAN, APPLY, VERIFY and DRIFT run inside `teras-c4` (`docker exec`), because they read or change the live network there. If
   `teras-c4` is not running, `pipeline.sh` stops with exit 2 and says to run `bash c4/bootstrap.sh`.
 
-Tests, all from the repo root. To run all 22 C1 and C4 test suites at once:
+Tests, all from the repo root. To run all 24 C1 and C4 test suites at once (recorded run: `evidence/run-all.txt`):
 
 ```sh
 bash c4/tests/run_all.sh                 # needs teras-c4 and a committed c1/; one PASS/FAIL line per suite, then "RUN_ALL: PASS" (exit 0) or "RUN_ALL: FAIL" (exit 1)
 ```
 
-It runs the 5 C1 suites, the 15 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
+It runs the 5 C1 suites, the 17 C4 test suites below (not the probes or the demo), then `pipeline.sh verify` and
 `pipeline.sh drift`. Each suite passes only on exit 0. The full output goes to `c4/build/run_all.log`. It includes
 `test_plan_drift.sh`, so it changes `teras-c4` by hand and undoes each change. Exit 2: the image or the container is
 missing. Each suite on its own:
