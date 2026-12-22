@@ -1,7 +1,8 @@
-# ADR-011: Full IPv6 Dual-Stack, With the VXLAN Tunnels Over IPv6
+# ADR-011: IPv6 Dual-Stack in Stages, With the VXLAN Tunnels Over IPv6 Last
 
-- Status: Proposed (needs the group's agreement: it changes C2's and C4's planned work)
-- Date: 2026-12-13
+- Status: Accepted (group agreed 2026-12-22). Stage 1 done (C3); stage 2: C2 done (d042101), intent next;
+  stages 3–4 (IPv6 underlay, tunnels over IPv6) are future work after the submission.
+- Date: 2026-12-13 (updated 2026-12-22)
 - Component: all parts (extra record)
 - Owner: huiminn7
 
@@ -64,7 +65,12 @@ stage 2 will do. Steps 3–4 were a test-only prototype script, not C2's code.
 - C4 on the combined copy: without updating C4's copies of C3's rules, VERIFY fails check 10 (16 C3 objects
   planned for deletion) and `test_render_matches_c3` fails 4/5. With the update: VERIFY 10/10, DRIFT none,
   `test_render_matches_c3` 5/5.
-- Real evidence for `c3/evidence/` is still to be recorded on our network when each stage is merged.
+- Stages 1 and 2 (C2 part) on `main` (d042101, 2026-12-22): `c3/evidence/policy-ipv6-way2.txt`. A fresh
+  container from the pipeline image (`teras-hub-runner:1`), with C2's scripts (which now give the IoT hosts their
+  IPv6 addresses; nothing added by hand) and Way 2 stateful: `test_policy.sh` 7/7, `test_policy_ipv6.sh` 10/10, and
+  the ND and `tcp6` 554 flows counting packets.
+- C4 evidence for stage 2 is still to be recorded once the intent lists the IoT IPv6 addresses (until then C4's
+  PLAN plans to delete them).
 
 ## Consequences
 
@@ -73,5 +79,5 @@ stage 2 will do. Steps 3–4 were a test-only prototype script, not C2's code.
 - During the move both families keep working: the IPv4 tests stay unchanged, so C4 VERIFY keeps reading
   "PASS: 7".
 - **We would change this decision (stop at option C) if:** the IPv6 underlay or the tunnels over IPv6 cannot pass
-  the same tests as IPv4 (C3 IPv6 policy test 10/10, C4 VERIFY 10/10); the MTU change breaks tenant traffic that we
+  the same tests as IPv4 (C3 IPv6 policy test 10/10, C4 VERIFY all checks); the MTU change breaks tenant traffic that we
   cannot fix; or the lecturer says tenant IPv6 is enough.
