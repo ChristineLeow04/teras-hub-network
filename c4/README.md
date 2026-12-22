@@ -53,11 +53,11 @@ and Git. Nothing else is needed on the host: every tool the pipeline uses is in 
 git clone https://github.com/ChristineLeow04/teras-hub-network.git
 cd teras-hub-network
 bash c4/bootstrap.sh            # build the image, create teras-c4, build the network (C2), apply C3 Way 2
-bash c4/pipeline.sh apply       # converge on the committed intent; expect "APPLY: nothing to apply", exit 0
-                                #   (C2 writes the hosts' IPv6 addresses since 7669948; before that, APPLY added those 4)
+bash c4/pipeline.sh apply       # converge on the committed intent; expect 1 write command: the API settings file (new clone), exit 0
+                                #   (C2 writes the hosts' IPv6 addresses since 7669948; IoT since d042101: no address to add)
 bash c4/pipeline.sh verify      # expect "VERIFY OK (exit 0): 11 checks passed."
 bash c4/pipeline.sh drift       # expect "DRIFT: none", exit 0
-bash c4/pipeline.sh apply       # run it again: still "nothing to apply" (running twice changes nothing)
+bash c4/pipeline.sh apply       # run it again: expect "APPLY: nothing to apply" (running twice changes nothing)
 ```
 
 - C1 and C4 are on `main` since PR #10 was merged (2026-12-21), so the clone takes the default branch.
